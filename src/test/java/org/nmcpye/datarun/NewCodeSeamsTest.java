@@ -316,7 +316,8 @@ class NewCodeSeamsTest {
             "stored submissions by id and in batches, as StoredSubmission"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/PlacementJdbcResolver.java",
             Set.of("assignment", "team", "org_unit", "activity"), BUILT,
-            "one placement resolver: a submission's assignment, team, org unit and activity uids turned into ids"),
+            "one placement resolver, after decision A3: a submission's activity, org unit and assignment uids turned "
+                + "into ids, and the assignment's team"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/", Set.of("data_submission"), BUILT,
             "the journal copies the stored row it records"));
 
@@ -333,8 +334,8 @@ class NewCodeSeamsTest {
     static final List<UidUse> UID_USES = uses(
         // Edge adapters: stored references are uids, written for phones; these turn them into ids.
         edge(NORMALIZED + "jdbc.PlacementJdbcResolver$StoredPlacement",
-            "the placement uids a revision stores, which the resolver turns into ids",
-            "assignmentUid", "teamUid", "orgUnitUid", "activityUid"),
+            "the placement uids a revision stores, which the resolver turns into ids (decision A3 reads no team uid)",
+            "activityUid", "orgUnitUid", "assignmentUid"),
         edge(NORMALIZED + "jdbc.FormDefinitionJdbcReader",
             "turns the form and version uids a stored submission names into ids",
             "ids(formUid)", "ids(versionUid)"),

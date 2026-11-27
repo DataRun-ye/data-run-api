@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.FORM_ID;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -136,7 +136,7 @@ class RepublicationIT {
     void aFailedRepublicationKeepsItsMarkUntilItIsWritten() {
         fixture.fixPlacement();
         Ids submission = FeedFixture.nextIds();
-        fixture.create(submission, document("placed", 1, row("r1", "a")), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(submission, document("placed", 1, row("r1", "a")), VERSION_2_UID, MISSING_ACTIVITY_UID);
         drain();
         Map<String, Object> published = fixture.record(submission);
         assertThat(published).containsEntry("version", fixture.head(submission));
@@ -161,7 +161,7 @@ class RepublicationIT {
         drain();
         mark(republished);
         Ids retried = FeedFixture.nextIds();
-        fixture.create(retried, document("retried", 1), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(retried, document("retried", 1), VERSION_2_UID, MISSING_ACTIVITY_UID);
         drain();
         fixture.fixPlacement();
 

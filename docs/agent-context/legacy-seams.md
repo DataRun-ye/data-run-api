@@ -125,7 +125,7 @@ Where today's seams serve new code poorly:
 | SQL: `data_template`, `data_template_version`, `data_element`, `option_set` | `FormDefinitionJdbcReader` | the normalizer's form definitions, and a form's and a version's ids by uid |
 | SQL: `data_submission` | the journal package | the journal copies the row it records |
 | SQL: `data_submission` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches |
-| SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, turning placement uids into ids |
+| SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team |
 
 Engineering planned the last two (2026-11-26); the feed built them.
 
@@ -147,7 +147,7 @@ named change removes it, and none is listed now.
 
 | Class | Members | Kind | Why |
 | --- | --- | --- | --- |
-| `PlacementJdbcResolver.StoredPlacement` | `assignmentUid`, `teamUid`, `orgUnitUid`, `activityUid` | edge | the placement uids a revision stores, which the resolver turns into ids |
+| `PlacementJdbcResolver.StoredPlacement` | `activityUid`, `orgUnitUid`, `assignmentUid` | edge | the placement uids a revision stores, which the resolver turns into ids; decision A3 reads no team uid, and takes the team from the assignment |
 | `FormDefinitionJdbcReader` | `ids(formUid, versionUid)` | edge | turns the form and version uids a stored submission names into ids |
 | `FormVersionDefinition` | `parse(fieldIdForUid, optionSetIdForUid)` | edge | turn the data element and option set uids a template's fields name into ids |
 | `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |

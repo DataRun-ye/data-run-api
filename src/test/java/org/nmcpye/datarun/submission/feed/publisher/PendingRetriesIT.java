@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -38,7 +38,7 @@ import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
  * Pending changes: retried behind the live backlog, each failure counted, dead at the cap (three attempts in these
  * tests, retries due at once), and cleared by a later publication of the submission's head, one that read the head
  * after the pending change was recorded. The failure is a real
- * one, not injected: an assignment uid that names no assignment, which a test can fix by storing the assignment.
+ * one, not injected: an activity uid that names no activity, which a test can fix by storing the activity.
  */
 @FeedPublisherIntegrationTest
 class PendingRetriesIT {
@@ -99,7 +99,7 @@ class PendingRetriesIT {
 
     private Ids unplaced() {
         Ids submission = FeedFixture.nextIds();
-        fixture.create(submission, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(submission, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ACTIVITY_UID);
         return submission;
     }
 

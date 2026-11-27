@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -190,7 +190,7 @@ class ConcurrentPublishersIT {
         for (int i = 0; i < 8; i++) {
             Ids submission = FeedFixture.nextIds();
             fixture.create(submission, document("retried " + i, i, row("r" + i, "x")), VERSION_2_UID,
-                MISSING_ASSIGNMENT_UID);
+                MISSING_ACTIVITY_UID);
             retried.add(submission);
         }
         while (orchestrator.runOnce("feed-test", 50).claimed() > 0) {
@@ -345,7 +345,7 @@ class ConcurrentPublishersIT {
                                 change.commit();
                             }
                         } else {
-                            fixture.create(ids, doc, VERSION_2_UID, FeedFixture.ASSIGNMENT_UID);
+                            fixture.create(ids, doc, VERSION_2_UID, FeedFixture.ACTIVITY_UID);
                         }
                         written.add(ids);
                         if (i % 4 == 1) {

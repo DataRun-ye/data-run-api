@@ -25,7 +25,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -116,7 +116,7 @@ class FreshnessIT {
     void aFailureThatRecursOnEveryRetryGoesDeadAndStopsTheHeartbeatUntilReconcileFixesIt() {
         fixture.firstPublicationCompleted();
         Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(unplaced, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ACTIVITY_UID);
 
         runner.scheduledRun();
 
@@ -182,7 +182,7 @@ class FreshnessIT {
     @Test
     void aPendingChangeOlderThanTheTargetStopsTheHeartbeat() {
         Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ACTIVITY_UID);
         orchestrator.runOnce("feed-test", 10);
         fixture.execute("""
             UPDATE feed_ops.pending SET first_failed_at = now() - interval '3 minutes',

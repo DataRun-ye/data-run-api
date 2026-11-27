@@ -17,10 +17,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The submission feed's contract, version 1, as code (owner, 2026-11-26: "we need to guard such things, and not just
  * stay as chat prose"). It reads the schema every changeset has migrated, as the application runs it, and holds it to
- * {@code docs/features/submission-feed/contract.md} as it stands: the five streams with exactly the contract's columns,
- * types and nullability (§2, §3, §6, §7), their keys (§1), the BRIN cursor index and fillfactor of the two submission
- * streams, and the shared position sequence with CACHE 1 (§8.1). Two rules hold whatever the contract says: no column
- * is a uid (§5), and no column is history (who changed a record, how, or who last modified it).
+ * {@code docs/features/submission-feed/contract.md} as it stands, revised before its first publication (2026-11-27):
+ * the five streams with exactly the contract's columns, types and nullability (§2, §3, §6, §7), their keys (§1), the
+ * BRIN cursor index and fillfactor of the two submission streams, and the shared position sequence with CACHE 1
+ * (§8.1). Two rules hold whatever the contract says: no column is a uid (§5), and no column is history (who changed a
+ * record, how, or who last modified it). The creator, who first sent the submission, is not history: it is the one
+ * actor column the contract allows, by name.
  *
  * <p>Any drift fails, whichever changeset makes it, so a change to the contract is a change to this test, made
  * deliberately and reviewed with it. {@code FeedSchemaMigrationIT} tests the first changeset alone, which a later
@@ -44,17 +46,20 @@ class FeedContractIT {
             "deleted boolean not null",
             "form_id text not null",
             "form_version_id text null",
-            "assignment_id text not null",
-            "team_id text not null",
-            "org_unit_id text not null",
             "activity_id text not null",
+            "subject_type text null",
+            "subject_id text null",
+            "assignment_id text null",
+            "team_id text null",
+            "creator_user_id text null",
             "created_at timestamptz not null",
             "entered_start_at timestamptz null",
             "entered_end_at timestamptz null",
             "changed_at timestamptz not null",
             "published_at timestamptz not null",
             "field_values jsonb not null",
-            "unmapped_values jsonb null"),
+            "unmapped_values jsonb null",
+            "unresolved_values jsonb null"),
         "submission_row", List.of(
             "position bigint not null",
             "submission_id text not null",
@@ -67,7 +72,8 @@ class FeedContractIT {
             "changed_in_version bigint not null",
             "published_at timestamptz not null",
             "field_values jsonb not null",
-            "unmapped_values jsonb null"),
+            "unmapped_values jsonb null",
+            "unresolved_values jsonb null"),
         "form_field", List.of(
             "form_id text not null",
             "form_version_id text not null",
@@ -135,10 +141,10 @@ class FeedContractIT {
         "position_seq sequence");
 
     /**
-     * The actor columns the contract allows: none in version 1. The creator's user id is the one the contract will
-     * allow, in a later revision; it is added here then, by name.
+     * The actor columns the contract allows, by name: the creator's user id, who first sent the submission (owner,
+     * 2026-11-26, N36). Editors, commands and actors of changes stay unpublished.
      */
-    static final Set<String> ACTOR_COLUMNS_ALLOWED = Set.of();
+    static final Set<String> ACTOR_COLUMNS_ALLOWED = Set.of("submission.creator_user_id");
 
     /** A uid, by name: the column {@code uid}, or one ending in {@code _uid}. */
     static boolean isUid(String column) {
@@ -262,11 +268,16 @@ class FeedContractIT {
         assertThat(List.of("last_modified_by", "modified_by", "created_by", "updated_by", "edited_by", "editor",
             "editor_id", "actor_user_id", "command", "command_id", "on_behalf_of", "revision", "user_id"))
             .allMatch(FeedContractIT::isHistory);
-        List<String> contractColumns = STREAMS.values().stream().flatMap(List::stream)
-            .map(column -> column.split(" ", 2)[0]).distinct().toList();
+        List<String> contractColumns = STREAMS.entrySet().stream()
+            .flatMap(stream -> stream.getValue().stream()
+                .map(column -> stream.getKey() + "." + column.split(" ", 2)[0]))
+            .filter(column -> !ACTOR_COLUMNS_ALLOWED.contains(column))
+            .map(column -> column.split("\\.", 2)[1]).distinct().toList();
         assertThat(contractColumns).noneMatch(FeedContractIT::isUid).noneMatch(FeedContractIT::isHistory)
             .as("columns that look like history, and are not").contains("changed_at", "changed_in_version",
                 "last_changed_at", "last_published_at", "unpublished");
+        assertThat(ACTOR_COLUMNS_ALLOWED).as("the creator is found by the rule, and allowed by name only")
+            .allMatch(column -> isHistory(column.split("\\.", 2)[1]));
     }
 
     /** Every column of every table in schema feed, as {@code table.column}. */

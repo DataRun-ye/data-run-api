@@ -48,7 +48,11 @@ import java.util.function.UnaryOperator;
  * moves {@code feed.freshness} forward (last position, last published, newest change). A split partner's head
  * ({@link SplitPartners}) is published with the submission's, in the same savepoint.</p>
  *
- * <p>What makes a head unpublishable throws {@link FeedFailure} with its reason code: no head, a form or a placement
+ * <p><b>Placement</b> follows decision A3 ({@link Placement}): the activity, required; the subject, today the org
+ * unit; the assignment the work was done under, and that assignment's team, read now. Only an activity that resolves to
+ * nothing makes the head unpublishable.</p>
+ *
+ * <p>What makes a head unpublishable throws {@link FeedFailure} with its reason code: no head, a form or an activity
  * uid that names nothing. Database errors propagate. Either way the caller rolls back to its savepoint.</p>
  */
 final class FeedWriter {
@@ -84,18 +88,18 @@ final class FeedWriter {
         written_submission AS (
             INSERT INTO feed.submission AS f (position, version, created_at, entered_start_at, entered_end_at,
                                               changed_at, published_at, deleted, id, form_id, form_version_id,
-                                              assignment_id, team_id, org_unit_id, activity_id, field_values,
-                                              unmapped_values)
+                                              activity_id, subject_type, subject_id, assignment_id, team_id,
+                                              field_values, unmapped_values)
             VALUES (nextval('feed.position_seq'), :version, :createdAt, :enteredStartAt, :enteredEndAt, :changedAt,
-                    now(), :deleted, :submissionId, :formId, :formVersionId, :assignmentId, :teamId, :orgUnitId,
-                    :activityId, CAST(:fieldValues AS jsonb), CAST(:unmappedValues AS jsonb))
+                    now(), :deleted, :submissionId, :formId, :formVersionId, :activityId, :subjectType, :subjectId,
+                    :assignmentId, :teamId, CAST(:fieldValues AS jsonb), CAST(:unmappedValues AS jsonb))
             ON CONFLICT (id) DO UPDATE SET
                 position = excluded.position, version = excluded.version, created_at = excluded.created_at,
                 entered_start_at = excluded.entered_start_at, entered_end_at = excluded.entered_end_at,
                 changed_at = excluded.changed_at, published_at = excluded.published_at, deleted = excluded.deleted,
                 form_id = excluded.form_id, form_version_id = excluded.form_version_id,
-                assignment_id = excluded.assignment_id, team_id = excluded.team_id,
-                org_unit_id = excluded.org_unit_id, activity_id = excluded.activity_id,
+                activity_id = excluded.activity_id, subject_type = excluded.subject_type,
+                subject_id = excluded.subject_id, assignment_id = excluded.assignment_id, team_id = excluded.team_id,
                 field_values = excluded.field_values, unmapped_values = excluded.unmapped_values
             RETURNING 1
         ),
@@ -231,7 +235,7 @@ final class FeedWriter {
             throw new FeedFailure(FeedFailure.FORM_UNRESOLVED);
         }
         Placement placement = head.placement();
-        if (!placement.complete()) {
+        if (!placement.publishable()) {
             throw new FeedFailure(FeedFailure.PLACEMENT_UNRESOLVED);
         }
         FormDefinition form = definitions.forHead(new FormDefinitionJdbcReader(jdbc, objectMapper), stored.formId(),
@@ -249,10 +253,11 @@ final class FeedWriter {
             .addValue("changedAt", head.changedAt(), Types.TIMESTAMP_WITH_TIMEZONE)
             .addValue("formId", stored.formId())
             .addValue("formVersionId", stored.formVersionId(), Types.VARCHAR)
-            .addValue("assignmentId", placement.assignmentId())
-            .addValue("teamId", placement.teamId())
-            .addValue("orgUnitId", placement.orgUnitId())
             .addValue("activityId", placement.activityId())
+            .addValue("subjectType", placement.subjectType(), Types.VARCHAR)
+            .addValue("subjectId", placement.subjectId(), Types.VARCHAR)
+            .addValue("assignmentId", placement.assignmentId(), Types.VARCHAR)
+            .addValue("teamId", placement.teamId(), Types.VARCHAR)
             .addValue("fieldValues", StoredJson.write(fieldValues(normalized.values())))
             .addValue("unmappedValues", text(unmapped(normalized.unmapped(), UnaryOperator.identity())),
                 Types.VARCHAR)
