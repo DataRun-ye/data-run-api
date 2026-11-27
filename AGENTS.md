@@ -24,8 +24,9 @@ Core rules:
 - Do not deploy, mutate production data, or run a production migration without
   explicit user approval.
 - Preserve compatibility with installed phones unless an approved version gate
-  says otherwise. The admin follows a new contract once it is announced and in
-  the API schema (`docs/agent-context/active-production-interface.md`).
+  says otherwise. Clients that update with the server, or that adopt an
+  announced contract, do not constrain a cutover
+  (`docs/agent-context/active-production-interface.md`).
 - Remove or replace a superseded owner when the current slice proves it safe;
   do not add another compatibility layer merely to avoid understanding it.
 - For cross-repository work, keep server truth here, mobile truth in

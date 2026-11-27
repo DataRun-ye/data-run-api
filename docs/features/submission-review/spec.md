@@ -647,8 +647,14 @@ Gate B is server-wide, never per activity (engineering, 2026-11-25): downstream 
 and tall and events then retire. Switching it on per activity would need a per-activity setting that this plan does
 not use; revisit only if downstream switches activity by activity.
 
+**The operations screen, with its browser login, follows the API.** The owner decided on 2026-11-25: the API first,
+used by the administrator's tools, then the screen. On 2026-11-27 he added that the campaign needs the screen.
+- Its design starts beside step 3.
+- Its build starts once step 3's read API is merged.
+- It uses only the v2 API.
+
 **Later, by need:** marks as data; `addRow`; creating a submission through the API; area, form and team scopes; the
-server-owned read model for search; the operations screen, with its browser login.
+server-owned read model for search.
 
 ## 13. Example, end to end
 

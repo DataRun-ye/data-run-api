@@ -38,8 +38,9 @@ the system is; they are not, by themselves, reasons to keep its design.
 - **Cutovers:** installed phone contracts constrain the timing and the method of
   a cutover, never the target design. New code cannot depend on them: rule (c)
   of `NewCodeSeamsTest` keeps their shapes, uids and error codes at the edge, and
-  `legacy-seams.md` lists each contract with its edge adapter. The admin's tools
-  are no such constraint: he moves to a new contract once it is announced.
+  `legacy-seams.md` lists each contract with its edge adapter. Clients that
+  update with the server, or that adopt an announced contract, are no such
+  constraint.
 
 ## Runtime And Ownership
 

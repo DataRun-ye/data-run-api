@@ -9,9 +9,12 @@ path without replacement breaks a released mobile capability. Reachable
 administration, maintenance, compatibility, and gated code is classified
 separately rather than being treated as equally active.
 
-**Clients.** There is no web client. Only the phones, one administrator and the
-owner use the server directly; operations staff reach it through the
-administrator.
+**Clients, today (2026-11-27).** There is no web client yet. Only the phones,
+one administrator and the owner use the server directly; operations staff reach
+it through the administrator. This is the current state, not a design limit.
+Submission review's v2 API is being built so that the operations room works
+with submissions itself: through the administrator's tools first, then a screen
+(`docs/features/submission-review/`).
 - **Installed phones** are the compatibility constraint. Only app 6.1.0 and
   later send `X-App-Version`. On 2026-11-27, 537 of the 619 phones active in
   the last 30 days had reported neither an app version nor a Reference version,
