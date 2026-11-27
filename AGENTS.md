@@ -12,14 +12,20 @@ Before changing code:
 Core rules:
 
 - Treat docs, names, comments, generated sources, registrations, and old tests
-  as evidence, not authority. Prefer deployed behavior, reachable call paths,
-  persistence/network effects, and focused executable tests.
+  as evidence, not authority. Deployed behavior and focused tests settle what
+  the system does, not what it should become: see the authority order in
+  `docs/agent-context/production-boundaries.md`.
 - Keep one behavior or bounded prerequisite per change. Do not hide unrelated
   cleanup inside feature work.
+- When a change uncovers a missing prerequisite, measure the right fix and what
+  depends on it, and make the prerequisite its own change ahead of the step that
+  needs it. Never let a guard or workaround stand in for a fix that is cheap to
+  make.
 - Do not deploy, mutate production data, or run a production migration without
   explicit user approval.
-- Preserve compatibility with deployed mobile clients unless an approved
-  version gate says otherwise.
+- Preserve compatibility with deployed clients: installed phones unless an
+  approved version gate says otherwise, and the admin's v1 tools until their new
+  path is agreed with the admin (`docs/agent-context/active-production-interface.md`).
 - Remove or replace a superseded owner when the current slice proves it safe;
   do not add another compatibility layer merely to avoid understanding it.
 - For cross-repository work, keep server truth here, mobile truth in
@@ -38,5 +44,6 @@ Documentation roles:
 
 A code change is complete only when the active owner is identified, affected
 API/persistence/security/migration compatibility is evaluated, focused tests
-and the appropriate build checks pass, generated changes are intentional, and
-deployment or rollback implications are explicit.
+and the appropriate build checks pass, generated changes are intentional, an
+independent review has checked it, and deployment or rollback implications are
+explicit.

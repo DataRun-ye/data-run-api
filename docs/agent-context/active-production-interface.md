@@ -9,6 +9,16 @@ path without replacement breaks a released mobile capability. Reachable
 administration, maintenance, compatibility, and gated code is classified
 separately rather than being treated as equally active.
 
+**Clients.** There is no web client. Two kinds of deployed client call these
+routes, and both are compatibility constraints:
+- **Installed phones.** Only app 6.1.0 and later send `X-App-Version`. On
+  2026-11-27, 537 of the 619 phones active in the last 30 days had reported
+  neither an app version nor a Reference version, so a version gate cannot yet
+  tell most of them apart.
+- **The administrator's own C# and Python tools,** on v1 routes. The C# tool
+  sends no user agent. They are cut over with the administrator once a new path
+  exists.
+
 ## Authentication And HTTP Gate
 
 | Status | Route | Contract |

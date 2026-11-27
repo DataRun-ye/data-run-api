@@ -17,13 +17,26 @@ state, and configuration being promoted.
 
 ## Authority Order
 
-When evidence conflicts:
+When evidence about what the system does now conflicts:
 
 1. deployed behavior and production data;
 2. reachable runtime paths and persistence/network effects;
 3. focused characterization and integration tests;
 4. this current boundary document;
 5. names, comments, generated-only code, old tests, and historical docs.
+
+This order settles facts, not direction. Current code and contracts show what
+the system is; they are not, by themselves, reasons to keep its design.
+
+- **Design:** new code follows the accepted designs in `api-v2.md`, and the
+  specifications and ADRs under `docs/features/`. Their research is evidence.
+  A gap between new code and a design is resolved explicitly, in one or the
+  other, never silently.
+- **Older docs:** a prescription in a doc written before the v2 work is checked
+  for its merit and its reasons before it is followed. A conflict with the code
+  or a v2 design is reported, not obeyed.
+- **Cutovers:** installed phone contracts and the admin's v1 tools constrain the
+  timing and the method of a cutover, never the target design.
 
 ## Runtime And Ownership
 
