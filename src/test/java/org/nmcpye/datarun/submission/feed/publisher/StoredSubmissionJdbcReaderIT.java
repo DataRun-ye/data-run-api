@@ -149,6 +149,38 @@ class StoredSubmissionJdbcReaderIT {
         }
     }
 
+    /**
+     * The creator by user id: the user with exactly the stored login, else the one user whose login matches it ignoring
+     * case. A stored creator matching no login, or several ignoring case, has none, as for the submissions migrated
+     * from MongoDB.
+     */
+    @Test
+    void theCreatorIsTheUserWhoseLoginTheStoredCreatorIs() {
+        Ids otherCase = fixture.create(document("other case", 1));
+        Ids exact = fixture.create(document("exact", 1));
+        fixture.creator(exact, "fp-actor");
+        Ids noLogin = fixture.create(document("no login", 1));
+        fixture.creator(noLogin, "a-login-no-longer-there");
+        Ids ambiguous = fixture.create(document("ambiguous", 1));
+        fixture.creator(ambiguous, "Fp-Twin");
+        fixture.execute("""
+            INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
+            VALUES ('fp-twin-1', 'fpTwin00001', 'fp-twin', 'x', true, 'en', 'fp-test'),
+                   ('fp-twin-2', 'fpTwin00002', 'FP-TWIN', 'x', true, 'en', 'fp-test')""", Map.of());
+        try {
+            assertThat(read(() -> reader.head(otherCase.id())).orElseThrow().creatorUserId())
+                .as("the login in other case").isEqualTo(FeedFixture.ACTOR_ID);
+            assertThat(read(() -> reader.head(exact.id())).orElseThrow().creatorUserId())
+                .as("the exact login").isEqualTo(FeedFixture.ACTOR_ID);
+            assertThat(read(() -> reader.head(noLogin.id())).orElseThrow().creatorUserId())
+                .as("no login matches").isNull();
+            assertThat(read(() -> reader.head(ambiguous.id())).orElseThrow().creatorUserId())
+                .as("two logins match ignoring case, none exactly").isNull();
+        } finally {
+            fixture.execute("DELETE FROM app_user WHERE id IN ('fp-twin-1', 'fp-twin-2')", Map.of());
+        }
+    }
+
     private Placement placement(Ids submission) {
         return read(() -> reader.head(submission.id())).orElseThrow().placement();
     }

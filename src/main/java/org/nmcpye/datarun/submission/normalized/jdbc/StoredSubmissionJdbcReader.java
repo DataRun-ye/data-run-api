@@ -28,12 +28,18 @@ import java.util.Set;
  *
  * <p>A head is the revision's state ({@code form_data} as text, its version, its deleted flag, its pinned form version
  * and placement, the time of its change), with what a revision leaves out read from {@code data_submission}: the form,
- * the entry times and the creation time.</p>
+ * the entry times, the creation time and the creator.</p>
  *
  * <p><b>Ids, not uids.</b> A submission names its form ({@code data_submission.template_uid}), its pinned version
  * (the revision's {@code template_version_uid}) and its placement by uid, as phones send them. This reader is the edge
  * where they turn into ids, once: the form and the pinned version through {@link FormDefinitionJdbcReader#ids}, the
  * placement through {@link PlacementJdbcResolver}. Nothing it hands on carries a uid.</p>
+ *
+ * <p><b>The creator by user id, not login.</b> A submission stores its creator as login text ({@code created_by}),
+ * which logins can change. The heads' statement turns it into the user's id ({@code app_user.id}) in SQL: the user
+ * with exactly that login, else the one user whose login matches it ignoring case. A creator matching no login, or
+ * several ignoring case, has none: the submissions migrated from MongoDB name a login that no longer exists. The login
+ * text never leaves the statement.</p>
  */
 @Component
 public class StoredSubmissionJdbcReader {
@@ -47,6 +53,9 @@ public class StoredSubmissionJdbcReader {
                     THEN coalesce((r.metadata ->> 'last_modified_date')::timestamptz, r.recorded_at)
                     ELSE r.recorded_at END AS changed_at,
                s.created_date AT TIME ZONE 'UTC' AS created_at,
+               coalesce((SELECT u.id FROM app_user u WHERE u.login = s.created_by),
+                        (SELECT CASE WHEN count(*) = 1 THEN min(u.id) END FROM app_user u
+                         WHERE lower(u.login) = lower(s.created_by))) AS creator_user_id,
                s.start_entry_time AT TIME ZONE 'UTC' AS entered_start_at,
                s.finished_entry_time AT TIME ZONE 'UTC' AS entered_end_at,
                r.metadata::text AS metadata
@@ -75,6 +84,8 @@ public class StoredSubmissionJdbcReader {
      * @param deleted        whether the head is deleted
      * @param placement      what the head is tied to, as ids
      * @param createdAt      when the submission was stored
+     * @param creatorUserId  the id of the user who first sent it, or {@code null} when its stored creator matches no
+     *                       login
      * @param enteredStartAt the phone's start of filling the form, or {@code null}
      * @param enteredEndAt   the phone's end of filling the form, or {@code null}
      * @param changedAt      when the head's change was recorded: for a baseline, when its state was reached
@@ -85,6 +96,7 @@ public class StoredSubmissionJdbcReader {
         boolean deleted,
         Placement placement,
         OffsetDateTime createdAt,
+        String creatorUserId,
         OffsetDateTime enteredStartAt,
         OffsetDateTime enteredEndAt,
         OffsetDateTime changedAt) {
@@ -139,7 +151,7 @@ public class StoredSubmissionJdbcReader {
             FormDefinitionJdbcReader.FormIds ids = forms.get(read.form());
             heads.add(new Head(new StoredSubmission(read.submissionId(), ids.formId(), ids.versionId(), read.formData()),
                 read.version(), read.deleted(), placements.ofRevision(read.metadata()), read.createdAt(),
-                read.enteredStartAt(), read.enteredEndAt(), read.changedAt()));
+                read.creatorUserId(), read.enteredStartAt(), read.enteredEndAt(), read.changedAt()));
         }
         return heads;
     }
@@ -153,6 +165,7 @@ public class StoredSubmissionJdbcReader {
         boolean deleted,
         JsonNode metadata,
         OffsetDateTime createdAt,
+        String creatorUserId,
         OffsetDateTime enteredStartAt,
         OffsetDateTime enteredEndAt,
         OffsetDateTime changedAt) {
@@ -204,6 +217,7 @@ public class StoredSubmissionJdbcReader {
             rs.getBoolean("deleted"),
             metadata,
             rs.getObject("created_at", OffsetDateTime.class),
+            rs.getString("creator_user_id"),
             rs.getObject("entered_start_at", OffsetDateTime.class),
             rs.getObject("entered_end_at", OffsetDateTime.class),
             rs.getObject("changed_at", OffsetDateTime.class));

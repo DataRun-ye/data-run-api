@@ -312,8 +312,9 @@ class NewCodeSeamsTest {
             "the normalizer's form definitions, and a form's and a version's ids by uid"),
         // Planned by engineering (2026-11-26) and built for the feed.
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java",
-            Set.of("data_submission"), BUILT,
-            "stored submissions by id and in batches, as StoredSubmission"),
+            Set.of("data_submission", "app_user"), BUILT,
+            "stored submissions by id and in batches, as StoredSubmission; the creator's stored login turned into a "
+                + "user id inside the heads' statement"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/PlacementJdbcResolver.java",
             Set.of("assignment", "team", "org_unit", "activity"), BUILT,
             "one placement resolver, after decision A3: a submission's activity, org unit and assignment uids turned "

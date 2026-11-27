@@ -124,7 +124,7 @@ Where today's seams serve new code poorly:
 | `outbox.processing` | any new code | the outputs' seam: `ChangeOutput`, `ChangeReference`, `DeferredWork`, `ChangeBacklog` |
 | SQL: `data_template`, `data_template_version`, `data_element`, `option_set` | `FormDefinitionJdbcReader` | the normalizer's form definitions, and a form's and a version's ids by uid |
 | SQL: `data_submission` | the journal package | the journal copies the row it records |
-| SQL: `data_submission` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches |
+| SQL: `data_submission`, `app_user` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches; the creator's stored login turned into a user id inside the heads' statement |
 | SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team |
 
 Engineering planned the last two (2026-11-26); the feed built them.
@@ -143,7 +143,8 @@ of `etl`.
 
 Uids in new code and `outbox.processing` (owner, 2026-11-26: new work keys by ids, and the 11-character uid is an
 alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid until a
-named change removes it, and none is listed now.
+named change removes it, and none is listed now. A creator's login text is adapted the same way, at the same edge:
+new code names users by id.
 
 | Class | Members | Kind | Why |
 | --- | --- | --- | --- |
@@ -151,6 +152,7 @@ named change removes it, and none is listed now.
 | `FormDefinitionJdbcReader` | `ids(formUid, versionUid)` | edge | turns the form and version uids a stored submission names into ids |
 | `FormVersionDefinition` | `parse(fieldIdForUid, optionSetIdForUid)` | edge | turn the data element and option set uids a template's fields name into ids |
 | `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |
+| `StoredSubmissionJdbcReader` | SQL `created_by`, `app_user.login` | edge | turns the login text a submission's creator is stored by into the user's id, in SQL; the login never reaches Java |
 
 ## Gaps
 

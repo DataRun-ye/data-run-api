@@ -46,6 +46,8 @@ final class FeedFixture {
     /** An assignment uid that names no assignment: published without an assignment or a team. */
     static final String MISSING_ASSIGNMENT_UID = "fpAssignNo1";
     static final String ACTOR_ID = "fp-actor";
+    /** The creator every submission of the fixture stores: the actor's login in other case, as a creator may be. */
+    static final String CREATOR_LOGIN = "FP-Actor";
 
     static final String NAME_FIELD = "01FDDE00000000000000000001";
     static final String COUNT_FIELD = "01FDDE00000000000000000002";
@@ -278,7 +280,7 @@ final class FeedFixture {
                                          assignment_uid, activity_uid, team_uid, org_unit_uid, status, form_data,
                                          lock_version, created_by, created_date, last_modified_by,
                                          last_modified_date, deleted, start_entry_time, finished_entry_time)
-            VALUES (?, ?, ?, ?, 2, ?, ?, ?, ?, NULL, CAST(? AS jsonb), 0, 'fp-test', timezone('UTC', now()),
+            VALUES (?, ?, ?, ?, 2, ?, ?, ?, ?, NULL, CAST(? AS jsonb), 0, 'FP-Actor', timezone('UTC', now()),
                     'fp-test', timezone('UTC', now()), false, timezone('UTC', now()) - interval '10 minutes',
                     timezone('UTC', now()) - interval '5 minutes')""")) {
             insert.setString(1, ids.id());
@@ -480,6 +482,12 @@ final class FeedFixture {
     long count(String sql, Map<String, ?> params) {
         Long n = jdbc.queryForObject(sql, params, Long.class);
         return n == null ? 0 : n;
+    }
+
+    /** Stores another creator for the submission, by login text, as an upload by that user would have. */
+    void creator(Ids ids, String login) {
+        execute("UPDATE data_submission SET created_by = :login WHERE id = :id",
+            Map.of("login", login, "id", ids.id()));
     }
 
     /** Runs SQL in a committed transaction of its own. */

@@ -125,6 +125,7 @@ class SubmissionPublisherIT {
             .containsEntry("subject_id", ORG_UNIT_ID)
             .containsEntry("assignment_id", ASSIGNMENT_ID)
             .containsEntry("team_id", TEAM_ID)
+            .containsEntry("creator_user_id", FeedFixture.ACTOR_ID)
             .containsEntry("unmapped_values", null);
         assertThat(parse(record.get("field_values")))
             .isEqualTo(parse("{\"" + NAME_FIELD + "\": \"first\", \"" + COUNT_FIELD + "\": 3}"));
@@ -243,6 +244,21 @@ class SubmissionPublisherIT {
             .containsEntry("assignment_id", ASSIGNMENT_ID).containsEntry("team_id", TEAM_ID);
         assertThat(fixture.pending(noAssignment)).isEmpty();
         assertThat(fixture.pending(noOrgUnit)).isEmpty();
+    }
+
+    /**
+     * The creator, the user who first sent the submission, is published by user id; a creator that matches no login,
+     * as for the submissions migrated from MongoDB, is published empty, and the submission still is.
+     */
+    @Test
+    void aCreatorMatchingNoLoginIsPublishedEmpty() {
+        Ids migrated = fixture.create(document("migrated", 1));
+        fixture.creator(migrated, "a-login-no-longer-there");
+
+        drain();
+
+        assertThat(fixture.record(migrated)).containsEntry("version", 0L).containsEntry("creator_user_id", null);
+        assertThat(fixture.pending(migrated)).isEmpty();
     }
 
     @Test
