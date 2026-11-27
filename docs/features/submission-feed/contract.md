@@ -37,7 +37,7 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 | `subject_id` | text | yes | The subject's id in the table its type names: for `ORG_UNIT`, `public.org_unit.id`, which is also the place |
 | `assignment_id` | text | yes | The assignment the work was done under, `public.assignment.id`; null when it names none |
 | `team_id` | text | yes | That assignment's team, `public.team.id`, read from the assignment at publication: a submission stores no team. A dimension, null without an assignment |
-| `creator_user_id` | text | yes | The creator, `public.app_user.id`: the user whose login is the submission's stored creator (`created_by`), exactly or else the one match ignoring case. Null when no login matches, as for the 8,018 submissions migrated from MongoDB (owner N42). Not an editor: who changed a submission is not published |
+| `created_by_user_id` | text | yes | The creator, `public.app_user.id`, named as decision A3's store names it, beside `created_at`: the user whose login is the submission's stored creator (`created_by`), exactly or else the one match ignoring case. Null when no login matches, as for the 8,018 submissions migrated from MongoDB (owner N42). Not an editor: who changed a submission is not published |
 | `created_at` | timestamptz (string, ISO 8601 with zone) | no | When DataRun stored the submission (`created_date`, UTC): an upload's receipt, a go-live release's time, a split-off's time. For the last two it is not the first receipt |
 | `entered_start_at`, `entered_end_at` | timestamptz | yes | The phone's start and end of filling the form |
 | `changed_at` | timestamptz | no | When the change this record shows was recorded. Never a cursor: it follows the writer's start, not commit order, and a cursor on it missed 54 of 521 changed submissions in the spike |
@@ -315,7 +315,7 @@ tall view (owner, 2026-11-25). Parse once per record in a staging model:
 
 ```sql
 -- downstream, PostgreSQL destination: parse once, then read by field id and cast by the dictionary's value_type
-SELECT s.id, s.version, s.team_id, s.subject_id, s.creator_user_id, s.entered_end_at,
+SELECT s.id, s.version, s.team_id, s.subject_id, s.created_by_user_id, s.entered_end_at,
        (v.fv->>'<field id>')::numeric AS <field name>,    -- one line per field
        v.fv->'<multi-select field id>'  AS <field name>     -- arrays of option ids stay jsonb
 FROM feed_submission s
@@ -436,5 +436,5 @@ values per field through the crosswalk; the first-time values of §14, counted o
   publication sets `first_publication_completed_at` (engineering).
 - 2026-11-27, before the first publication (owner N36, N37, N42, N46): placement after decision A3 (`activity_id`
   required; `subject_type` and `subject_id`, `assignment_id`, and the assignment's `team_id`, nullable; no
-  `org_unit_id`); `creator_user_id`; references as ids, with `unresolved_values` on both submission streams. Ids
+  `org_unit_id`); `created_by_user_id`; references as ids, with `unresolved_values` on both submission streams. Ids
   stay as stored.

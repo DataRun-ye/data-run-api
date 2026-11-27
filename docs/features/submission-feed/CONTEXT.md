@@ -88,8 +88,9 @@ _Avoid_: location, village (one activity's org-unit level), target
 
 **Creator**:
 The user who first sent a submission, as submission review defines it (its stored `created_by`; for a split-off, the
-source's creator), published by user id as `creator_user_id`. Empty when no login matches, as for the submissions
-migrated from MongoDB. Not an editor: who changed a submission, and how, is not published.
+source's creator), published by user id as `created_by_user_id`, the name decision A3's store gives it, beside
+`created_at`. Empty when no login matches, as for the submissions migrated from MongoDB. Not an editor: who changed a
+submission, and how, is not published.
 _Avoid_: actor, author, uploader (submission review's word for whoever sends a copy), owner
 
 **Created**:

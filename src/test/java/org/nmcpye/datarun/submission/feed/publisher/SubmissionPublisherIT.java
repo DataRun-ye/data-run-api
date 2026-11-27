@@ -125,7 +125,7 @@ class SubmissionPublisherIT {
             .containsEntry("subject_id", ORG_UNIT_ID)
             .containsEntry("assignment_id", ASSIGNMENT_ID)
             .containsEntry("team_id", TEAM_ID)
-            .containsEntry("creator_user_id", FeedFixture.ACTOR_ID)
+            .containsEntry("created_by_user_id", FeedFixture.ACTOR_ID)
             .containsEntry("unmapped_values", null);
         assertThat(parse(record.get("field_values")))
             .isEqualTo(parse("{\"" + NAME_FIELD + "\": \"first\", \"" + COUNT_FIELD + "\": 3}"));
@@ -257,7 +257,7 @@ class SubmissionPublisherIT {
 
         drain();
 
-        assertThat(fixture.record(migrated)).containsEntry("version", 0L).containsEntry("creator_user_id", null);
+        assertThat(fixture.record(migrated)).containsEntry("version", 0L).containsEntry("created_by_user_id", null);
         assertThat(fixture.pending(migrated)).isEmpty();
     }
 

@@ -12,7 +12,8 @@
       - feed.submission's placement follows decision A3: activity_id stays required; org_unit_id gives way to
         subject_type and subject_id, typed and nullable (today ORG_UNIT and the org unit's id); assignment_id and
         team_id become nullable, the team read from the assignment at publication;
-      - feed.submission.creator_user_id: the user who first sent the submission, by id; empty when no login matches;
+      - feed.submission.created_by_user_id: the user who first sent the submission (its creator), by id, named as A3's
+        store names it, beside created_at; empty when no login matches;
       - unresolved_values on both submission streams: stored reference values that name nothing, kept apart from
         field_values, keyed by field id.
 
@@ -43,7 +44,7 @@
                 ALTER COLUMN team_id DROP NOT NULL,
                 ADD COLUMN subject_type text,
                 ADD COLUMN subject_id text,
-                ADD COLUMN creator_user_id text,
+                ADD COLUMN created_by_user_id text,
                 ADD COLUMN unresolved_values jsonb
         </sql>
         <sql>ALTER TABLE feed.submission_row ADD COLUMN unresolved_values jsonb</sql>
@@ -54,7 +55,7 @@
             COMMENT ON COLUMN feed.submission.subject_id IS 'The id of what the submission is about, in the table its subject_type names: for ORG_UNIT, public.org_unit.id, which is also the place.'
         </sql>
         <sql>
-            COMMENT ON COLUMN feed.submission.creator_user_id IS 'The user who first sent the submission (public.app_user.id); null when no login matches its stored creator, as for the submissions migrated from MongoDB.'
+            COMMENT ON COLUMN feed.submission.created_by_user_id IS 'The user who first sent the submission (public.app_user.id); null when no login matches its stored creator, as for the submissions migrated from MongoDB.'
         </sql>
         <sql>
             COMMENT ON COLUMN feed.submission.unresolved_values IS 'Top-level reference values that name no option, team, org unit or list entry, kept whole by field id; null when none.'
@@ -72,7 +73,7 @@
             <sql>
                 ALTER TABLE feed.submission
                     DROP COLUMN unresolved_values,
-                    DROP COLUMN creator_user_id,
+                    DROP COLUMN created_by_user_id,
                     DROP COLUMN subject_id,
                     DROP COLUMN subject_type,
                     ALTER COLUMN team_id SET NOT NULL,

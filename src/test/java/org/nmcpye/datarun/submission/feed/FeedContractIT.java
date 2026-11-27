@@ -51,7 +51,7 @@ class FeedContractIT {
             "subject_id text null",
             "assignment_id text null",
             "team_id text null",
-            "creator_user_id text null",
+            "created_by_user_id text null",
             "created_at timestamptz not null",
             "entered_start_at timestamptz null",
             "entered_end_at timestamptz null",
@@ -144,7 +144,7 @@ class FeedContractIT {
      * The actor columns the contract allows, by name: the creator's user id, who first sent the submission (owner,
      * 2026-11-26, N36). Editors, commands and actors of changes stay unpublished.
      */
-    static final Set<String> ACTOR_COLUMNS_ALLOWED = Set.of("submission.creator_user_id");
+    static final Set<String> ACTOR_COLUMNS_ALLOWED = Set.of("submission.created_by_user_id");
 
     /** A uid, by name: the column {@code uid}, or one ending in {@code _uid}. */
     static boolean isUid(String column) {

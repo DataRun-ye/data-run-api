@@ -458,7 +458,7 @@ final class FeedFixture {
     Map<String, Object> record(Ids ids) {
         List<Map<String, Object>> records = jdbc.queryForList("""
                 SELECT position, version, deleted, form_id, form_version_id, activity_id, subject_type, subject_id,
-                       assignment_id, team_id, creator_user_id, field_values::text AS field_values,
+                       assignment_id, team_id, created_by_user_id, field_values::text AS field_values,
                        unmapped_values::text AS unmapped_values, unresolved_values::text AS unresolved_values,
                        created_at, entered_start_at, entered_end_at, changed_at, published_at
                 FROM feed.submission WHERE id = :id""",

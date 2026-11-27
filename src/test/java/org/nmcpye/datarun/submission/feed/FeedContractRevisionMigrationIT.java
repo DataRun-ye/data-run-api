@@ -85,7 +85,7 @@ class FeedContractRevisionMigrationIT {
             FROM information_schema.columns
             WHERE table_schema = 'feed' AND table_name = ?
               AND column_name IN ('activity_id', 'subject_type', 'subject_id', 'assignment_id', 'team_id',
-                                  'org_unit_id', 'creator_user_id', 'unresolved_values')
+                                  'org_unit_id', 'created_by_user_id', 'unresolved_values')
             ORDER BY column_name""", String.class, table);
     }
 
@@ -130,7 +130,7 @@ class FeedContractRevisionMigrationIT {
         assertThat(count("feed_ops.first_publication")).as("a first publication under way starts again").isZero();
         assertThat(count("feed_ops.pending")).as("pending changes stay, published in the new shape").isEqualTo(1);
         assertThat(columns("submission")).containsExactly(
-            "activity_id NO", "assignment_id YES", "creator_user_id YES", "subject_id YES", "subject_type YES",
+            "activity_id NO", "assignment_id YES", "created_by_user_id YES", "subject_id YES", "subject_type YES",
             "team_id YES", "unresolved_values YES");
         assertThat(columns("submission_row")).containsExactly("unresolved_values YES");
         assertThat(db.queryForList("SELECT exectype FROM databasechangelog WHERE id = ?", String.class, CHANGESET))
@@ -142,7 +142,7 @@ class FeedContractRevisionMigrationIT {
         liquibase(CHANGELOG, false);
         db.update("""
             INSERT INTO feed.submission (position, version, created_at, changed_at, published_at, deleted, id, form_id,
-                                         activity_id, creator_user_id, field_values, unresolved_values)
+                                         activity_id, created_by_user_id, field_values, unresolved_values)
             VALUES (nextval('feed.position_seq'), 0, now(), now(), now(), false, 's1', 'f', 'c', 'u', '{}', '{}')""");
         db.update("""
             INSERT INTO feed.freshness (feed, backlog, pending, dead, checked_at, first_publication_completed_at)

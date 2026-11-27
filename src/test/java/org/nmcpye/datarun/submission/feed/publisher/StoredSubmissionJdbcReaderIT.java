@@ -168,13 +168,13 @@ class StoredSubmissionJdbcReaderIT {
             VALUES ('fp-twin-1', 'fpTwin00001', 'fp-twin', 'x', true, 'en', 'fp-test'),
                    ('fp-twin-2', 'fpTwin00002', 'FP-TWIN', 'x', true, 'en', 'fp-test')""", Map.of());
         try {
-            assertThat(read(() -> reader.head(otherCase.id())).orElseThrow().creatorUserId())
+            assertThat(read(() -> reader.head(otherCase.id())).orElseThrow().createdByUserId())
                 .as("the login in other case").isEqualTo(FeedFixture.ACTOR_ID);
-            assertThat(read(() -> reader.head(exact.id())).orElseThrow().creatorUserId())
+            assertThat(read(() -> reader.head(exact.id())).orElseThrow().createdByUserId())
                 .as("the exact login").isEqualTo(FeedFixture.ACTOR_ID);
-            assertThat(read(() -> reader.head(noLogin.id())).orElseThrow().creatorUserId())
+            assertThat(read(() -> reader.head(noLogin.id())).orElseThrow().createdByUserId())
                 .as("no login matches").isNull();
-            assertThat(read(() -> reader.head(ambiguous.id())).orElseThrow().creatorUserId())
+            assertThat(read(() -> reader.head(ambiguous.id())).orElseThrow().createdByUserId())
                 .as("two logins match ignoring case, none exactly").isNull();
         } finally {
             fixture.execute("DELETE FROM app_user WHERE id IN ('fp-twin-1', 'fp-twin-2')", Map.of());

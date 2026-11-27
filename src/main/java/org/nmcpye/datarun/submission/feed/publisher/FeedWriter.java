@@ -96,10 +96,10 @@ final class FeedWriter {
             INSERT INTO feed.submission AS f (position, version, created_at, entered_start_at, entered_end_at,
                                               changed_at, published_at, deleted, id, form_id, form_version_id,
                                               activity_id, subject_type, subject_id, assignment_id, team_id,
-                                              creator_user_id, field_values, unmapped_values, unresolved_values)
+                                              created_by_user_id, field_values, unmapped_values, unresolved_values)
             VALUES (nextval('feed.position_seq'), :version, :createdAt, :enteredStartAt, :enteredEndAt, :changedAt,
                     now(), :deleted, :submissionId, :formId, :formVersionId, :activityId, :subjectType, :subjectId,
-                    :assignmentId, :teamId, :creatorUserId, CAST(:fieldValues AS jsonb),
+                    :assignmentId, :teamId, :createdByUserId, CAST(:fieldValues AS jsonb),
                     CAST(:unmappedValues AS jsonb), CAST(:unresolvedValues AS jsonb))
             ON CONFLICT (id) DO UPDATE SET
                 position = excluded.position, version = excluded.version, created_at = excluded.created_at,
@@ -108,7 +108,7 @@ final class FeedWriter {
                 form_id = excluded.form_id, form_version_id = excluded.form_version_id,
                 activity_id = excluded.activity_id, subject_type = excluded.subject_type,
                 subject_id = excluded.subject_id, assignment_id = excluded.assignment_id, team_id = excluded.team_id,
-                creator_user_id = excluded.creator_user_id, field_values = excluded.field_values,
+                created_by_user_id = excluded.created_by_user_id, field_values = excluded.field_values,
                 unmapped_values = excluded.unmapped_values, unresolved_values = excluded.unresolved_values
             RETURNING 1
         ),
@@ -278,7 +278,7 @@ final class FeedWriter {
             .addValue("subjectId", placement.subjectId(), Types.VARCHAR)
             .addValue("assignmentId", placement.assignmentId(), Types.VARCHAR)
             .addValue("teamId", placement.teamId(), Types.VARCHAR)
-            .addValue("creatorUserId", head.creatorUserId(), Types.VARCHAR)
+            .addValue("createdByUserId", head.createdByUserId(), Types.VARCHAR)
             .addValue("fieldValues", StoredJson.write(top.fieldValues()))
             .addValue("unresolvedValues", text(top.unresolvedValues()), Types.VARCHAR)
             .addValue("unmappedValues", text(unmapped(normalized.unmapped(), UnaryOperator.identity())),
