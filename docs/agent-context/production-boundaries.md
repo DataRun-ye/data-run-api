@@ -36,7 +36,10 @@ the system is; they are not, by themselves, reasons to keep its design.
   for its merit and its reasons before it is followed. A conflict with the code
   or a v2 design is reported, not obeyed.
 - **Cutovers:** installed phone contracts and the admin's v1 tools constrain the
-  timing and the method of a cutover, never the target design.
+  timing and the method of a cutover, never the target design. New code cannot
+  depend on them: rule (c) of `NewCodeSeamsTest` keeps their shapes, uids and
+  error codes at the edge, and `legacy-seams.md` lists each contract with its
+  edge adapter.
 
 ## Runtime And Ownership
 
