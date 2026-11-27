@@ -35,11 +35,11 @@ the system is; they are not, by themselves, reasons to keep its design.
 - **Older docs:** a prescription in a doc written before the v2 work is checked
   for its merit and its reasons before it is followed. A conflict with the code
   or a v2 design is reported, not obeyed.
-- **Cutovers:** installed phone contracts and the admin's v1 tools constrain the
-  timing and the method of a cutover, never the target design. New code cannot
-  depend on them: rule (c) of `NewCodeSeamsTest` keeps their shapes, uids and
-  error codes at the edge, and `legacy-seams.md` lists each contract with its
-  edge adapter.
+- **Cutovers:** installed phone contracts constrain the timing and the method of
+  a cutover, never the target design. New code cannot depend on them: rule (c)
+  of `NewCodeSeamsTest` keeps their shapes, uids and error codes at the edge, and
+  `legacy-seams.md` lists each contract with its edge adapter. The admin's tools
+  are no such constraint: he moves to a new contract once it is announced.
 
 ## Runtime And Ownership
 

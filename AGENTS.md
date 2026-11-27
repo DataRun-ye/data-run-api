@@ -23,9 +23,9 @@ Core rules:
   make.
 - Do not deploy, mutate production data, or run a production migration without
   explicit user approval.
-- Preserve compatibility with deployed clients: installed phones unless an
-  approved version gate says otherwise, and the admin's v1 tools until their new
-  path is agreed with the admin (`docs/agent-context/active-production-interface.md`).
+- Preserve compatibility with installed phones unless an approved version gate
+  says otherwise. The admin follows a new contract once it is announced and in
+  the API schema (`docs/agent-context/active-production-interface.md`).
 - Remove or replace a superseded owner when the current slice proves it safe;
   do not add another compatibility layer merely to avoid understanding it.
 - For cross-repository work, keep server truth here, mobile truth in
