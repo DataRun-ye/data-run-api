@@ -37,6 +37,15 @@ public interface DataSubmissionRepository
     @Query("SELECT s FROM DataSubmission s WHERE s.uid = :uid")
     Optional<DataSubmission> findByUidForWrite(@Param("uid") String uid);
 
+    /**
+     * Whether any submission, live or deleted, was made under the assignment with this uid. Once one was, the
+     * assignment's team, org unit and activity never change ({@code AssignmentScopeGuard}): the published feed reads
+     * them from the assignment.
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM data_submission WHERE assignment_uid = :assignmentUid)",
+        nativeQuery = true)
+    boolean existsAnyForAssignment(@Param("assignmentUid") String assignmentUid);
+
     @Override
     default Optional<DataSubmission> findFirstByCode(String code) {
         return Optional.empty();

@@ -91,6 +91,20 @@ public class HeldSubmissionRepository {
                 .addValue("payload", json(payload))) > 0;
     }
 
+    /**
+     * Whether an upload held for the assignment with this uid can still be released into the real data: one before a
+     * go-live, held or discarded (a discarded upload can still be released by uid). A released upload is a
+     * submission by then, and a superseded one has one. Practice uploads are left out: they are training copies,
+     * which a release takes only by uid, as an exception, and then checks against the assignment as it is then.
+     */
+    public boolean anyReleasableForAssignment(String assignmentUid) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM held_submission
+                               WHERE assignment_uid = :assignment AND state IN ('HELD', 'DISCARDED')
+                                 AND reason <> 'PRACTICE')""",
+            new MapSqlParameterSource("assignment", assignmentUid), Boolean.class));
+    }
+
     public Optional<HeldSubmissionRow> findByUid(String uid) {
         return jdbc.query("SELECT " + COLUMNS + ", h.payload FROM held_submission h WHERE h.uid = :uid",
                 new MapSqlParameterSource("uid", uid), rows(true))

@@ -85,6 +85,7 @@ public class DefaultAssignmentService
 
         assignmentScopeGuard.validateScopeUpdate(
             existing,
+            team,
             activity,
             orgUnit,
             object.getForms());

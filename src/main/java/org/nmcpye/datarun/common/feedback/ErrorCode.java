@@ -40,6 +40,12 @@ public enum ErrorCode {
     E1121("selected Choices {0} in multi select element do not exist"),
     E1122("element: `{0}`,`{1}` is not a Categorical complex reference type"),
     E1123("Reference-enabled assignment `{0}` cannot change scope or remove its Reference form"),
+    // No apostrophes: ErrorMessage formats with MessageFormat, which drops a single quote.
+    E1124("Assignment `{0}` has submissions or held uploads: its team, org unit and activity cannot change, and a "
+        + "team, org unit or activity left out of the request counts as a change. To give the work to another team, "
+        + "soft-delete this assignment and create one for that team; if that team had this org unit in this activity "
+        + "before, restore its deleted assignment instead: a deleted assignment keeps its team, org unit and "
+        + "activity, so a new one for the same three is refused"),
     E1199("System configuration Error: `{0}`"),
 
     /* Query */

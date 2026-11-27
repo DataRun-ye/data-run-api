@@ -72,6 +72,21 @@ Before it no index started with `team_id`, so each such read walked the whole
 table or the whole `uc_assignment_activity_id` index (on staging, the busiest
 supervisor's scope went from 3.3 s to 28 ms).
 
+Every admin save of an existing assignment (`PUT /{uid}`, `POST`, `POST /bulk`
+and `POST /return`, under `/api/v1` and `/api/custom`) goes through
+`DefaultAssignmentService.saveWithRelations` and `AssignmentScopeGuard`. An
+assignment with any submission, live or deleted, or any upload held for it that
+can still be released (before a go-live, held or discarded; not a practice
+upload), keeps its team, org unit and activity (`E1124`, 400). A submission's
+team is a copy taken at upload, and the published feed reads the assignment's
+team (Decision A3), so a used assignment keeps its team, org unit and activity;
+a handover takes a new assignment, as practice already does. Forms, name, day,
+properties and the soft delete still change; a payload that leaves a team, org
+unit or activity out names none, so it is refused there too. A
+Reference-enabled assignment also keeps its activity, org unit and Reference
+forms (`E1123`), with or without submissions. A bulk stops at its first refused
+item; the items before it are saved.
+
 ## Authorization Ownership
 
 - `User.authorities` supplies Spring authentication authorities and the
