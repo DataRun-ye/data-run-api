@@ -34,7 +34,7 @@ import java.util.function.Supplier;
  * has been used, and the change is refused, or reads the assignment after the change commits, and copies the new
  * team or is refused for access. The change must be an explicit {@code FOR UPDATE}: Hibernate issues its pessimistic
  * write lock on PostgreSQL as {@code FOR NO KEY UPDATE}, which a share does not wait for. A change made with SQL
- * outside the API takes no lock and asks nothing.
+ * outside the API takes no lock and asks nothing; integrity check 13 counts what it leaves.
  *
  * <p>Lock order, so that no two transactions wait for each other in a circle: an upload item takes the submission
  * lock ({@code SubmissionLock}), then its assignment's share, and no lock after them; a held upload's own transaction

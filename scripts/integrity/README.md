@@ -116,6 +116,7 @@ about 0.5 GB, under the 1 GB limit.
 | `sql/10-etl-lag.sql` | 10 |
 | `sql/11-revisions.sql` | 11 |
 | `sql/12-feed.sql` | 12 |
+| `sql/13-assignment-copies.sql` | 13 |
 | `sql/payload-by-template.sql` | 2, 3, 5a–5b, 6, 7 |
 | `sql/feed-rows-by-form.sql` | 12f, one form at a time |
 | `sql/begin-read-only.sql` | none: the transaction and limits every check runs under |
@@ -387,6 +388,24 @@ every line reads -1.
 - **12j** Reference: the normalizer's flags in published records, by flag
   (`PATH_NOT_IN_FORM` and the others). `--detail` splits them.
 - **12k** Reference: republish marks waiting.
+
+### 13. A submission's copied placement against its assignment's
+
+Every upload copies its assignment's team, org unit and activity into the
+submission (`team_uid`, `org_unit_uid`, `activity_uid`), and an assignment that
+has been used keeps them (`AssignmentScopeGuard`, `E1124`), because the
+published feed reads them from the assignment (Decision A3). The API keeps the
+two equal by construction: an admin save and an upload of the same assignment
+wait for each other (`AssignmentLock`). So copies that differ show a move made
+with SQL outside the API, or a lock that stopped working. Deleted submissions
+count.
+
+- **13a** Submissions whose copied team, org unit or activity differs from
+  their assignment's. Should stay 0; every line of check 13 read 0 on staging
+  on 2026-11-27, when the guard was built.
+- **13b**, **13c**, **13d** The same, by team, org unit and activity.
+- **13e** Reference: submissions whose assignment uid names no assignment, or
+  none.
 
 ## How the payload checks read a submission
 

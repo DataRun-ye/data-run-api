@@ -91,7 +91,9 @@ each other. A held upload's hold shares the assignment again and keeps it only
 with the placement its checked save copied; when the assignment moved in
 between, the upload is checked again, once. Waits are bounded by the
 submission lock's 5 s: past it, the upload item fails with `UNEXPECTED_FAILURE`
-and the phone sends it again, and the admin save answers 409. Forms, name, day,
+and the phone sends it again, and the admin save answers 409. Integrity check
+13 counts submissions whose copies differ from their assignment, which only an
+edit made with SQL outside the API leaves. Forms, name, day,
 properties and the soft delete still change; a payload that leaves a team, org
 unit or activity out names none, so it is refused there too. A
 Reference-enabled assignment also keeps its activity, org unit and Reference

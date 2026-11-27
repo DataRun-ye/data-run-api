@@ -6,13 +6,20 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.config.SqlTestContainer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.testcontainers.containers.JdbcDatabaseContainer;
+import org.testcontainers.images.builder.Transferable;
+import org.testcontainers.utility.MountableFile;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.nmcpye.datarun.characterization.a2.A2Payloads.Group.G3;
@@ -38,7 +45,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * team, org unit and activity (E1124), on every admin route that saves an assignment: {@code PUT /{uid}},
  * {@code POST}, {@code POST /bulk} and {@code POST /return}, under {@code /api/v1} and {@code /api/custom}. Its forms,
  * name, day and soft delete still change; an assignment without submissions, or with practice uploads only, may still
- * change its team. Two assignments of team two are made for each test and removed after it.
+ * change its team. Integrity check 13 counts a move the guard cannot see, made with SQL. Two assignments of team two
+ * are made for each test and removed after it.
  * Not a golden: it reads the database directly.
  */
 class UsedAssignmentScopeIT extends A2GoldenSupport {
@@ -47,6 +55,9 @@ class UsedAssignmentScopeIT extends A2GoldenSupport {
     private static final String FREE = "a2AsgFree01";
     private static final String V1 = "/api/v1/assignments";
     private static final String CUSTOM = "/api/custom/assignments";
+
+    @Autowired
+    private SqlTestContainer database;
 
     /** Each test's own ids, minted as the admin's tools mint them: a removed row's id is never saved again. */
     private final Map<String, String> ids = new java.util.HashMap<>();
@@ -162,7 +173,60 @@ class UsedAssignmentScopeIT extends A2GoldenSupport {
         assertThat(placement(FREE)).isEqualTo(TEAM_THREE + " " + VILLAGE_5 + " " + ACTIVITY);
     }
 
+    /**
+     * A move made with SQL outside the API, which the guard cannot see, shows in integrity check 13: the submission
+     * under the moved assignment counts in 13a and in the line for what moved. The database is shared with other
+     * tests, so the lines are measured as differences.
+     */
+    @Test
+    void integrityCheck13CountsAMoveMadeWithSql() throws Exception {
+        Map<String, Long> before = integrityCheck13();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM data_submission WHERE assignment_uid = :uid",
+            Map.of("uid", USED), Long.class)).isEqualTo(1);
+
+        inTransaction(() -> jdbc.update(
+            "UPDATE assignment SET team_id = (SELECT id FROM team WHERE uid = :team) WHERE uid = :uid",
+            Map.of("team", TEAM_THREE, "uid", USED)));
+
+        Map<String, Long> after = integrityCheck13();
+        assertThat(after.get("13a") - before.get("13a")).as("13a").isEqualTo(1);
+        assertThat(after.get("13b") - before.get("13b")).as("13b, team").isEqualTo(1);
+        assertThat(after.get("13c") - before.get("13c")).as("13c, org unit").isZero();
+        assertThat(after.get("13d") - before.get("13d")).as("13d, activity").isZero();
+        assertThat(after.get("13e") - before.get("13e")).as("13e").isZero();
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * Integrity check 13, run with psql in the test database's container the way {@code scripts/integrity/check.sh}
+     * runs it: in the transaction {@code begin-read-only.sql} opens, under its limits, as {@code pg_read_all_data}.
+     */
+    private Map<String, Long> integrityCheck13() throws Exception {
+        JdbcDatabaseContainer<?> container = database.getTestContainer();
+        Path sql = Path.of("scripts", "integrity", "sql");
+        for (String file : List.of("begin-read-only.sql", "13-assignment-copies.sql")) {
+            container.copyFileToContainer(MountableFile.forHostPath(sql.resolve(file)), "/tmp/" + file);
+        }
+        container.copyFileToContainer(Transferable.of("""
+            \\set ON_ERROR_STOP 1
+            \\i /tmp/begin-read-only.sql
+            \\i /tmp/13-assignment-copies.sql
+            ROLLBACK;
+            """), "/tmp/check-13.sql");
+        var result = container.execInContainer("psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1",
+            "-U", container.getUsername(), "-d", container.getDatabaseName(), "-f", "/tmp/check-13.sql");
+        assertThat(result.getExitCode()).as(result.getStderr()).isZero();
+        Map<String, Long> lines = new TreeMap<>();
+        for (String line : result.getStdout().split("\n")) {
+            String[] cells = line.split("\\|", -1);
+            if (cells.length >= 3 && cells[0].matches("13[a-z]")) {
+                lines.put(cells[0], Long.parseLong(cells[1]));
+            }
+        }
+        assertThat(lines).containsOnlyKeys("13a", "13b", "13c", "13d", "13e");
+        return lines;
+    }
 
     private ObjectNode assignment(String uid, String team, String village) {
         ObjectNode assignment = json.createObjectNode()
