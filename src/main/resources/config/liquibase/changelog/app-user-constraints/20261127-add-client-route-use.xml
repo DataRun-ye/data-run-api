@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!--
+      The client route use record, beside user_last_seen: for each user, each client signature (the User-Agent) and
+      each route family it calls, when it was first and last seen, how many requests, and the latest X-App-Version.
+      Engineering reads it with SQL (scripts/ops/client-route-use.sql) to learn which installed client contracts are
+      still called, and by which app releases, before one is retired behind a version gate.
+
+      Ids and patterns only: user_id is app_user.id, as in user_last_seen; no login, name, uid or raw path is stored.
+      A route family is the method and the route pattern MVC matched; for a request no route matched, the method, at
+      most three path segments with anything shaped like an id replaced by {id}, and the mark (no route matched).
+      user_agent is '' when a request sent none, so it can sit in the key.
+
+      Rows grow only with distinct (user, route family, user agent): tens of thousands at most, so nothing purges
+      them. No foreign key, as for user_last_seen: the flush takes no lock on app_user, and an account deleted
+      between a request and the flush cannot fail a batch.
+
+      Additive only: one new table, nothing existing is touched. Rollback drops it with its rows, which are
+      telemetry; an image without the recorder leaves the table unused.
+    -->
+    <changeSet author="datarunapi" id="20261127-01-client-route-use">
+        <sql>
+            CREATE TABLE public.client_route_use (
+                user_id       varchar(26)  NOT NULL,
+                route_family  varchar(256) NOT NULL,
+                user_agent    varchar(256) NOT NULL,
+                app_version   varchar(32),
+                first_seen    timestamptz  NOT NULL,
+                last_seen     timestamptz  NOT NULL,
+                request_count bigint       NOT NULL,
+                CONSTRAINT pk_client_route_use PRIMARY KEY (user_id, route_family, user_agent),
+                CONSTRAINT ck_client_route_use_count CHECK (request_count &gt; 0),
+                CONSTRAINT ck_client_route_use_seen CHECK (last_seen &gt;= first_seen)
+            )
+        </sql>
+        <sql>
+            COMMENT ON TABLE public.client_route_use IS 'Which client signature (User-Agent) each user calls each route family with: first and last seen, requests, latest X-App-Version. Telemetry read with SQL; ids and route patterns only.'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN public.client_route_use.route_family IS 'The method and the route pattern MVC matched; when none matched, the method, at most three path segments with ids replaced by {id}, and (no route matched).'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN public.client_route_use.user_agent IS 'The User-Agent, control characters removed, at most 256 characters; empty when the request sent none.'
+        </sql>
+        <rollback>
+            <sql>DROP TABLE public.client_route_use</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
