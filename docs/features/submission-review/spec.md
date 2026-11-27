@@ -1,8 +1,10 @@
 # Submission review: specification
 
-Status: DESIGNED, NOT BUILT (2026-11-25). The words are those of [CONTEXT.md](CONTEXT.md). The v2 conventions
-this feature uses are built on `develop` and described in [api-v2.md](../../agent-context/api-v2.md); this
-document adds what is particular to the feature.
+Status: build step 2 (§12) is released: the submission lock, and conflict detection behind its switch, since 6.5.7;
+the deleted-copy rule and the exact read of the stored document since 6.5.8. Switched on, detection passed a live
+check on staging on 2026-11-27. Steps 3 to 7 are designed, not built. The words are those of [CONTEXT.md](CONTEXT.md).
+The v2 conventions this feature uses are built on `develop` and described in [api-v2.md](../../agent-context/api-v2.md);
+this document adds what is particular to the feature.
 
 **Origins.** Each decision is labelled **owner** (the owner's answer or direction, dated: evidence of intent),
 **operations** (a fact of operations' work) or **engineering** (practice, measured debt, safety). Counts come from
@@ -421,7 +423,7 @@ they never uploaded the submission, and it is older than the journal or someone 
   4. A server-side change after the base version keeps the copy aside as a conflict. Server-side changes are `EDIT`,
      `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, another uploader's accept, `ADMIN_DELETE`, and a deleted baseline, which
      counts for every uploader, also as the submission's first revision: a submission deleted before the journal
-     began (engineering, 2026-11-25).
+     began (engineering, 2026-11-25). Another uploader's plain upload, an admin's v1 re-send included, is not one.
   5. Otherwise the upload applies as today.
 
   Steps 1 and 2 come before the upload checks. Nothing is written, so a copy the checks would refuse after a move is
