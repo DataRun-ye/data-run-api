@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -22,6 +23,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -29,7 +31,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The client route use changeset on its own, against PostgreSQL: it adds one table keyed by user id, route family and
  * user agent, with no column for a login, a name or a raw path; it runs once and rolls back by dropping the table.
+ *
+ * <p>Each test runs Liquibase, whose first run in a JVM can pass the default 15 seconds on a loaded machine, so each
+ * has a minute.</p>
  */
+@Timeout(value = 60, unit = TimeUnit.SECONDS)
 class ClientRouteUseMigrationIT {
 
     private static final String CHANGELOG =
