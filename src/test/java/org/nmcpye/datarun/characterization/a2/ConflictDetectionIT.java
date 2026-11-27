@@ -42,6 +42,8 @@ import static org.nmcpye.datarun.characterization.a2.A2Seed.ADMIN;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V2;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T3_V3;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T5_V1;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.DELETER;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.EDITOR;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_2;
@@ -388,7 +390,9 @@ class ConflictDetectionIT extends A2GoldenSupport {
         assertThat(revisions(uid)).as("no phone copy changes the deleted submission any more")
             .containsExactly("0 CREATE UPLOAD", "1 DELETE ADMIN_DELETE");
         assertThat(conflicts(uid)).singleElement().satisfies(conflict -> assertThat(conflict)
-            .containsEntry("state", "OPEN").containsEntry("base_version", 0L));
+            .containsEntry("state", "OPEN").containsEntry("base_version", 0L)
+            .as("the delete came after the base: a server-side change, although the submission is deleted now too")
+            .containsEntry("cause", "SERVER_SIDE_CHANGE"));
     }
 
     /** The release before the journal deleted it unrecorded; the gap repair recorded a deleted baseline. */
@@ -543,7 +547,8 @@ class ConflictDetectionIT extends A2GoldenSupport {
 
     /**
      * Under 6.5.6 a re-send onto a deleted submission wrote an UPLOAD revision onto it, which gives the phone a base
-     * that hides the delete. A changed copy of a submission deleted now is kept aside whatever the base.
+     * that hides the delete. A changed copy of a submission deleted now is kept aside whatever the base. Here the base
+     * is the head: no server-side change came after it, so the cause recorded is the delete alone.
      */
     @Test
     void aChangedCopyOfADeletedSubmissionIsKeptAsideWhateverTheBase() throws Exception {
@@ -556,8 +561,28 @@ class ConflictDetectionIT extends A2GoldenSupport {
 
         assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD", "1 DELETE ADMIN_DELETE", "2 UPDATE UPLOAD");
         assertThat(conflicts(uid)).singleElement().satisfies(conflict -> assertThat(conflict)
-            .containsEntry("state", "OPEN").containsEntry("cause", "SERVER_SIDE_CHANGE")
+            .containsEntry("state", "OPEN").containsEntry("cause", "SUBMISSION_DELETED")
             .containsEntry("base_version", 2L));
+    }
+
+    /**
+     * The phone's own delete (the deleter's team may delete) is the uploader's base, a deleted state, with no
+     * server-side change after it. A changed copy of the submission, deleted now, is kept aside, and the cause recorded
+     * is the delete alone: no one changed anything on the server.
+     */
+    @Test
+    void aChangedCopyAfterThePhonesOwnDeleteRecordsTheSubmissionDeleted() throws Exception {
+        String uid = uid("cdOwnDel");
+        assertThat(answer(upload(G3, DELETER, deleterCopy(uid, "first", false)))).isEqualTo(created(uid));
+        assertThat(answer(upload(G3, DELETER, deleterCopy(uid, "first", true)))).isEqualTo(updated(uid));
+
+        assertThat(answer(upload(G3, DELETER, deleterCopy(uid, "changed on the phone", false))))
+            .isEqualTo(updated(uid));
+
+        assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD", "1 DELETE UPLOAD");
+        assertThat(conflicts(uid)).singleElement().satisfies(conflict -> assertThat(conflict)
+            .containsEntry("state", "OPEN").containsEntry("cause", "SUBMISSION_DELETED")
+            .containsEntry("base_version", 1L).containsEntry("uploader_user_id", seed.userId(DELETER)));
     }
 
     /**
@@ -599,7 +624,7 @@ class ConflictDetectionIT extends A2GoldenSupport {
             .containsExactly("0 CREATE LEGACY_UPLOAD", "1 DELETE ADMIN_DELETE", "2 UPDATE LEGACY_UPLOAD");
         assertThat(conflicts(uid)).singleElement().satisfies(conflict -> assertThat(conflict)
             .containsEntry("state", "OPEN").containsEntry("rows_lack_ids", true).containsEntry("resend_count", 2)
-            .containsEntry("base_version", 2L));
+            .containsEntry("base_version", 2L).containsEntry("cause", "SUBMISSION_DELETED"));
     }
 
     // ---------------------------------------------------------------- deleted before the journal
@@ -638,7 +663,8 @@ class ConflictDetectionIT extends A2GoldenSupport {
         assertThat(revisions(uid)).containsExactly("3 BASELINE MIGRATION");
         assertThat(conflicts(uid)).singleElement().satisfies(conflict -> assertThat(conflict)
             .containsEntry("state", "OPEN").containsEntry("rows_lack_ids", true).containsEntry("resend_count", 2)
-            .containsEntry("version", 0L));
+            .containsEntry("version", 0L).as("a deleted baseline is a server-side change")
+            .containsEntry("cause", "SERVER_SIDE_CHANGE"));
     }
 
     // ---------------------------------------------------------------- other uploaders
@@ -907,6 +933,13 @@ class ConflictDetectionIT extends A2GoldenSupport {
 
     private static Item formA(Group group, String uid, String name) {
         return item(group, uid, FORM_A, version("FORM_A.v1"), ASSIGN_T1_V1, ordinary(group, uid, name, "r1", "s1", 1));
+    }
+
+    /** The deleter's copy on team five's assignment, deleted or not. */
+    private static Item deleterCopy(String uid, String name, boolean deleted) {
+        Item copy = item(G3, uid, FORM_A, version("FORM_A.v1"), ASSIGN_T5_V1, ordinary(G3, uid, name, "r1", "s1", 1));
+        copy.node.put("deleted", deleted);
+        return copy;
     }
 
     private static String command(Group group) {

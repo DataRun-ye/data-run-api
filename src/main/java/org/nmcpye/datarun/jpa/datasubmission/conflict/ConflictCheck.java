@@ -8,8 +8,9 @@ package org.nmcpye.datarun.jpa.datasubmission.conflict;
  *   <li>a copy equal to the current state changes nothing;</li>
  *   <li>after a server-side {@code MOVE} later than the base version, a copy the upload checks refuse for access
  *       ({@link AccessRefusal}) is kept aside as a conflict ({@link #keepsAsideOnRefusal});</li>
- *   <li>a server-side change after the base version keeps the copy aside as a conflict, and so does any changed copy
- *       of a submission that is currently deleted, whatever the base;</li>
+ *   <li>a server-side change after the base version keeps the copy aside as a conflict ({@code SERVER_SIDE_CHANGE}),
+ *       and so does any changed copy of a submission that is currently deleted, whatever the base
+ *       ({@code SUBMISSION_DELETED} when no server-side change came after the base);</li>
  *   <li>otherwise the upload applies as today.</li>
  * </ol>
  * While the uploader has an open conflict on the submission, it comes first: the same copy again only counts, and any
@@ -64,9 +65,21 @@ public final class ConflictCheck {
     record Analysis(boolean ownBase, long base, boolean unchangedResend, boolean equalsCurrent,
                     boolean serverSideChange, boolean moved, OpenCopy open, boolean deletedNow) {
 
+        /**
+         * Why a changed copy is kept aside, as the fact its conflict records: a server-side change after the base, even
+         * when the submission is also deleted now; else the submission deleted now, with no server-side change after
+         * the base; null when neither holds.
+         */
+        ConflictCause keepAsideCause() {
+            if (serverSideChange) {
+                return ConflictCause.SERVER_SIDE_CHANGE;
+            }
+            return deletedNow ? ConflictCause.SUBMISSION_DELETED : null;
+        }
+
         /** What keeps a changed copy aside: a server-side change after the base, or the submission deleted now. */
         boolean keepsAside() {
-            return serverSideChange || deletedNow;
+            return keepAsideCause() != null;
         }
     }
 
@@ -133,19 +146,25 @@ public final class ConflictCheck {
     }
 
     /**
+     * The cause a keep-aside records: {@code DETECTION_ERROR} when detection failed, otherwise what the analysis found
+     * ({@link Analysis#keepAsideCause}); null when only the uploader's open conflict keeps the copy aside, whose cause
+     * then stays, and when detection did not run.
+     */
+    ConflictCause cause() {
+        if (context == null) {
+            return null;
+        }
+        return analysis == null ? ConflictCause.DETECTION_ERROR : analysis.keepAsideCause();
+    }
+
+    /**
      * Keeps the copy aside, once the upload's own checks are done: opens its conflict, or counts or replaces the open
-     * one, in the upload item's transaction. Its cause is {@code DETECTION_ERROR} when detection failed.
+     * one, in the upload item's transaction, with its {@link #cause}.
      */
     public void keepAside() {
         if (context == null) {
             throw new IllegalStateException("Detection did not run: there is no copy to keep aside");
         }
-        if (analysis == null) {
-            detection.keepAside(context, ConflictCause.DETECTION_ERROR, null);
-        } else {
-            // Otherwise only the open conflict keeps the copy aside, and its cause stays.
-            detection.keepAside(context, analysis.keepsAside() ? ConflictCause.SERVER_SIDE_CHANGE : null,
-                analysis.base());
-        }
+        detection.keepAside(context, cause(), analysis == null ? null : analysis.base());
     }
 }

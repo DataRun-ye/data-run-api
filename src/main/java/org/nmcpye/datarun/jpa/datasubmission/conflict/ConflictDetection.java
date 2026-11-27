@@ -39,7 +39,8 @@ import static org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictComparison.
  *
  * <p><b>A changed copy of a submission that is deleted now</b> is kept aside, whatever the base: under 6.5.6 a re-send
  * onto a deleted submission wrote an {@code UPLOAD} revision onto it, a base that hides the delete. An unchanged copy
- * still changes nothing, and an open conflict still comes first.</p>
+ * still changes nothing, and an open conflict still comes first. Its cause is {@code SUBMISSION_DELETED} when no
+ * server-side change came after the base, {@code SERVER_SIDE_CHANGE} otherwise ({@link ConflictCause}).</p>
  *
  * <p><b>An open conflict comes first:</b> while the uploader has one on the submission, it always holds their newest
  * copy. The same copy again only counts; any other copy, one equal to the base or to the current state included,

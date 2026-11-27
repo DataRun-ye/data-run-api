@@ -424,6 +424,7 @@ they never uploaded the submission, and it is older than the journal or someone 
      `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, another uploader's accept, `ADMIN_DELETE`, and a deleted baseline, which
      counts for every uploader, also as the submission's first revision: a submission deleted before the journal
      began (engineering, 2026-11-25). Another uploader's plain upload, an admin's v1 re-send included, is not one.
+     The conflict's cause is `SERVER_SIDE_CHANGE`, also when step 3 keeps a refused copy aside.
   5. Otherwise the upload applies as today.
 
   Steps 1 and 2 come before the upload checks. Nothing is written, so a copy the checks would refuse after a move is
@@ -441,6 +442,7 @@ and E4119 (an entry of another org unit). A copy kept aside creates no entries u
 6.5.6 a re-send onto an already deleted submission wrote an `UPLOAD` revision onto it, which gives the phone a base
 that hides the delete. An unchanged copy still changes nothing, and an open conflict still comes first. Phones send
 `deleted` false, so a copy differs from a deleted base's state and is kept aside, once per uploader, then counted.
+With no server-side change after its base, its cause is `SUBMISSION_DELETED` (*The cause*, below).
 
 **The comparison is structural** (engineering, 2026-11-25): two documents without row metadata, together with their
 deleted flag, assignment and status. A copy is unchanged only if applying it would write nothing the client owns
@@ -460,8 +462,19 @@ differently. It does not go through the submission normalizer.
 **It never fails an upload item:** an exception in detection keeps the copy aside with cause `DETECTION_ERROR`.
 Only a failure to store the conflict can fail the upload item.
 
+**The cause** is a fact about the copy kept aside, found when it is kept (engineering, 2026-11-27):
+
+- `SERVER_SIDE_CHANGE`: a server-side change came after its base (step 4, a move's refused copy and a deleted baseline
+  included), even when the submission is also deleted now;
+- `SUBMISSION_DELETED`: the submission is deleted now and no server-side change came after the base, so the rule for
+  a deleted submission alone kept it aside, as for a base that hides the delete;
+- `DETECTION_ERROR`: detection failed.
+
+A copy that replaces an open conflict's copy has its cause found again; a copy that only the open conflict keeps aside
+leaves the cause as it was.
+
 **Storage:** `submission_review.conflict` holds one open conflict per submission and uploader; its state (`OPEN`,
-`KEPT`, `ACCEPTED`) and `cause`; the base version and whether the copy's rows lack ids; the copy, the upload item as
+`KEPT`, `ACCEPTED`) and its cause; the base version and whether the copy's rows lack ids; the copy, the upload item as
 its route parsed it (the fidelity of an upload today, not the raw bytes); its first and last receipt times, a re-send
 count and the conflict's own version; and the decision. The held-upload table
 is not reused: it allows one row per uid and treats released rows as final.

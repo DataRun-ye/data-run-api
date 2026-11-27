@@ -212,9 +212,12 @@ _Avoid_: office change, room change
 
 **Conflict** (تعارض):
 A changed phone copy that arrived after a server-side change the phone had not seen, or for a submission that is
-deleted now. It is kept aside, the phone is
-answered `updated`, and the submission shows `hasOpenConflict`; there is one open conflict per submission and
-uploader, and it always holds that uploader's newest copy. API: `conflicts`; states `OPEN`, `KEPT`, `ACCEPTED`; `cause` `SERVER_SIDE_CHANGE` or `DETECTION_ERROR`.
+deleted now. It is kept aside, the phone is answered `updated`, and the submission shows `hasOpenConflict`; there is
+one open conflict per submission and uploader, and it always holds that uploader's newest copy. Its cause says why,
+as a fact: a server-side change after the copy's base; else the submission deleted now, with no server-side change
+after the base; or a failure of detection, which keeps the copy aside rather than risk applying it.
+API: `conflicts`; states `OPEN`, `KEPT`, `ACCEPTED`; `cause` `SERVER_SIDE_CHANGE`, `SUBMISSION_DELETED` or
+`DETECTION_ERROR`.
 _Avoid_: held, hold, held re-send, and `conflict` as the bare code of an HTTP 409
 
 **Keep** (إبقاء الحالي) / **accept** (قبول نسخة الهاتف) /
