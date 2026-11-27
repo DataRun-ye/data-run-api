@@ -308,8 +308,9 @@ class NewCodeSeamsTest {
      */
     static final List<SqlSeam> SQL_SEAMS = List.of(
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java",
-            Set.of("data_template", "data_template_version", "data_element", "option_set"), BUILT,
-            "the normalizer's form definitions, and a form's and a version's ids by uid"),
+            Set.of("data_template", "data_template_version", "data_element", "option_set", "option_value"), BUILT,
+            "the normalizer's form definitions with their option sets' options, and a form's and a version's ids by "
+                + "uid"),
         // Planned by engineering (2026-11-26) and built for the feed.
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java",
             Set.of("data_submission", "app_user"), BUILT,

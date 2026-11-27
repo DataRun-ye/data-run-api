@@ -26,7 +26,7 @@ Package names are relative to `org.nmcpye.datarun`.
 | Package | What it is |
 | --- | --- |
 | [`submission.normalized`](../../src/main/java/org/nmcpye/datarun/submission/normalized/) | the submission normalizer: a stored submission and its form's definitions in, values by field id and row id out; pure (`NormalizedSubmissionPurityTest`) |
-| [`submission.normalized.jdbc`](../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java) | `FormDefinitionJdbcReader`: every version of a form with its data element and option set ids, in one statement |
+| [`submission.normalized.jdbc`](../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java) | `FormDefinitionJdbcReader`: every version of a form with its data element and option set ids, and those sets' options, in one statement |
 | [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams |
 | [`web.v2`](../../src/main/java/org/nmcpye/datarun/web/v2/) | v2's conventions (`api-v2.md`): problems, its security chain, `ApiCaller`, ids, paging, idempotent commands |
 | [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`, and `SubmissionRevisionReader` for conflict detection |
@@ -122,7 +122,7 @@ Where today's seams serve new code poorly:
 | `CurrentUserDetails` | `web.v2.caller` | `ApiCaller` keeps the user id and authorities |
 | `DomainUserDetailsService` | `web.v2.config` | the v2 chain authenticates as v1 does |
 | `outbox.processing` | any new code | the outputs' seam: `ChangeOutput`, `ChangeReference`, `DeferredWork`, `ChangeBacklog` |
-| SQL: `data_template`, `data_template_version`, `data_element`, `option_set` | `FormDefinitionJdbcReader` | the normalizer's form definitions, and a form's and a version's ids by uid |
+| SQL: `data_template`, `data_template_version`, `data_element`, `option_set`, `option_value` | `FormDefinitionJdbcReader` | the normalizer's form definitions with their option sets' options, and a form's and a version's ids by uid |
 | SQL: `data_submission` | the journal package | the journal copies the row it records |
 | SQL: `data_submission`, `app_user` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches; the creator's stored login turned into a user id inside the heads' statement |
 | SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team |

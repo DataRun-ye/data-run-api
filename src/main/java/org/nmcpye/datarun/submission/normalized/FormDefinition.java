@@ -2,6 +2,7 @@ package org.nmcpye.datarun.submission.normalized;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -38,6 +39,9 @@ import java.util.Set;
  * {@link NormalizationFlag#AMBIGUOUS_PATH}. A section that is plain in one version and repeating in another is not
  * ambiguous: the stored shape decides.</p>
  *
+ * <p><b>Option sets.</b> The options of every option set its fields name, by option set id
+ * ({@link #optionSet(String)}): how a stored value names an option.</p>
+ *
  * <p>Immutable and safe to share between threads; built once per form and reused.</p>
  */
 public final class FormDefinition {
@@ -49,12 +53,19 @@ public final class FormDefinition {
     private final Map<String, Resolution[]> resolutionsWithoutPin;
     private final Set<String> ambiguousPaths;
     private final Map<String, Map<String, List<String>>> dataPathsByField;
+    private final Map<String, OptionSetDefinition> optionSets;
 
     /** The definition used when no definition of a form is stored: no versions, so no path resolves. */
-    static final FormDefinition NO_VERSIONS = new FormDefinition("", List.of());
+    static final FormDefinition NO_VERSIONS = new FormDefinition("", List.of(), List.of());
 
-    private FormDefinition(String id, List<FormVersionDefinition> versions) {
+    private FormDefinition(String id, List<FormVersionDefinition> versions,
+                           Collection<OptionSetDefinition> optionSets) {
         this.id = Objects.requireNonNull(id, "id");
+        Map<String, OptionSetDefinition> sets = new HashMap<>();
+        for (OptionSetDefinition set : optionSets) {
+            sets.put(set.id(), set);
+        }
+        this.optionSets = Map.copyOf(sets);
         List<FormVersionDefinition> newestFirst = new ArrayList<>(versions);
         newestFirst.sort(Comparator.comparingInt(FormVersionDefinition::number).reversed());
         this.versions = List.copyOf(newestFirst);
@@ -85,7 +96,24 @@ public final class FormDefinition {
      * @param versions every version of the form, in any order
      */
     public static FormDefinition of(String id, List<FormVersionDefinition> versions) {
-        return new FormDefinition(id, versions);
+        return new FormDefinition(id, versions, List.of());
+    }
+
+    /**
+     * A form, its versions, and the options of the option sets its fields name.
+     *
+     * @param id         the form's stored id
+     * @param versions   every version of the form, in any order
+     * @param optionSets the option sets its fields name, each with its options; a set no longer stored is absent
+     */
+    public static FormDefinition of(String id, List<FormVersionDefinition> versions,
+                                    Collection<OptionSetDefinition> optionSets) {
+        return new FormDefinition(id, versions, optionSets);
+    }
+
+    /** The option set with this stored id, with its options, or {@code null} when the form's fields name none such. */
+    public OptionSetDefinition optionSet(String optionSetId) {
+        return optionSetId == null ? null : optionSets.get(optionSetId);
     }
 
     /** The form's stored id. */
