@@ -18,8 +18,8 @@ import java.util.Map;
  * transaction, through the template it is given, and keeps each resolution for its own life, which is one read of the
  * caller's.
  *
- * <p>The same tables hold what a stored value names by team or org unit (feed contract 4): {@link #teamIds} and
- * {@link #orgUnitIds} turn the uids or ids such values hold into ids.</p>
+ * <p>The same tables hold what a stored value names by team, org unit or activity (feed contract 4): {@link #teamIds},
+ * {@link #orgUnitIds} and {@link #activityIds} turn the uids or ids such values hold into ids.</p>
  */
 public final class PlacementJdbcResolver {
 
@@ -34,6 +34,9 @@ public final class PlacementJdbcResolver {
 
     private static final String ORG_UNITS = """
         SELECT o.id, o.uid FROM org_unit o WHERE o.uid IN (:stored) OR o.id IN (:stored)""";
+
+    private static final String ACTIVITIES = """
+        SELECT c.id, c.uid FROM activity c WHERE c.uid IN (:stored) OR c.id IN (:stored)""";
 
     /** The uids a placement is stored by. */
     private record StoredPlacement(String activityUid, String orgUnitUid, String assignmentUid) {
@@ -76,6 +79,11 @@ public final class PlacementJdbcResolver {
     /** The org units these stored texts name by uid or by id: each text that names one, to its id. */
     public Map<String, String> orgUnitIds(Collection<String> stored) {
         return ByUidOrId.ids(jdbc, ORG_UNITS, stored);
+    }
+
+    /** The activities these stored texts name by uid or by id: each text that names one, to its id. */
+    public Map<String, String> activityIds(Collection<String> stored) {
+        return ByUidOrId.ids(jdbc, ACTIVITIES, stored);
     }
 
     private static String text(JsonNode metadata, String key) {

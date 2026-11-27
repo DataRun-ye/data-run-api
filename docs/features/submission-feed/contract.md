@@ -75,7 +75,13 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
   - a multi-select: an array of option ids, each element by code, else by translated label in any locale, ignoring
     case and surrounding spaces, in the field's set. Labels are stored today (85,083 values), and unambiguous within
     each set (investigation §13, D5b, D5c);
-  - a team, an org unit, a list entry: its id, whether stored by uid or by id.
+  - a team, an org unit, an activity, a list entry: its id, whether stored by uid or by id;
+  - a username: the user's id, by the creator's rule (exactly that login, else the one login matching it ignoring
+    case). No login text is ever published;
+  - an entity: no target is defined, so every value is kept apart in `unresolved_values`, never published as an id.
+
+  No field of the last three types exists in any form version, so no such value is stored (staging clone of
+  2026-11-26, 66,772 submissions, measured 2026-11-27).
 
   A live option is named before a deleted one, and a lone deleted option still is. Nothing is dropped: a value that
   names nothing, or names several, stays whole in the container's `unresolved_values`, under its field id. That
@@ -437,4 +443,4 @@ values per field through the crosswalk; the first-time values of §14, counted o
 - 2026-11-27, before the first publication (owner N36, N37, N42, N46): placement after decision A3 (`activity_id`
   required; `subject_type` and `subject_id`, `assignment_id`, and the assignment's `team_id`, nullable; no
   `org_unit_id`); `created_by_user_id`; references as ids, with `unresolved_values` on both submission streams. Ids
-  stay as stored.
+  stay as stored. Rules for activities, usernames and entities, which no form uses yet (engineering).

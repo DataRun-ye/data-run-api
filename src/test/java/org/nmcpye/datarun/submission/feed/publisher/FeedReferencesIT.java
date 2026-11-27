@@ -21,9 +21,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Reference values published as ids (contract 4, revised 2026-11-27), through the live publication: a single-select by
  * code, from another version's option set when the pinned version's lacks it; a multi-select stored as translated
- * labels and codes; a team stored by uid, an org unit by id, a list entry by uid; and what names nothing, kept whole
- * in the container's unresolved values and counted as a normalization flag. A form of its own, with option sets,
- * created once; ids, codes, labels and values are invented.
+ * labels and codes; a team stored by uid, an org unit by id, a list entry by uid, an activity by uid, a user by login
+ * in other case; an entity, always kept apart; and what names nothing, kept whole in the container's unresolved values
+ * and counted as a normalization flag. A form of its own, with option sets, created once; ids, codes, labels and
+ * values are invented.
  */
 @FeedPublisherIntegrationTest
 class FeedReferencesIT {
@@ -37,6 +38,9 @@ class FeedReferencesIT {
     private static final String PLACE = "01FDREFDE00000000000000004";
     private static final String ENTRY = "01FDREFDE00000000000000005";
     private static final String ROW_CHOICE = "01FDREFDE00000000000000006";
+    private static final String ACTIVITY = "01FDREFDE00000000000000007";
+    private static final String USER = "01FDREFDE00000000000000008";
+    private static final String ENTITY = "01FDREFDE00000000000000009";
 
     @Autowired
     private EtlOrchestrator orchestrator;
@@ -91,7 +95,10 @@ class FeedReferencesIT {
                 {TEAM, "fpRefDe0003", "fp_ref_team", "Team"},
                 {PLACE, "fpRefDe0004", "fp_ref_place", "OrganisationUnit"},
                 {ENTRY, "fpRefDe0005", "fp_ref_entry", "Reference"},
-                {ROW_CHOICE, "fpRefDe0006", "fp_ref_row_choice", "SelectOne"}};
+                {ROW_CHOICE, "fpRefDe0006", "fp_ref_row_choice", "SelectOne"},
+                {ACTIVITY, "fpRefDe0007", "fp_ref_activity", "Activity"},
+                {USER, "fpRefDe0008", "fp_ref_user", "Username"},
+                {ENTITY, "fpRefDe0009", "fp_ref_entity", "Entity"}};
             for (String[] element : elements) {
                 jdbc.update("""
                         INSERT INTO data_element (id, uid, code, name, type, created_by)
@@ -138,7 +145,10 @@ class FeedReferencesIT {
                   "type": "OrganisationUnit"},
                  {"id": "fpRefDe0005", "name": "fp_ref_entry", "path": "main.fpRefDe0005", "type": "Reference"},
                  {"id": "fpRefDe0006", "name": "fp_ref_row_choice", "path": "main.rows.fpRefDe0006",
-                  "type": "SelectOne", "optionSet": "fpRefOsNew1"}]""");
+                  "type": "SelectOne", "optionSet": "fpRefOsNew1"},
+                 {"id": "fpRefDe0007", "name": "fp_ref_activity", "path": "main.fpRefDe0007", "type": "Activity"},
+                 {"id": "fpRefDe0008", "name": "fp_ref_user", "path": "main.fpRefDe0008", "type": "Username"},
+                 {"id": "fpRefDe0009", "name": "fp_ref_entity", "path": "main.fpRefDe0009", "type": "Entity"}]""");
         });
     }
 
@@ -202,6 +212,34 @@ class FeedReferencesIT {
             .isEqualTo(parse("{\"%s\": \"fp-opt-a\"}".formatted(ROW_CHOICE)));
         assertThat(rows.get(1).get("unresolved_values")).isNull();
         assertThat(flagged(submission)).as("one value kept apart in the record, one in a row").isEqualTo(2);
+    }
+
+    /**
+     * An activity by uid and a user by login in other case, as the creator's rule finds it, are published as ids, never
+     * as login text; an entity, which has no target, is kept apart; a login matching no user is kept apart too.
+     */
+    @Test
+    void anActivityAndAUserArePublishedAsIdsAndAnEntityIsKeptApart() {
+        Ids known = FeedFixture.nextIds();
+        fixture.createOfForm(known, FORM_UID, VERSION_2_UID, """
+            {"main": {"fp_ref_activity": "fpActivity1", "fp_ref_user": "FP-ACTOR", "fp_ref_entity": "an entity"}}""");
+        Ids unknown = FeedFixture.nextIds();
+        fixture.createOfForm(unknown, FORM_UID, VERSION_2_UID, """
+            {"main": {"fp_ref_user": "nobody-here"}}""");
+
+        drain();
+
+        Map<String, Object> record = fixture.record(known);
+        assertThat(parse(record.get("field_values")))
+            .isEqualTo(parse("{\"%s\": \"fp-activity\", \"%s\": \"fp-actor\"}".formatted(ACTIVITY, USER)));
+        assertThat(parse(record.get("unresolved_values")))
+            .isEqualTo(parse("{\"%s\": \"an entity\"}".formatted(ENTITY)));
+        assertThat(flagged(known)).isEqualTo(1);
+        Map<String, Object> unresolved = fixture.record(unknown);
+        assertThat(parse(unresolved.get("field_values"))).isEqualTo(parse("{}"));
+        assertThat(parse(unresolved.get("unresolved_values")))
+            .isEqualTo(parse("{\"%s\": \"nobody-here\"}".formatted(USER)));
+        assertThat(flagged(unknown)).isEqualTo(1);
     }
 
     /** A team value naming no team is not dropped: it is published whole, apart, and the submission still is. */

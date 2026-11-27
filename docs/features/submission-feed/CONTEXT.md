@@ -113,8 +113,9 @@ _Avoid_: element, canonical element (analytics' old key), path
 One container's values keyed by field id: a submission's top-level values, or one row's. Reference values are ids.
 
 **Reference value**:
-A stored value that names something DataRun holds: an option of the field's option set, a team, an org unit or a
-list entry. Published as that row's id, never as a code, a label or a uid.
+A stored value that names something DataRun holds: an option of the field's option set, a team, an org unit, an
+activity, a user or a list entry. Published as that row's id, never as a code, a label, a uid or a login. An entity
+value names no target yet, so it is always kept apart.
 
 **Unresolved values**:
 One container's reference values that name nothing, or name several, kept whole by field id and never dropped; for

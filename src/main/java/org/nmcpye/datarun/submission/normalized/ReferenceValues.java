@@ -29,8 +29,11 @@ import java.util.function.Function;
  *   <li>{@code SelectMulti}: each element by code, else by translated label, in the field's set: the pinned version's,
  *       or the set of the version that resolved the value when the pinned version does not place the field
  *       ({@link OptionSetDefinition});</li>
- *   <li>{@code Team}, {@code OrganisationUnit}, and {@code Reference} (a list entry): a uid or an id, through the
- *       caller's {@link Lookup}.</li>
+ *   <li>{@code Team}, {@code OrganisationUnit}, {@code Activity}, and {@code Reference} (a list entry): a uid or an
+ *       id, through the caller's {@link Lookup};</li>
+ *   <li>{@code Username}: the user's id, by the creator's rule: exactly that login, else the one login matching it
+ *       ignoring case; no login text is ever published;</li>
+ *   <li>{@code Entity}: no target is defined, so every value is kept apart, never published as an id.</li>
  * </ul>
  * <p>Other types are published as stored.</p>
  *
@@ -52,6 +55,12 @@ public final class ReferenceValues {
 
         /** The list entries these texts name, by uid or by id. */
         Map<String, String> listEntryIds(Set<String> stored);
+
+        /** The activities these texts name, by uid or by id. */
+        Map<String, String> activityIds(Set<String> stored);
+
+        /** The users these logins name: exactly, else the one login matching ignoring case. */
+        Map<String, String> userIds(Set<String> logins);
     }
 
     /**
@@ -75,19 +84,27 @@ public final class ReferenceValues {
     private final Map<String, String> teams;
     private final Map<String, String> orgUnits;
     private final Map<String, String> listEntries;
+    private final Map<String, String> activities;
+    private final Map<String, String> users;
     private final Map<String, List<OptionSetDefinition>> setsByField = new HashMap<>();
 
-    private ReferenceValues(FormDefinition form, String pinnedVersionId, Map<String, String> teams,
-                            Map<String, String> orgUnits, Map<String, String> listEntries) {
+    private ReferenceValues(FormDefinition form, String pinnedVersionId, Map<ValueType, Map<String, String>> ids) {
         this.form = form;
         this.pinnedVersionId = pinnedVersionId;
-        this.teams = teams;
-        this.orgUnits = orgUnits;
-        this.listEntries = listEntries;
+        this.teams = ids.getOrDefault(ValueType.Team, Map.of());
+        this.orgUnits = ids.getOrDefault(ValueType.OrganisationUnit, Map.of());
+        this.listEntries = ids.getOrDefault(ValueType.Reference, Map.of());
+        this.activities = ids.getOrDefault(ValueType.Activity, Map.of());
+        this.users = ids.getOrDefault(ValueType.Username, Map.of());
     }
 
+    /** The value types whose texts the caller's {@link Lookup} turns into ids. */
+    private static final Set<ValueType> LOOKED_UP = Set.of(ValueType.Team, ValueType.OrganisationUnit,
+        ValueType.Reference, ValueType.Activity, ValueType.Username);
+
     /**
-     * The reference values of this normalized submission, its team, org unit and list entry texts looked up at once.
+     * The reference values of this normalized submission, the texts of each looked-up kind (teams, org units, list
+     * entries, activities, users) looked up at once.
      *
      * @param form the definition it was normalized against, with its option sets
      */
@@ -96,16 +113,17 @@ public final class ReferenceValues {
         List<FieldValue> values = new ArrayList<>(normalized.values());
         normalized.rows().forEach(row -> values.addAll(row.values()));
         for (FieldValue value : values) {
-            ValueType type = value.valueType();
-            if ((type == ValueType.Team || type == ValueType.OrganisationUnit || type == ValueType.Reference)
-                && value.value().isTextual()) {
-                stored.computeIfAbsent(type, t -> new HashSet<>()).add(value.value().textValue());
+            if (value.valueType() != null && LOOKED_UP.contains(value.valueType()) && value.value().isTextual()) {
+                stored.computeIfAbsent(value.valueType(), t -> new HashSet<>()).add(value.value().textValue());
             }
         }
-        return new ReferenceValues(form, normalized.formVersionId(),
-            lookUp(stored.get(ValueType.Team), lookup::teamIds),
-            lookUp(stored.get(ValueType.OrganisationUnit), lookup::orgUnitIds),
-            lookUp(stored.get(ValueType.Reference), lookup::listEntryIds));
+        Map<ValueType, Map<String, String>> ids = new HashMap<>();
+        ids.put(ValueType.Team, lookUp(stored.get(ValueType.Team), lookup::teamIds));
+        ids.put(ValueType.OrganisationUnit, lookUp(stored.get(ValueType.OrganisationUnit), lookup::orgUnitIds));
+        ids.put(ValueType.Reference, lookUp(stored.get(ValueType.Reference), lookup::listEntryIds));
+        ids.put(ValueType.Activity, lookUp(stored.get(ValueType.Activity), lookup::activityIds));
+        ids.put(ValueType.Username, lookUp(stored.get(ValueType.Username), lookup::userIds));
+        return new ReferenceValues(form, normalized.formVersionId(), ids);
     }
 
     private static Map<String, String> lookUp(Set<String> stored, Function<Set<String>, Map<String, String>> lookup) {
@@ -149,6 +167,9 @@ public final class ReferenceValues {
             case Team -> one(stored, teams::get);
             case OrganisationUnit -> one(stored, orgUnits::get);
             case Reference -> one(stored, listEntries::get);
+            case Activity -> one(stored, activities::get);
+            case Username -> one(stored, users::get);
+            case Entity -> new Published(null, stored);
             default -> new Published(stored, null);
         };
     }

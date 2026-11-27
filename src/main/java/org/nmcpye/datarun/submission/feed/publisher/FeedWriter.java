@@ -19,6 +19,7 @@ import org.nmcpye.datarun.submission.normalized.jdbc.PlacementJdbcResolver;
 import org.nmcpye.datarun.submission.normalized.jdbc.ReferenceEntryJdbcResolver;
 import org.nmcpye.datarun.submission.normalized.jdbc.StoredSubmissionJdbcReader;
 import org.nmcpye.datarun.submission.normalized.jdbc.StoredSubmissionJdbcReader.Head;
+import org.nmcpye.datarun.submission.normalized.jdbc.UserJdbcResolver;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
@@ -292,12 +293,13 @@ final class FeedWriter {
     }
 
     /**
-     * What a reference value names, through the seams over the tables that hold it: teams and org units through the
-     * placement resolver, list entries through their own.
+     * What a reference value names, through the seams over the tables that hold it: teams, org units and activities
+     * through the placement resolver, list entries and users through their own.
      */
     private static ReferenceValues.Lookup lookup(NamedParameterJdbcTemplate jdbc) {
         PlacementJdbcResolver placements = new PlacementJdbcResolver(jdbc);
         ReferenceEntryJdbcResolver entries = new ReferenceEntryJdbcResolver(jdbc);
+        UserJdbcResolver users = new UserJdbcResolver(jdbc);
         return new ReferenceValues.Lookup() {
             @Override
             public Map<String, String> teamIds(Set<String> stored) {
@@ -312,6 +314,16 @@ final class FeedWriter {
             @Override
             public Map<String, String> listEntryIds(Set<String> stored) {
                 return entries.ids(stored);
+            }
+
+            @Override
+            public Map<String, String> activityIds(Set<String> stored) {
+                return placements.activityIds(stored);
+            }
+
+            @Override
+            public Map<String, String> userIds(Set<String> logins) {
+                return users.ids(logins);
             }
         };
     }

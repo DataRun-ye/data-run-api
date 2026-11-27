@@ -40,6 +40,9 @@ class ReferenceValuesTest {
             field("team", ValueType.Team, null),
             field("place", ValueType.OrganisationUnit, null),
             field("entry", ValueType.Reference, null),
+            field("activity", ValueType.Activity, null),
+            field("user", ValueType.Username, null),
+            field("entity", ValueType.Entity, null),
             field("text", ValueType.Text, null),
             field("count", ValueType.Integer, null),
             field("untyped", null, null)))),
@@ -49,7 +52,10 @@ class ReferenceValuesTest {
             new OptionSetDefinition("set-multi", List.of(option("opt-m1", "m1", "Alpha", "ألفا"),
                 option("opt-m2", "m2", "Beta")))));
 
-    /** A lookup that knows one team (by uid and by id), one org unit and one list entry, and counts its calls. */
+    /**
+     * A lookup that knows one team (by uid and by id), one org unit, one list entry, one activity (by uid and by id)
+     * and one user (by its login in either case, as the creator's rule finds it), and counts its calls.
+     */
     private static final class Lookup implements ReferenceValues.Lookup {
         private final List<Set<String>> calls = new ArrayList<>();
 
@@ -69,6 +75,18 @@ class ReferenceValuesTest {
         public Map<String, String> listEntryIds(Set<String> stored) {
             calls.add(stored);
             return known(stored, Map.of("entryUid001", "entry-1"));
+        }
+
+        @Override
+        public Map<String, String> activityIds(Set<String> stored) {
+            calls.add(stored);
+            return known(stored, Map.of("activUid001", "activity-1", "activity-1", "activity-1"));
+        }
+
+        @Override
+        public Map<String, String> userIds(Set<String> logins) {
+            calls.add(logins);
+            return known(logins, Map.of("collector", "user-1", "Collector", "user-1"));
         }
 
         private static Map<String, String> known(Set<String> stored, Map<String, String> ids) {
@@ -152,6 +170,41 @@ class ReferenceValuesTest {
 
         assertThat(lookup.calls).as("each kind looked up once, for the whole submission").containsExactly(
             Set.of("fpTeam00001", "team-1", "noSuchTeam1"), Set.of("ou-1", ""), Set.of("entryUid001", "noSuchEntry"));
+    }
+
+    /**
+     * An activity by uid or id; a user by login, as the creator's rule finds it, and never as login text; an entity,
+     * which has no target, always kept apart.
+     */
+    @Test
+    void anActivityAndAUserArePublishedAsIdsAndAnEntityIsAlwaysKeptApart() {
+        List<FieldValue> top = List.of(value("activity", "\"activUid001\"", "v2"), value("user", "\"Collector\"", "v2"),
+            value("entity", "\"anything\"", "v2"));
+        NormalizedRow known = row("r1", value("activity", "\"activity-1\"", "v2"), value("user", "\"collector\"", "v2"),
+            value("entity", "{\"kind\": \"x\"}", "v2"));
+        NormalizedRow unknown = row("r2", value("activity", "\"noSuchActiv\"", "v2"),
+            value("user", "\"nobody-here\"", "v2"));
+        NormalizedSubmission normalized = new NormalizedSubmission("s", "form", "v2", top, List.of(),
+            List.of(known, unknown), Map.of());
+        Lookup lookup = new Lookup();
+
+        ReferenceValues references = ReferenceValues.of(normalized, FORM, lookup);
+
+        ReferenceValues.Container published = references.publish(top);
+        assertThat(published.fieldValues()).isEqualTo(json("{\"activity\": \"activity-1\", \"user\": \"user-1\"}"));
+        assertThat(published.unresolvedValues()).as("an entity names no target")
+            .isEqualTo(json("{\"entity\": \"anything\"}"));
+        assertThat(published.unresolved()).isEqualTo(1);
+        ReferenceValues.Container inKnown = references.publish(known.values());
+        assertThat(inKnown.fieldValues()).isEqualTo(json("{\"activity\": \"activity-1\", \"user\": \"user-1\"}"));
+        assertThat(inKnown.unresolvedValues()).isEqualTo(json("{\"entity\": {\"kind\": \"x\"}}"));
+        ReferenceValues.Container inUnknown = references.publish(unknown.values());
+        assertThat(inUnknown.fieldValues()).as("no login text is published").isEqualTo(json("{}"));
+        assertThat(inUnknown.unresolvedValues())
+            .isEqualTo(json("{\"activity\": \"noSuchActiv\", \"user\": \"nobody-here\"}"));
+        assertThat(inUnknown.unresolved()).isEqualTo(2);
+        assertThat(lookup.calls).as("entities are never looked up").containsExactly(
+            Set.of("activUid001", "activity-1", "noSuchActiv"), Set.of("Collector", "collector", "nobody-here"));
     }
 
     @Test
