@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -16,6 +17,9 @@ import java.util.Map;
  * resolved: A3 stores no team, so the {@code team_uid} a submission still stores is not read. It reads in the caller's
  * transaction, through the template it is given, and keeps each resolution for its own life, which is one read of the
  * caller's.
+ *
+ * <p>The same tables hold what a stored value names by team or org unit (feed contract 4): {@link #teamIds} and
+ * {@link #orgUnitIds} turn the uids or ids such values hold into ids.</p>
  */
 public final class PlacementJdbcResolver {
 
@@ -24,6 +28,12 @@ public final class PlacementJdbcResolver {
                (SELECT o.id FROM org_unit o WHERE o.uid = :orgUnitUid) AS org_unit_id,
                (SELECT a.id FROM assignment a WHERE a.uid = :assignmentUid) AS assignment_id,
                (SELECT a.team_id FROM assignment a WHERE a.uid = :assignmentUid) AS team_id""";
+
+    private static final String TEAMS = """
+        SELECT t.id, t.uid FROM team t WHERE t.uid IN (:stored) OR t.id IN (:stored)""";
+
+    private static final String ORG_UNITS = """
+        SELECT o.id, o.uid FROM org_unit o WHERE o.uid IN (:stored) OR o.id IN (:stored)""";
 
     /** The uids a placement is stored by. */
     private record StoredPlacement(String activityUid, String orgUnitUid, String assignmentUid) {
@@ -56,6 +66,16 @@ public final class PlacementJdbcResolver {
                 return new Placement(rs.getString("activity_id"), orgUnitId == null ? null : Placement.ORG_UNIT,
                     orgUnitId, rs.getString("assignment_id"), rs.getString("team_id"));
             });
+    }
+
+    /** The teams these stored texts name by uid or by id: each text that names one, to its id. */
+    public Map<String, String> teamIds(Collection<String> stored) {
+        return ByUidOrId.ids(jdbc, TEAMS, stored);
+    }
+
+    /** The org units these stored texts name by uid or by id: each text that names one, to its id. */
+    public Map<String, String> orgUnitIds(Collection<String> stored) {
+        return ByUidOrId.ids(jdbc, ORG_UNITS, stored);
     }
 
     private static String text(JsonNode metadata, String key) {

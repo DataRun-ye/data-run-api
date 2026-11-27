@@ -320,6 +320,9 @@ class NewCodeSeamsTest {
             Set.of("assignment", "team", "org_unit", "activity"), BUILT,
             "one placement resolver, after decision A3: a submission's activity, org unit and assignment uids turned "
                 + "into ids, and the assignment's team"),
+        new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/ReferenceEntryJdbcResolver.java",
+            Set.of("reference_entry"), BUILT,
+            "list entries' ids by the uid or id a stored value names them by (feed contract 4)"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/", Set.of("data_submission"), BUILT,
             "the journal copies the stored row it records"));
 

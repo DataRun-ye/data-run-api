@@ -256,10 +256,20 @@ final class FeedFixture {
         create(ids, document, VERSION_2_UID, activityUid, orgUnitUid, assignmentUid);
     }
 
+    /** Creates a submission of another form, by its uid and its version's, placed as the fixture's, committed. */
+    void createOfForm(Ids ids, String formUid, String versionUid, String document) {
+        create(ids, document, formUid, versionUid, ACTIVITY_UID, ORG_UNIT_UID, ASSIGNMENT_UID);
+    }
+
     private void create(Ids ids, String document, String versionUid, String activityUid, String orgUnitUid,
                         String assignmentUid) {
+        create(ids, document, FORM_UID, versionUid, activityUid, orgUnitUid, assignmentUid);
+    }
+
+    private void create(Ids ids, String document, String formUid, String versionUid, String activityUid,
+                        String orgUnitUid, String assignmentUid) {
         try (Change change = new Change()) {
-            create(change, ids, document, versionUid, activityUid, orgUnitUid, assignmentUid);
+            create(change, ids, document, formUid, versionUid, activityUid, orgUnitUid, assignmentUid);
             change.commit();
         } catch (SQLException e) {
             throw new IllegalStateException(e);
@@ -269,12 +279,12 @@ final class FeedFixture {
     /** Creates a submission in a change left open. */
     Change createOpen(Ids ids, String document) throws SQLException {
         Change change = new Change();
-        create(change, ids, document, VERSION_2_UID, ACTIVITY_UID, ORG_UNIT_UID, ASSIGNMENT_UID);
+        create(change, ids, document, FORM_UID, VERSION_2_UID, ACTIVITY_UID, ORG_UNIT_UID, ASSIGNMENT_UID);
         return change;
     }
 
-    private void create(Change change, Ids ids, String document, String versionUid, String activityUid,
-                        String orgUnitUid, String assignmentUid) throws SQLException {
+    private void create(Change change, Ids ids, String document, String formUid, String versionUid,
+                        String activityUid, String orgUnitUid, String assignmentUid) throws SQLException {
         try (PreparedStatement insert = change.connection.prepareStatement("""
             INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
                                          assignment_uid, activity_uid, team_uid, org_unit_uid, status, form_data,
@@ -285,7 +295,7 @@ final class FeedFixture {
                     timezone('UTC', now()) - interval '5 minutes')""")) {
             insert.setString(1, ids.id());
             insert.setString(2, ids.uid());
-            insert.setString(3, FORM_UID);
+            insert.setString(3, formUid);
             insert.setString(4, versionUid);
             insert.setString(5, assignmentUid);
             insert.setString(6, activityUid);
@@ -460,7 +470,8 @@ final class FeedFixture {
     List<Map<String, Object>> rows(Ids ids) {
         return jdbc.queryForList("""
                 SELECT id, position, changed_in_version, deleted, id_origin, parent_row_id, section_id, row_index,
-                       field_values::text AS field_values, unmapped_values::text AS unmapped_values
+                       field_values::text AS field_values, unmapped_values::text AS unmapped_values,
+                       unresolved_values::text AS unresolved_values
                 FROM feed.submission_row WHERE submission_id = :id ORDER BY id""",
             Map.of("id", ids.id()));
     }

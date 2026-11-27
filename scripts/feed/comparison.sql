@@ -27,8 +27,9 @@
 --       canonical element's data paths, by the feed's section id recipe (contract 5); an element with several paths
 --       counts under each
 --   values|<form id>|<field id>|<in the feed, live>|<in tall, through the crosswalk>
---       values per field: keys of field_values in live feed records and their live rows, against rows of
---       analytics.tall_canonical of live submissions whose canonical element maps to the field (crosswalk.sql)
+--       values per field: field ids keyed in field_values or unresolved_values (once per container) in live feed
+--       records and their live rows, against rows of analytics.tall_canonical of live submissions whose canonical
+--       element maps to the field (crosswalk.sql)
 --   crosswalk|<what>|<count>
 --       canonical elements of a field mapping to no field, and to more than one (expected 0), and fields with no element
 -- The contract's fourth count, the first-time values of section 14, comes with build step F12.
@@ -130,14 +131,14 @@ crosswalk AS (
 feed_values AS (
     SELECT f.form_id, k.field_id, count(*) AS n
     FROM feed.submission f
-    CROSS JOIN LATERAL jsonb_object_keys(f.field_values) AS k(field_id)
+    CROSS JOIN LATERAL jsonb_object_keys(f.field_values || coalesce(f.unresolved_values, '{}'::jsonb)) AS k(field_id)
     WHERE NOT f.deleted
     GROUP BY f.form_id, k.field_id
     UNION ALL
     SELECT f.form_id, k.field_id, count(*)
     FROM feed.submission_row x
     JOIN feed.submission f ON f.id = x.submission_id
-    CROSS JOIN LATERAL jsonb_object_keys(x.field_values) AS k(field_id)
+    CROSS JOIN LATERAL jsonb_object_keys(x.field_values || coalesce(x.unresolved_values, '{}'::jsonb)) AS k(field_id)
     WHERE NOT x.deleted AND NOT f.deleted
     GROUP BY f.form_id, k.field_id
 ),

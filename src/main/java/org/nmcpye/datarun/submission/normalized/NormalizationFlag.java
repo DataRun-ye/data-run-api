@@ -41,7 +41,13 @@ public enum NormalizationFlag {
      */
     AMBIGUOUS_PATH,
     /** Rows whose id was already taken by an earlier row of the submission, given a derived id instead. */
-    DUPLICATE_ID;
+    DUPLICATE_ID,
+    /**
+     * Reference values that name no option, team, org unit or list entry, kept whole and apart as unresolved values
+     * (feed contract 4); a multi-select counts once whatever number of its elements name nothing. Counted by
+     * {@link ReferenceValues}, which publishes a normalized submission's references, not by the normalizer itself.
+     */
+    REFERENCE_UNRESOLVED;
 
     /** The flag that counts values unmapped for this reason. */
     static NormalizationFlag of(UnmappedReason reason) {
