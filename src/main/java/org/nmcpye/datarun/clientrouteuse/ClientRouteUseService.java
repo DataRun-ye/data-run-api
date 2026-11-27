@@ -29,8 +29,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * analysis.
  *
  * <p>{@code LastSeenFilter} records each authenticated request here, with values it has already shaped: the user's
- * id, never a login; a route family of at most {@value #ROUTE_FAMILY_LENGTH} characters that holds a route pattern,
- * never an id; a user agent of at most {@value #USER_AGENT_LENGTH} characters, empty when the request sent none.</p>
+ * id, never a login; a route family of at most {@value #ROUTE_FAMILY_LENGTH} characters that holds a route pattern and
+ * the name of the handler method MVC called, never an id; a user agent of at most {@value #USER_AGENT_LENGTH}
+ * characters, empty when the request sent none. Two handlers on one path are two route families, so a renamed handler
+ * method starts a new row; the report groups by route pattern, so a pattern's handlers can be summed.</p>
  *
  * <p>A request pays only an in-memory merge. Every two minutes the buffer is flushed in one batch upsert, which sums
  * the counts, keeps the earliest first seen and the latest last seen, and keeps the stored app version when the batch

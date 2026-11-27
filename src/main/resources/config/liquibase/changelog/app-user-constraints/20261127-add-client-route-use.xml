@@ -13,8 +13,9 @@
       still called, and by which app releases, before one is retired behind a version gate.
 
       Ids and patterns only: user_id is app_user.id, as in user_last_seen; no login, name, uid or raw path is stored.
-      A route family is the method and the route pattern MVC matched; for a request no route matched, the method, at
-      most three path segments with anything shaped like an id replaced by {id}, and the mark (no route matched).
+      A route family is the method and the route pattern MVC matched, then ' #' and the handler method's name when MVC
+      called one, so two handlers on one path are two rows; for a request no route matched, the method, at most three
+      path segments with anything shaped like an id replaced by {id}, and the mark (no route matched).
       user_agent is '' when a request sent none, so it can sit in the key.
 
       Rows grow only with distinct (user, route family, user agent): tens of thousands at most, so nothing purges
@@ -43,7 +44,7 @@
             COMMENT ON TABLE public.client_route_use IS 'Which client signature (User-Agent) each user calls each route family with: first and last seen, requests, latest X-App-Version. Telemetry read with SQL; ids and route patterns only.'
         </sql>
         <sql>
-            COMMENT ON COLUMN public.client_route_use.route_family IS 'The method and the route pattern MVC matched; when none matched, the method, at most three path segments with ids replaced by {id}, and (no route matched).'
+            COMMENT ON COLUMN public.client_route_use.route_family IS 'The method and the route pattern MVC matched, then # and the handler method''s name when MVC called one; when no route matched, the method, at most three path segments with ids replaced by {id}, and (no route matched).'
         </sql>
         <sql>
             COMMENT ON COLUMN public.client_route_use.user_agent IS 'The User-Agent, control characters removed, at most 256 characters; empty when the request sent none.'

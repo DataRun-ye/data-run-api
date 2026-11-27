@@ -13,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 
 import java.io.IOException;
@@ -38,6 +39,8 @@ public class LastSeenFilter extends OncePerRequestFilter {
     static final String APP_VERSION_HEADER = "X-App-Version";
     /** Marks a route family recorded for a request no route matched. */
     static final String NO_ROUTE = " (no route matched)";
+    /** Comes before the name of the handler method MVC called, at the end of a route family. */
+    static final String HANDLER = " #";
     private static final String ASSIGNMENTS_SYNC_PATH = "/assignments/forms";
     private static final Pattern APP_VERSION = Pattern.compile("[0-9A-Za-z.+_-]{1,32}");
     /** The static resources' catch-all, which MVC falls back to when no route matches. */
@@ -142,18 +145,29 @@ public class LastSeenFilter extends OncePerRequestFilter {
     }
 
     /**
-     * The method and the route pattern MVC matched, read after the chain: {@code GET /api/v1/assignments/{uid}}. For a
-     * request no route matched, so that an old client calling a removed route shows up without an id being stored: the
-     * method, at most the first three path segments with anything shaped like an id replaced by {@code {id}}, and
-     * {@value #NO_ROUTE}, which keeps it apart from a route of the same prefix.
+     * The method and the route pattern MVC matched, read after the chain, then, when MVC called a handler method,
+     * {@value #HANDLER} and the method's name: {@code POST /api/v1/dataSubmission/bulk #saveVersionedUpload}. Two
+     * handlers on one path are two contracts, so they are two route families: the legacy upload ({@code saveAll}) and
+     * the one with {@code referenceVersion=1} ({@code saveVersionedUpload}). A renamed handler method therefore starts
+     * a new row; the report ({@code scripts/ops/client-route-use.sql}) groups by route pattern, so a pattern's handlers
+     * can be summed. A route served by anything other than a handler method is its method and pattern alone.
+     * <p>
+     * For a request no route matched, so that an old client calling a removed route shows up without an id being
+     * stored: the method, at most the first three path segments with anything shaped like an id replaced by
+     * {@code {id}}, and {@value #NO_ROUTE}, which keeps it apart from a route of the same prefix.
      */
     static String routeFamily(HttpServletRequest request) {
         String method = request.getMethod();
         String family = (method != null && METHOD.matcher(method).matches() ? method : "OTHER") + " ";
         Object pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        family += pattern != null && !CATCH_ALL.equals(pattern.toString())
-            ? pattern.toString()
-            : pathPrefix(request) + NO_ROUTE;
+        if (pattern != null && !CATCH_ALL.equals(pattern.toString())) {
+            family += pattern;
+            if (request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE) instanceof HandlerMethod handler) {
+                family += HANDLER + handler.getMethod().getName();
+            }
+        } else {
+            family += pathPrefix(request) + NO_ROUTE;
+        }
         return truncate(family, ClientRouteUseService.ROUTE_FAMILY_LENGTH);
     }
 

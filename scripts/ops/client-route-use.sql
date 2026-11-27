@@ -1,12 +1,17 @@
 -- Client route use: which client signatures call which routes, to read before an installed client contract is retired
--- behind a version gate. Read-only. It prints counts, user ids, route patterns, user agents and app versions; never a
--- login or a name, and it joins no other table.
+-- behind a version gate. Read-only. It prints counts, user ids, route patterns, handler method names, user agents and
+-- app versions; never a login or a name, and it joins no other table.
 --
 -- public.client_route_use holds one row per user id, route family and user agent, with first_seen, last_seen,
 -- request_count and the latest X-App-Version (app_version):
---   - route_family is the method and the route pattern MVC matched, for example GET /api/v1/assignments/{uid}. A
---     request no route matched shows as its method, at most three path segments with ids replaced by {id}, and
---     "(no route matched)": an old client calling a removed route.
+--   - route_family is the method and the route pattern MVC matched, then ' #' and the name of the handler method MVC
+--     called, for example POST /api/v1/dataSubmission/bulk #saveAll (the legacy upload) and
+--     POST /api/v1/dataSubmission/bulk #saveVersionedUpload (the upload with referenceVersion=1): two handlers on one
+--     path are two contracts. A request no route matched shows as its method, at most three path segments with ids
+--     replaced by {id}, and "(no route matched)", with no handler: an old client calling a removed route.
+--   - This report splits a route family into its route (method and pattern) and its handler, and groups by route,
+--     summing the route's handlers; query 2 shows them apart. A renamed handler method starts a new row in the table,
+--     and its route sums the old row and the new one.
 --   - user_agent is '' when the request sent none, as the admin's C# tool does. A Flutter app's user agent carries its
 --     Dart SDK version, which maps to app releases; app_version comes from apps 6.1.0 and later.
 --   - request_count counts every request since first_seen, so a window tells which rows were last seen in it, never
@@ -15,7 +20,7 @@
 --
 -- Run it alone with psql, for example: psql -X -v ON_ERROR_STOP=1 -f scripts/ops/client-route-use.sql <database>
 -- One read-only transaction with small limits, ended by ROLLBACK. The table holds tens of thousands of rows at most,
--- so each query is one scan of it.
+-- so each query is one or two scans of it.
 
 \set QUIET on
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
@@ -26,8 +31,10 @@ SET LOCAL lock_timeout = '5s';
 SET LOCAL idle_in_transaction_session_timeout = '2min';
 \set QUIET off
 
-\echo '1. Route families by user agent and app version, last seen in the last 30 and 90 days'
-SELECT route_family,
+\echo '1. Routes by user agent and app version, last seen in the last 30 and 90 days, their handler methods summed'
+SELECT split_part(route_family, ' #', 1) AS route,
+       string_agg(DISTINCT split_part(route_family, ' #', 2), ' ' ORDER BY split_part(route_family, ' #', 2))
+           AS handlers,
        user_agent,
        coalesce(app_version, '') AS app_version,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
@@ -37,24 +44,47 @@ SELECT route_family,
        max(last_seen) AS last_seen
 FROM public.client_route_use
 WHERE last_seen >= now() - interval '90 days'
-GROUP BY route_family, user_agent, app_version
-ORDER BY route_family, user_agent, app_version;
+GROUP BY split_part(route_family, ' #', 1), user_agent, app_version
+ORDER BY route, user_agent, app_version;
 
-\echo '2. Users per user agent'
+\echo '2. Routes with more than one handler method in the last 90 days, one line per handler'
+WITH recent AS (
+    SELECT split_part(route_family, ' #', 1) AS route,
+           split_part(route_family, ' #', 2) AS handler,
+           user_id, user_agent, app_version, first_seen, last_seen, request_count
+    FROM public.client_route_use
+    WHERE last_seen >= now() - interval '90 days'
+)
+SELECT route,
+       handler,
+       user_agent,
+       coalesce(app_version, '') AS app_version,
+       count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
+       count(DISTINCT user_id) AS users_90d,
+       sum(request_count) AS requests_since_first_seen,
+       min(first_seen) AS first_seen,
+       max(last_seen) AS last_seen
+FROM recent
+WHERE route IN (SELECT route FROM recent GROUP BY route HAVING count(DISTINCT handler) > 1)
+GROUP BY route, handler, user_agent, app_version
+ORDER BY route, handler, user_agent, app_version;
+
+\echo '3. Users per user agent'
 SELECT user_agent,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '90 days') AS users_90d,
        count(DISTINCT user_id) AS users_since_recording_began,
-       count(DISTINCT route_family) AS route_families,
+       count(DISTINCT split_part(route_family, ' #', 1)) AS routes,
        sum(request_count) AS requests_since_first_seen,
        max(last_seen) AS last_seen
 FROM public.client_route_use
 GROUP BY user_agent
 ORDER BY users_30d DESC, users_since_recording_began DESC, user_agent;
 
-\echo '3. Routes called with no user agent (the admin''s C# tool sends none)'
+\echo '4. Routes called with no user agent (the admin''s C# tool sends none)'
 SELECT user_id,
-       route_family,
+       split_part(route_family, ' #', 1) AS route,
+       split_part(route_family, ' #', 2) AS handler,
        coalesce(app_version, '') AS app_version,
        request_count,
        first_seen,

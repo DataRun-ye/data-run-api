@@ -15,7 +15,9 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 import java.time.Instant;
 
@@ -55,6 +57,27 @@ class LastSeenFilterTest {
     /** What MVC does inside the chain: it matches a route and exposes its pattern on the request. */
     private static FilterChain matching(String pattern) {
         return (request, response) -> request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, pattern);
+    }
+
+    /** ... and the handler that serves it: a controller method, or another kind of handler. */
+    private static FilterChain matching(String pattern, Object handler) {
+        return (request, response) -> {
+            request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, pattern);
+            request.setAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, handler);
+        };
+    }
+
+    /** Stands for a controller with two handlers on one path, as the submission uploads have. */
+    static class Uploads {
+        public void saveAll() {
+        }
+
+        public void saveVersionedUpload() {
+        }
+    }
+
+    private static HandlerMethod handler(String name) throws NoSuchMethodException {
+        return new HandlerMethod(new Uploads(), Uploads.class.getMethod(name));
     }
 
     private static String routeFamily(String method, String path, String pattern) {
@@ -162,11 +185,44 @@ class LastSeenFilterTest {
 
     /** MVC falls back to the static resources' catch-all when no route matches; that is no route either. */
     @Test
-    void takesTheStaticResourcesCatchAllForNoRoute() {
+    void takesTheStaticResourcesCatchAllForNoRoute() throws Exception {
         assertThat(routeFamily("GET", "/api/v1/removed/thing", "/**"))
             .isEqualTo("GET /api/v1/removed (no route matched)");
         assertThat(routeFamily("DELETE", "/api/v1/removed/thing", "/api/v1/removed/**"))
             .as("a route's own wildcard is its pattern").isEqualTo("DELETE /api/v1/removed/**");
+
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/removed/thing"), new MockHttpServletResponse(),
+            matching("/**", new ResourceHttpRequestHandler()));
+
+        verify(clientRouteUse).record(eq("user000001"), eq("GET /api/v1/removed (no route matched)"), eq(""),
+            isNull(), any(Instant.class));
+    }
+
+    /** Two handlers on one path are two contracts: the legacy upload, and the one with referenceVersion=1. */
+    @Test
+    void namesTheHandlerMethodMvcCalledAfterTheRoute() throws Exception {
+        MockHttpServletRequest legacy = new MockHttpServletRequest("POST", "/api/v1/dataSubmission/bulk");
+        MockHttpServletRequest versioned = new MockHttpServletRequest("POST", "/api/v1/dataSubmission/bulk");
+        versioned.setParameter("referenceVersion", "1");
+
+        filter.doFilter(legacy, new MockHttpServletResponse(),
+            matching("/api/v1/dataSubmission/bulk", handler("saveAll")));
+        filter.doFilter(versioned, new MockHttpServletResponse(),
+            matching("/api/v1/dataSubmission/bulk", handler("saveVersionedUpload")));
+
+        verify(clientRouteUse).record(eq("user000001"), eq("POST /api/v1/dataSubmission/bulk #saveAll"), eq(""),
+            isNull(), any(Instant.class));
+        verify(clientRouteUse).record(eq("user000001"), eq("POST /api/v1/dataSubmission/bulk #saveVersionedUpload"),
+            eq(""), isNull(), any(Instant.class));
+    }
+
+    /** A route served by anything other than a controller method keeps its method and pattern alone. */
+    @Test
+    void recordsARouteWithoutAHandlerMethodAsItsMethodAndPattern() throws Exception {
+        filter.doFilter(new MockHttpServletRequest("GET", "/webjars/lib/1.0/lib.min"), new MockHttpServletResponse(),
+            matching("/webjars/**", new ResourceHttpRequestHandler()));
+
+        verify(clientRouteUse).record(eq("user000001"), eq("GET /webjars/**"), eq(""), isNull(), any(Instant.class));
     }
 
     @Test

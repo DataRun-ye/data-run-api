@@ -106,6 +106,8 @@ class ClientRouteUseMigrationIT {
             String.class)).isEqualTo("PRIMARY KEY (user_id, route_family, user_agent)");
         assertThat(db.queryForObject("SELECT obj_description('public.client_route_use'::regclass)", String.class))
             .contains("Telemetry");
+        assertThat(db.queryForObject("SELECT col_description('public.client_route_use'::regclass, 2)", String.class))
+            .as("route_family's comment").contains("the handler method's name");
 
         liquibase(false);
         assertThat(runs()).as("a second update runs nothing").containsExactly("EXECUTED");
