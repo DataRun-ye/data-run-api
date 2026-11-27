@@ -1,8 +1,9 @@
-package org.nmcpye.datarun.datatemplateprocessor;
+package org.nmcpye.datarun.jpa.assignment.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
+import org.nmcpye.datarun.datatemplateprocessor.ReferenceTemplateCapabilityService;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;

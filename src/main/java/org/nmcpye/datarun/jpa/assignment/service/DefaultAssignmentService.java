@@ -2,7 +2,6 @@ package org.nmcpye.datarun.jpa.assignment.service;
 
 import jakarta.el.PropertyNotFoundException;
 import org.nmcpye.datarun.datatemplateprocessor.ReferenceAssignmentFormGate;
-import org.nmcpye.datarun.datatemplateprocessor.AssignmentScopeGuard;
 import org.nmcpye.datarun.jpa.accessfilter.UserAccessService;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.activity.repository.ActivityRepository;
