@@ -2,6 +2,7 @@ package org.nmcpye.datarun.jpa.intake;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
@@ -31,6 +32,7 @@ public class SubmissionIntake {
     private final GoLiveRuleRepository rules;
     private final HeldSubmissionRepository held;
     private final DataSubmissionRepository submissions;
+    private final AssignmentLock assignmentLock;
 
     /**
      * Released uploads are saved and practice uploads held. A live upload is
@@ -76,13 +78,29 @@ public class SubmissionIntake {
     }
 
     /**
-     * Keeps a held upload in its own transaction, after its checked save was rolled back.
+     * Keeps a held upload in its own transaction, after its checked save was rolled back. The transaction first shares
+     * the upload's assignment ({@link AssignmentLock}) and reads its team, org unit and activity: an admin save may
+     * have changed them after the checked save let go of its share and before this one, and then the upload was
+     * checked against a placement the assignment no longer has. So the held upload is kept only with the placement
+     * its assignment has, and the share keeps the assignment so until the held upload is kept. After that, a held
+     * upload that can still be released keeps it so ({@code AssignmentScopeGuard}); a practice upload does not.
      *
-     * @return false when the held copy was already released or superseded, so nothing was kept
+     * @return {@link HoldOutcome#KEPT}; {@link HoldOutcome#FINAL} when the held copy was already released or
+     *         superseded; {@link HoldOutcome#MOVED} when the assignment's team, org unit or activity is not the one
+     *         the upload was checked against. Nothing is kept unless {@code KEPT}.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean hold(String uid, JsonNode payload, IntakeDecision decision) {
-        return held.hold(uid, decision.holdReason(), decision.rule(), decision.context(), payload);
+    public HoldOutcome hold(String uid, JsonNode payload, IntakeDecision decision) {
+        HeldContext context = decision.context();
+        if (context.assignment() != null) {
+            Optional<AssignmentLock.CopiedPlacement> checked = Optional.of(
+                new AssignmentLock.CopiedPlacement(context.team(), context.orgUnit(), context.activity()));
+            if (!assignmentLock.sharedPlacement(context.assignment()).equals(checked)) {
+                return HoldOutcome.MOVED;
+            }
+        }
+        return held.hold(uid, decision.holdReason(), decision.rule(), context, payload)
+            ? HoldOutcome.KEPT : HoldOutcome.FINAL;
     }
 
     /**

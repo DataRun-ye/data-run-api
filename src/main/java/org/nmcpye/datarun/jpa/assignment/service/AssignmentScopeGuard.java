@@ -7,6 +7,7 @@ import org.nmcpye.datarun.common.feedback.ErrorMessage;
 import org.nmcpye.datarun.datatemplateprocessor.ReferenceTemplateCapabilityService;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.common.JpaIdentifiableObject;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
@@ -29,8 +30,14 @@ import java.util.Set;
  *       stay true of the work already done under it. A handover takes a new assignment. Forms, name, days,
  *       properties and the soft delete may still change.</li>
  * </ul>
- * An incoming team, activity or org unit is compared by id, as the save resolved it; one the payload leaves out is
- * none, so it changes the assignment.
+ * An incoming team, activity or org unit is compared by id, as the save resolved it, with the assignment's as read
+ * under its lock; one the payload leaves out is none, so it changes the assignment.
+ *
+ * <p><b>Under the assignment lock.</b> The check runs in the save's transaction, after it has locked the assignment's
+ * row for change ({@link AssignmentLock}; {@code DefaultAssignmentService.update} takes the lock before it reads the
+ * assignment, and the check takes it again, which does not wait). Every upload shares that row before it reads the
+ * assignment, until it commits: so the check sees every upload that copied the assignment's team, and no upload
+ * copies it again until the save commits.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -39,6 +46,7 @@ public class AssignmentScopeGuard {
     private final ReferenceTemplateCapabilityService capabilityService;
     private final DataSubmissionRepository submissions;
     private final HeldSubmissionRepository held;
+    private final AssignmentLock lock;
 
     public void validateScopeUpdate(
         Assignment existing,
@@ -49,11 +57,15 @@ public class AssignmentScopeGuard {
         if (existing == null) {
             return;
         }
-        validateReferenceScope(existing, incomingActivity, incomingOrgUnit, incomingForms);
+        AssignmentLock.Placement locked = lock.lockForChange(existing.getId(), existing.getUid()).get(existing.getId());
+        if (locked == null) {
+            throw new IllegalStateException("Assignment " + existing.getUid() + " is gone from the database");
+        }
+        validateReferenceScope(existing, locked, incomingActivity, incomingOrgUnit, incomingForms);
 
-        boolean changesPlacement = !sameId(existing.getTeam(), incomingTeam)
-            || !sameId(existing.getActivity(), incomingActivity)
-            || !sameId(existing.getOrgUnit(), incomingOrgUnit);
+        boolean changesPlacement = !Objects.equals(locked.teamId(), idOf(incomingTeam))
+            || !Objects.equals(locked.activityId(), idOf(incomingActivity))
+            || !Objects.equals(locked.orgUnitId(), idOf(incomingOrgUnit));
         if (changesPlacement && used(existing.getUid())) {
             throw new IllegalQueryException(new ErrorMessage(ErrorCode.E1124, existing.getUid()));
         }
@@ -66,6 +78,7 @@ public class AssignmentScopeGuard {
 
     private void validateReferenceScope(
         Assignment existing,
+        AssignmentLock.Placement locked,
         Activity incomingActivity,
         OrgUnit incomingOrgUnit,
         Collection<String> incomingForms) {
@@ -78,16 +91,14 @@ public class AssignmentScopeGuard {
         boolean removesReferenceForm = incomingForms == null
             || !incomingForms.containsAll(lockedReferenceForms);
         if (removesReferenceForm
-            || !sameId(existing.getActivity(), incomingActivity)
-            || !sameId(existing.getOrgUnit(), incomingOrgUnit)) {
+            || !Objects.equals(locked.activityId(), idOf(incomingActivity))
+            || !Objects.equals(locked.orgUnitId(), idOf(incomingOrgUnit))) {
             throw new IllegalQueryException(
                 new ErrorMessage(ErrorCode.E1123, existing.getUid()));
         }
     }
 
-    private static boolean sameId(JpaIdentifiableObject left, JpaIdentifiableObject right) {
-        return left == null && right == null
-            || left != null && right != null
-            && Objects.equals(left.getId(), right.getId());
+    private static String idOf(JpaIdentifiableObject incoming) {
+        return incoming == null ? null : incoming.getId();
     }
 }

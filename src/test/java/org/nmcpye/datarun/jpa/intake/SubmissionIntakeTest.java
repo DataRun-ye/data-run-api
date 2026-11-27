@@ -2,6 +2,7 @@ package org.nmcpye.datarun.jpa.intake;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
@@ -33,7 +34,8 @@ class SubmissionIntakeTest {
     void setUp() {
         rules = mock(GoLiveRuleRepository.class);
         submissions = mock(DataSubmissionRepository.class);
-        intake = new SubmissionIntake(rules, mock(HeldSubmissionRepository.class), submissions);
+        intake = new SubmissionIntake(rules, mock(HeldSubmissionRepository.class), submissions,
+            mock(AssignmentLock.class));
 
         submission = new DataSubmission();
         submission.setUid("submission1");

@@ -7,17 +7,20 @@ import org.nmcpye.datarun.datatemplateprocessor.ReferenceTemplateCapabilityServi
 import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
 import org.nmcpye.datarun.jpa.team.Team;
 
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +31,7 @@ class AssignmentScopeGuardTest {
     private ReferenceTemplateCapabilityService capabilityService;
     private DataSubmissionRepository submissions;
     private HeldSubmissionRepository held;
+    private AssignmentLock lock;
     private AssignmentScopeGuard guard;
     private Assignment assignment;
     private Team team;
@@ -39,17 +43,20 @@ class AssignmentScopeGuardTest {
         capabilityService = mock(ReferenceTemplateCapabilityService.class);
         submissions = mock(DataSubmissionRepository.class);
         held = mock(HeldSubmissionRepository.class);
-        guard = new AssignmentScopeGuard(capabilityService, submissions, held);
+        lock = mock(AssignmentLock.class);
+        guard = new AssignmentScopeGuard(capabilityService, submissions, held, lock);
 
         team = team("team-id");
         activity = activity("activity-id");
         orgUnit = orgUnit("org-unit-id");
         assignment = new Assignment();
+        assignment.setId("assignment-id");
         assignment.setUid("assignment1");
         assignment.setForms(Set.of("reference01"));
         assignment.setTeam(team);
         assignment.setActivity(activity);
         assignment.setOrgUnit(orgUnit);
+        lockedAs("team-id", "org-unit-id", "activity-id");
     }
 
     // ---------------------------------------------------------------- Reference-enabled assignments
@@ -159,6 +166,40 @@ class AssignmentScopeGuardTest {
 
         assertThat(refusal(team, activity, orgUnit("different-org-unit"))).isEqualTo(ErrorCode.E1123);
         assertThat(refusal(team("different-team"), activity, orgUnit)).isEqualTo(ErrorCode.E1124);
+    }
+
+    // ---------------------------------------------------------------- under the assignment lock
+
+    /** The check locks the assignment's row before it asks whether the assignment has been used. */
+    @Test
+    void theAssignmentIsLockedBeforeItsUseIsLookedUp() {
+        ordinary();
+        used();
+
+        assertThat(refusal(team("different-team"), activity, orgUnit)).isEqualTo(ErrorCode.E1124);
+        var order = inOrder(lock, submissions);
+        order.verify(lock).lockForChange("assignment-id", "assignment1");
+        order.verify(submissions).existsAnyForAssignment("assignment1");
+    }
+
+    /**
+     * The placement compared is the row's as locked, not the one the entity was read with: here another save moved
+     * the assignment to another team after the entity was read, so keeping the entity's team is a change.
+     */
+    @Test
+    void theAssignmentIsComparedAsLocked() {
+        ordinary();
+        used();
+        lockedAs("another-team", "org-unit-id", "activity-id");
+
+        assertThat(refusal(team("team-id"), activity, orgUnit)).isEqualTo(ErrorCode.E1124);
+        assertDoesNotThrow(() -> guard.validateScopeUpdate(
+            assignment, team("another-team"), activity, orgUnit, assignment.getForms()));
+    }
+
+    private void lockedAs(String teamId, String orgUnitId, String activityId) {
+        when(lock.lockForChange("assignment-id", "assignment1"))
+            .thenReturn(Map.of("assignment-id", new AssignmentLock.Placement(teamId, orgUnitId, activityId)));
     }
 
     private ErrorCode refusal(Team incomingTeam, Activity incomingActivity, OrgUnit incomingOrgUnit) {
