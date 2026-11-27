@@ -13,9 +13,13 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * What an admin save may change in an existing assignment's scope: its activity, org unit and forms. A
+ * Reference-enabled assignment keeps its activity and org unit, and its Reference forms (E1123).
+ */
 @Service
 @RequiredArgsConstructor
-public class ReferenceAssignmentScopeGuard {
+public class AssignmentScopeGuard {
 
     private final ReferenceTemplateCapabilityService capabilityService;
 

@@ -14,10 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-class ReferenceAssignmentScopeGuardTest {
+class AssignmentScopeGuardTest {
 
     private ReferenceTemplateCapabilityService capabilityService;
-    private ReferenceAssignmentScopeGuard guard;
+    private AssignmentScopeGuard guard;
     private Assignment assignment;
     private Activity activity;
     private OrgUnit orgUnit;
@@ -25,7 +25,7 @@ class ReferenceAssignmentScopeGuardTest {
     @BeforeEach
     void setUp() {
         capabilityService = mock(ReferenceTemplateCapabilityService.class);
-        guard = new ReferenceAssignmentScopeGuard(capabilityService);
+        guard = new AssignmentScopeGuard(capabilityService);
 
         activity = activity("activity-id");
         orgUnit = orgUnit("org-unit-id");

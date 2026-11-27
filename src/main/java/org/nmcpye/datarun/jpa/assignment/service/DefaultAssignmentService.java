@@ -2,7 +2,7 @@ package org.nmcpye.datarun.jpa.assignment.service;
 
 import jakarta.el.PropertyNotFoundException;
 import org.nmcpye.datarun.datatemplateprocessor.ReferenceAssignmentFormGate;
-import org.nmcpye.datarun.datatemplateprocessor.ReferenceAssignmentScopeGuard;
+import org.nmcpye.datarun.datatemplateprocessor.AssignmentScopeGuard;
 import org.nmcpye.datarun.jpa.accessfilter.UserAccessService;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.activity.repository.ActivityRepository;
@@ -41,7 +41,7 @@ public class DefaultAssignmentService
     private final AssignmentMaintenanceService maintenanceService;
     private final AssignmentWithAccessMapper assignmentMapper;
     private final ReferenceAssignmentFormGate referenceAssignmentFormGate;
-    private final ReferenceAssignmentScopeGuard referenceAssignmentScopeGuard;
+    private final AssignmentScopeGuard assignmentScopeGuard;
 
     public DefaultAssignmentService(AssignmentRepository repository,
                                     TeamRepository teamRepository,
@@ -52,7 +52,7 @@ public class DefaultAssignmentService
                                     AssignmentWithAccessMapper assignmentMapper,
                                     ActivityRepository activityRepository,
                                     ReferenceAssignmentFormGate referenceAssignmentFormGate,
-                                    ReferenceAssignmentScopeGuard referenceAssignmentScopeGuard) {
+                                    AssignmentScopeGuard assignmentScopeGuard) {
         super(repository, cacheManager, userAccessService);
         this.repository = repository;
         this.teamRepository = teamRepository;
@@ -61,7 +61,7 @@ public class DefaultAssignmentService
         this.assignmentMapper = assignmentMapper;
         this.activityRepository = activityRepository;
         this.referenceAssignmentFormGate = referenceAssignmentFormGate;
-        this.referenceAssignmentScopeGuard = referenceAssignmentScopeGuard;
+        this.assignmentScopeGuard = assignmentScopeGuard;
     }
 
     @Override
@@ -84,7 +84,7 @@ public class DefaultAssignmentService
             orgUnit = findOrgUnit(object.getOrgUnit());
         }
 
-        referenceAssignmentScopeGuard.validateScopeUpdate(
+        assignmentScopeGuard.validateScopeUpdate(
             existing,
             activity,
             orgUnit,
