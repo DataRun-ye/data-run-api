@@ -1,8 +1,9 @@
 # Submission feed
 
 The words of the submission feed: what DataRun publishes for downstream analytics, how a consumer reads it, and how
-the publisher keeps it complete. Status: LIVING. Contract version 1 is proposed and reviewed (2026-11-25), and the
-feed is built to it and switched off (2026-11-26); its first publication waits for phase B and for a contract revision.
+the publisher keeps it complete. Status: LIVING. Contract version 1 is proposed and reviewed (2026-11-25), revised
+before its first publication (2026-11-27), and the feed is built to it and switched off; its first publication waits
+for phase B.
 
 - These are engineering and downstream words; operations see none of them.
 - Words shared with [submission review](../submission-review/CONTEXT.md) mean the same in both: form, activity,
@@ -75,7 +76,21 @@ the submission's version when the row's record last changed.
 _Avoid_: `submission_version` (a dead column's name), version alone for a form version
 
 **Placement**:
-The assignment, team, org unit and activity a submission belongs to.
+Where a submission belongs, as in submission review: its assignment, and so its team, org unit and activity. Published
+after decision A3 (owner, 2026-11-27, N46) as its activity, its subject (today the org unit) and the assignment the
+work was done under, whose team is read from the assignment at publication: a submission stores no team. Only the
+activity is required.
+
+**Subject**:
+What a submission is about, typed: `subject_type` and `subject_id`. For all of today's data an org unit
+(`ORG_UNIT`), which is also the place. Later types are optional columns of the same shape.
+_Avoid_: location, village (one activity's org-unit level), target
+
+**Creator**:
+The user who first sent a submission, as submission review defines it (its stored `created_by`; for a split-off, the
+source's creator), published by user id as `creator_user_id`. Empty when no login matches, as for the submissions
+migrated from MongoDB. Not an editor: who changed a submission, and how, is not published.
+_Avoid_: actor, author, uploader (submission review's word for whoever sends a copy), owner
 
 **Created**:
 When DataRun stored the submission (`data_submission.created_date`): an upload's receipt, a go-live release's time,
@@ -94,7 +109,16 @@ renames, type changes and moves.
 _Avoid_: element, canonical element (analytics' old key), path
 
 **Field values**:
-One container's values keyed by field id: a submission's top-level values, or one row's.
+One container's values keyed by field id: a submission's top-level values, or one row's. Reference values are ids.
+
+**Reference value**:
+A stored value that names something DataRun holds: an option of the field's option set, a team, an org unit or a
+list entry. Published as that row's id, never as a code, a label or a uid.
+
+**Unresolved values**:
+One container's reference values that name nothing, or name several, kept whole by field id and never dropped; for
+a multi-select, its elements that name nothing, beside its resolved ids. Counted as `REFERENCE_UNRESOLVED`.
+_Avoid_: unmapped values (values no field keys), invalid values
 
 **Data path**:
 Where a value sits in a stored document: the stored keys from the root, joined by dots. A section path is a data

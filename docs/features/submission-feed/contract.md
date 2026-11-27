@@ -1,13 +1,14 @@
 # Submission feed: contract, version 1
 
-Status: PROPOSED AND REVIEWED (2026-11-25); BUILT AND SWITCHED OFF (2026-11-26). A revision comes before the first
-publication (engineering, 2026-11-26): the creator's user id, placement columns, and reference values as ids. The
-first publication waits for phase B. What is built: [README.md, Built](README.md#built). The words are those of
-[CONTEXT.md](CONTEXT.md).
+Status: PROPOSED AND REVIEWED (2026-11-25); BUILT AND SWITCHED OFF (2026-11-26); REVISED BEFORE ITS FIRST PUBLICATION
+(2026-11-27): placement after decision A3, the creator, and reference values as ids, with what names nothing kept
+apart. It is still version 1, since nothing has read it yet (owner N37). The first publication waits for phase B.
+What is built: [README.md, Built](README.md#built). The words are those of [CONTEXT.md](CONTEXT.md).
 
 The feed publishes the current state of every submission. Downstream wants the current state, and nobody reads who
-made a change (owner, 2026-11-25), so the feed publishes no history, no actor and no command; history stays in
-DataRun's revision journal. DataRun owns its model, and downstream follows the published feed (owner, 2026-11-25).
+made a change (owner, 2026-11-25), so the feed publishes the creator, who first sent the submission (owner,
+2026-11-26, N36), and no history, editors or commands; history stays in DataRun's revision journal. DataRun owns its
+model, and downstream follows the published feed (owner, 2026-11-25).
 Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaway spike on a production clone
 (November 2026).
 
@@ -31,13 +32,19 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 | `deleted` | boolean | no | True when the submission is deleted; the record keeps its last values |
 | `form_id` | text | no | `public.data_template.id` |
 | `form_version_id` | text | yes | The pinned form version, `public.data_template_version.id`; never null today |
-| `assignment_id`, `team_id`, `org_unit_id`, `activity_id` | text | no | The placement: the ids of `public.assignment`, `team`, `org_unit`, `activity` |
+| `activity_id` | text | no | The placement's activity, `public.activity.id` (decision A3, owner N46) |
+| `subject_type` | text | yes | What the submission is about, by type (an open list): `ORG_UNIT` for all of today's data; null when its stored org unit names none |
+| `subject_id` | text | yes | The subject's id in the table its type names: for `ORG_UNIT`, `public.org_unit.id`, which is also the place |
+| `assignment_id` | text | yes | The assignment the work was done under, `public.assignment.id`; null when it names none |
+| `team_id` | text | yes | That assignment's team, `public.team.id`, read from the assignment at publication: a submission stores no team. A dimension, null without an assignment |
+| `creator_user_id` | text | yes | The creator, `public.app_user.id`: the user whose login is the submission's stored creator (`created_by`), exactly or else the one match ignoring case. Null when no login matches, as for the 8,018 submissions migrated from MongoDB (owner N42). Not an editor: who changed a submission is not published |
 | `created_at` | timestamptz (string, ISO 8601 with zone) | no | When DataRun stored the submission (`created_date`, UTC): an upload's receipt, a go-live release's time, a split-off's time. For the last two it is not the first receipt |
 | `entered_start_at`, `entered_end_at` | timestamptz | yes | The phone's start and end of filling the form |
 | `changed_at` | timestamptz | no | When the change this record shows was recorded. Never a cursor: it follows the writer's start, not commit order, and a cursor on it missed 54 of 521 changed submissions in the spike |
 | `published_at` | timestamptz | no | When this record was written |
-| `field_values` | jsonb (string) | no | Top-level values: `{"<field id>": value}` |
+| `field_values` | jsonb (string) | no | Top-level values: `{"<field id>": value}`, references as ids (§4) |
 | `unmapped_values` | jsonb (string) | yes | Top-level values no field keys: `{"<data path>": value}` |
+| `unresolved_values` | jsonb (string) | yes | Top-level reference values that name nothing, whole: `{"<field id>": value}` (§4); null when none |
 
 ## 3. `feed.submission_row`
 
@@ -53,13 +60,28 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 | `deleted` | boolean | no | True when the row is no longer in its submission's current state (removed by an edit, split into another submission, or replaced by a re-send that changed row ids), or when its submission is deleted |
 | `changed_in_version` | bigint | no | The submission's version when this record last changed |
 | `published_at` | timestamptz | no | When this record was written |
-| `field_values` | jsonb (string) | no | `{"<field id>": value}` |
+| `field_values` | jsonb (string) | no | `{"<field id>": value}`, references as ids (§4) |
 | `unmapped_values` | jsonb (string) | yes | `{"<path inside the row>": value}` |
+| `unresolved_values` | jsonb (string) | yes | The row's reference values that name nothing, whole: `{"<field id>": value}` (§4); null when none |
 
 ## 4. Values
 
-- **As stored, whole, never cut.** Numbers stay numbers, exact; multi-selects stay arrays of option codes; `""` and
-  `[]` stay as sent. An absent key means no value: nulls are not published.
+- **As stored, whole, never cut,** but references. Numbers stay numbers, exact; `""` and `[]` stay as sent. An
+  absent key means no value: nulls are not published.
+- **References are published as ids** (owner N37): DataRun owns them, so downstream reads ids, never codes, labels or
+  uids. Ids as their tables store them (§5):
+  - a single-select: the option whose code it is, in the field's option set of the pinned version, else in the
+    field's sets of the form's other versions, newest first;
+  - a multi-select: an array of option ids, each element by code, else by translated label in any locale, ignoring
+    case and surrounding spaces, in the field's set. Labels are stored today (85,083 values), and unambiguous within
+    each set (investigation §13, D5b, D5c);
+  - a team, an org unit, a list entry: its id, whether stored by uid or by id.
+
+  A live option is named before a deleted one, and a lone deleted option still is. Nothing is dropped: a value that
+  names nothing, or names several, stays whole in the container's `unresolved_values`, under its field id. That
+  includes an empty text and a value of another shape. A multi-select keeps its resolved ids in `field_values`, and
+  its elements that name nothing, in stored order, in `unresolved_values` under the same field id. Each such value
+  counts as the normalization flag `REFERENCE_UNRESOLVED`. Other value types are published as stored.
 - **Keyed by field id** inside each container (the top level, or one row), at most once per container. The server
   should refuse a form version that places one data element twice in one container.
 - **Normalized** by the submission normalizer: resolved against the submission's pinned form version, then against the
@@ -69,18 +91,19 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
   (`FIELD_ALREADY_HAS_VALUE`). A stored document that is not a JSON object is kept whole under the empty path `""`.
 - **Never a failure on data.** The normalizer flags what it meets and counts the flags per submission; the publisher
   never fails a change because of the data. The flag counts are server monitoring, reported for reference by
-  integrity check 12 (§8) and as a metric, not part of the feed: downstream already sees `unmapped_values`. A count
-  column would be an additive change if downstream ever needs one (engineering, 2026-11-25).
+  integrity check 12 (§8) and as a metric, not part of the feed: downstream already sees `unmapped_values` and
+  `unresolved_values`. A count column would be an additive change if downstream ever needs one (engineering,
+  2026-11-25).
 - **Types are the phone's:** the server does not check uploaded values (submission review checks its own edits).
   Cast by the dictionary's `value_type`, guarding against a stray type (none today).
-- **Labels are not in the feed.** Option labels, names and translations come through their own tables (owner,
-  2026-11-25).
+- **Labels are not in the feed.** Option labels, names and translations come through their own tables, joined by the
+  published ids (owner, 2026-11-25).
 
 ## 5. Ids
 
-- **Opaque text: never parse them.** Formats vary: ULIDs, 24-character hexadecimal legacy ids on some forms, UUIDv7
-  text later. Every id equals the `id` column of the public table it names, so downstream joins its existing copies
-  by text.
+- **Opaque text: never parse them.** Ids are published exactly as stored: ULID text, and 24-character hexadecimal
+  legacy ids on some forms. Any move to UUIDv7 happens once, everywhere (engineering; owner, 2026-11-27). Every id
+  equals the `id` column of the public table it names, so downstream joins its existing copies by text.
 - **No uid.** A model that still needs a submission's uid during the transition joins `public.data_submission (id,
   uid)`, which Airbyte already copies.
 - **Derived ids** are the lower-case text of a UUID version 5 in the namespace `4b1aa021-0abd-532b-88b8-f71a9078093d`
@@ -292,9 +315,9 @@ tall view (owner, 2026-11-25). Parse once per record in a staging model:
 
 ```sql
 -- downstream, PostgreSQL destination: parse once, then read by field id and cast by the dictionary's value_type
-SELECT s.id, s.version, s.team_id, s.org_unit_id, s.entered_end_at,
+SELECT s.id, s.version, s.team_id, s.subject_id, s.creator_user_id, s.entered_end_at,
        (v.fv->>'<field id>')::numeric AS <field name>,    -- one line per field
-       v.fv->'<multi-select field id>'  AS <field name>     -- arrays stay jsonb
+       v.fv->'<multi-select field id>'  AS <field name>     -- arrays of option ids stay jsonb
 FROM feed_submission s
 CROSS JOIN LATERAL (SELECT s.field_values::jsonb AS fv) v
 WHERE s.form_id = '<form id>' AND NOT s.deleted;
@@ -311,15 +334,14 @@ A repeating section's wide table reads `submission_row` filtered by `section_id`
 - **Re-pointing keys:** the server publishes a crosswalk from `canonical_element_id` to `field_id`, with the form and
   the versions where it applies (`scripts/feed/crosswalk.sql`). Several canonical ids can map to one field (renames
   split today's keys); none maps to two.
-- **`value_ref_uid` has no feed equivalent.** The feed publishes the raw value, and downstream joins its copies with
-  the rules tall uses today: options within the field's option set by code, then name, then English label, then
-  Arabic label; org units by uid, then code, then id; teams by uid or id. Option values that match no option stay as
-  published.
+- **`value_ref_uid` gives way to ids.** The feed publishes options, teams, org units and list entries as their ids
+  (§4), so downstream joins its copies of those tables by id and keeps no resolution rules of its own. What names
+  nothing is in `unresolved_values`, whole.
 - **Values downstream sees for the first time:** unmapped values, submissions tall never projected, and values longer
   than 10,000 characters that tall cut; also removed rows gone, deletes marked, and fields no longer split by renames.
   The server provides a counts-only list before the switch.
 - **The handoff** is a document in this repository: the streams, the settings, the staging recipe, the crosswalk, the
-  reference rules, the switch steps and the first sync (owner, 2026-11-25).
+  switch steps and the first sync (owner, 2026-11-25).
 
 ## Rollout
 
@@ -412,3 +434,7 @@ values per field through the crosswalk; the first-time values of §14, counted o
 - 2026-11-26: reconcile repairs after the first publication, never in its place. Until the first publication has
   completed, reconcile publishes no submission the feed lacks and counts them in `unpublished`; only the first
   publication sets `first_publication_completed_at` (engineering).
+- 2026-11-27, before the first publication (owner N36, N37, N42, N46): placement after decision A3 (`activity_id`
+  required; `subject_type` and `subject_id`, `assignment_id`, and the assignment's `team_id`, nullable; no
+  `org_unit_id`); `creator_user_id`; references as ids, with `unresolved_values` on both submission streams. Ids
+  stay as stored.

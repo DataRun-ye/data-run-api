@@ -622,9 +622,10 @@ flags) and counts them per submission. Search, view, history and the feed's publ
 the write direction, from field id and row id back to the stored place.
 
 **The feed** ([submission feed](../submission-feed/README.md)) publishes each submission's current state.
-Downstream wants the current state and no attribution (owner, 2026-11-25), so the feed carries no actor, no reason
-and no command; history stays in the journal. A split's two submissions are published in one feed transaction. A
-deleted submission, a removed row and a row split away all show `deleted = true`.
+Downstream wants the current state, and nobody reads who made a change (owner, 2026-11-25), so the feed carries the
+creator (owner, 2026-11-26, N36) and no editor, reason or command; history stays in the journal. A split's two
+submissions are published in one feed transaction. A deleted submission, a removed row and a row split away all show
+`deleted = true`.
 
 **This feature's tables** live in schema `submission_review`: conflicts with their phone copies, notes, access
 grants and entry tracking. The analytics copy never reads it: Airbyte reads `analytics`, `pivot` and `public`
@@ -691,8 +692,8 @@ Invented ids and values. Team T312 has assignment A7 in village V7 and assignmen
    …9c2e (V9)". In the journal this is S's revision 1, kind `UPDATE`, and the new submission's revision 0, kind
    `CREATE`, both with command `SPLIT`.
 5. **The feed** publishes, in one feed transaction, S at version 1, its 23 row records now `deleted = true`, and the
-   new submission at version 0 with the 23 rows; no command and no actor. Once downstream reads them, V9 no longer
-   shows as uncovered.
+   new submission at version 0 with the 23 rows; each keeps its creator, and neither carries a command or an editor.
+   Once downstream reads them, V9 no longer shows as uncovered.
 6. **An edit.**
    ```http
    POST /api/v2/submissions/…7f3a:edit
