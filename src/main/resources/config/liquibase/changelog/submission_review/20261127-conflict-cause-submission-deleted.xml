@@ -10,10 +10,10 @@
     <property name="submissionReviewConflictCauseLockTimeout" value="30s"/>
 
     <!--
-      A conflict's third cause (docs/features/submission-review/spec.md, Conflicts, the cause): SUBMISSION_DELETED, for
-      a copy kept aside only because its submission is deleted now, with no server-side change after its base.
-      Until now such a copy was recorded as SERVER_SIDE_CHANGE, which was not true of it. SERVER_SIDE_CHANGE keeps its
-      meaning: a server-side change came after the copy's base.
+      A conflict's third cause (docs/features/submission-review/spec.md, Conflicts, the cause and the base version):
+      SUBMISSION_DELETED, for a copy kept aside while its submission is deleted now, with no server-side change after
+      the copy's base. Until now such a copy was recorded as SERVER_SIDE_CHANGE, which was not true of it.
+      SERVER_SIDE_CHANGE keeps its meaning: a server-side change came after the copy's base.
 
       Additive: the check only widens. The conflict table holds no row in production (detection is switched off), and
       a base version stays required for every cause but DETECTION_ERROR (ck_conflict_base, unchanged).

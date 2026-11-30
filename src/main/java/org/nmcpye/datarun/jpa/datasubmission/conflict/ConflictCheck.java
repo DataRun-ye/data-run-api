@@ -66,9 +66,9 @@ public final class ConflictCheck {
                     boolean serverSideChange, boolean moved, OpenCopy open, boolean deletedNow) {
 
         /**
-         * Why a changed copy is kept aside, as the fact its conflict records: a server-side change after the base, even
-         * when the submission is also deleted now; else the submission deleted now, with no server-side change after
-         * the base; null when neither holds.
+         * Why this copy is kept aside for a reason of its own, as the cause its conflict records: a server-side change
+         * after the base, even when the submission is also deleted now; else the submission deleted now, with no
+         * server-side change after the base; null when neither holds.
          */
         ConflictCause keepAsideCause() {
             if (serverSideChange) {
