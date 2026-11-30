@@ -13,8 +13,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -112,19 +112,20 @@ public class ClientRouteUseService {
             log.warn("Client route use: {} requests were not recorded, the buffer was full ({} entries)", skipped,
                 MAX_PENDING);
         }
-        List<Map.Entry<Key, Use>> drained = new ArrayList<>();
+        Map<Key, Use> drained = new HashMap<>();
         for (Key key : pending.keySet()) {
             Use use = pending.remove(key);
             if (use != null) {
-                drained.add(Map.entry(key, use));
+                // The walk can meet a key again that a request put back after its removal: one row per key.
+                drained.merge(key, use, Use::merge);
             }
         }
         if (drained.isEmpty()) {
             return;
         }
         // One order for every batch, so two flushes never lock the same rows in opposite orders.
-        drained.sort(Map.Entry.comparingByKey(KEY_ORDER));
-        List<Object[]> rows = drained.stream().map(ClientRouteUseService::row).toList();
+        List<Object[]> rows = drained.entrySet().stream().sorted(Map.Entry.comparingByKey(KEY_ORDER))
+            .map(ClientRouteUseService::row).toList();
         try {
             transactions.executeWithoutResult(status -> jdbc.batchUpdate(UPSERT, rows, UPSERT_TYPES));
             log.debug("Client route use: flushed {} rows", rows.size());
@@ -140,7 +141,8 @@ public class ClientRouteUseService {
             use.firstSeen().atOffset(ZoneOffset.UTC), use.lastSeen().atOffset(ZoneOffset.UTC), use.count()};
     }
 
-    private record Key(String userId, String routeFamily, String userAgent) {
+    /** Package-private so that a test can place two keys in one bin of the buffer. */
+    record Key(String userId, String routeFamily, String userAgent) {
     }
 
     /** What the requests of one key said since the last flush; the app version is the latest one sent. */

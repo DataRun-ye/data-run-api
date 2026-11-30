@@ -16,7 +16,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -153,6 +159,65 @@ class ClientRouteUseServiceTest {
 
         service.flush();
         verify(jdbc).batchUpdate(anyString(), anyList(), any(int[].class));
+    }
+
+    /**
+     * The stress probe's shape: requests from several threads while flushes run back to back. A flush walks the
+     * buffer while it empties it, and can meet a key again that a request put back after its removal; each batch still
+     * holds a key once, and every request is counted exactly once over all batches. The two keys share a bin of the
+     * buffer, where a key put back is appended behind the other, so the walk meets it again often.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void noBatchHoldsAKeyTwiceAndEveryRequestCountsOnceWhileFlushesRun() throws Exception {
+        List<List<Object[]>> batches = Collections.synchronizedList(new ArrayList<>());
+        when(jdbc.batchUpdate(anyString(), anyList(), any(int[].class))).thenAnswer(call -> {
+            batches.add(List.copyOf((List<Object[]>) call.getArgument(1)));
+            return new int[0];
+        });
+        List<String> routes = twoRoutesInOneBin();
+        int threads = 4;
+        int requests = 20_000;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> recorders = new ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            recorders.add(pool.submit(() -> {
+                start.await();
+                for (int i = 0; i < requests; i++) {
+                    service.record(USER, routes.get(i % 2), DART, null, T0.plusSeconds(i));
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        while (recorders.stream().anyMatch(recorder -> !recorder.isDone())) {
+            service.flush();
+        }
+        for (Future<?> recorder : recorders) {
+            recorder.get();
+        }
+        pool.shutdown();
+        service.flush();
+
+        assertThat(batches).isNotEmpty().allSatisfy(batch -> assertThat(batch.stream()
+            .map(row -> row[0] + " " + row[1] + " " + row[2]).toList()).doesNotHaveDuplicates());
+        assertThat(batches.stream().flatMap(List::stream).mapToLong(row -> (Long) row[6]).sum())
+            .isEqualTo((long) threads * requests);
+    }
+
+    /** Two route families whose keys fall in the same bin of a 16-bin ConcurrentHashMap, where two keys stay. */
+    private static List<String> twoRoutesInOneBin() {
+        java.util.Map<Integer, String> firstByBin = new java.util.HashMap<>();
+        for (int i = 0; ; i++) {
+            String route = "GET /api/v1/route" + i;
+            int hash = new ClientRouteUseService.Key(USER, route, DART).hashCode();
+            int bin = (hash ^ (hash >>> 16)) & 15;
+            String first = firstByBin.putIfAbsent(bin, route);
+            if (first != null) {
+                return List.of(first, route);
+            }
+        }
     }
 
     /** A client that varies its user agent or path cannot grow the buffer without bound; known keys still count. */
