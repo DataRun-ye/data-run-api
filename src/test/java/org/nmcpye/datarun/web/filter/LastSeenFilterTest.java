@@ -183,6 +183,28 @@ class LastSeenFilterTest {
         assertThat(routeFamily("", "/api/x", null)).as("no method").isEqualTo("OTHER /api/x (no route matched)");
     }
 
+    /**
+     * The third segment names a resource only after a version, custom or admin; after a resource it is an id or a key,
+     * so no shape of value there is stored, not even one a word would pass for.
+     */
+    @Test
+    void neverStoresTheThirdSegmentAfterAResource() {
+        assertThat(routeFamily("GET", "/api/teams/abcdefghijk", null))
+            .as("a lowercase 11-letter value").isEqualTo("GET /api/teams/{id} (no route matched)");
+        assertThat(routeFamily("GET", "/api/users/ahmedsaleh", null))
+            .as("a letters-only login").isEqualTo("GET /api/users/{id} (no route matched)");
+        assertThat(routeFamily("DELETE", "/api/admin-old/ahmedsaleh/x", null))
+            .isEqualTo("DELETE /api/admin-old/{id} (no route matched)");
+        assertThat(routeFamily("GET", "/api/v1/teams/ahmedsaleh", null))
+            .as("after a version, the resource").isEqualTo("GET /api/v1/teams (no route matched)");
+        assertThat(routeFamily("GET", "/api/custom/teams/ahmedsaleh", null))
+            .as("after custom").isEqualTo("GET /api/custom/teams (no route matched)");
+        assertThat(routeFamily("GET", "/api/admin/users/ahmedsaleh", null))
+            .as("after admin").isEqualTo("GET /api/admin/users (no route matched)");
+        assertThat(routeFamily("GET", "/api/{id}/ahmedsaleh", null))
+            .as("after a replaced segment").isEqualTo("GET /api/{id}/{id} (no route matched)");
+    }
+
     /** MVC falls back to the static resources' catch-all when no route matches; that is no route either. */
     @Test
     void takesTheStaticResourcesCatchAllForNoRoute() throws Exception {

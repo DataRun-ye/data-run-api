@@ -18,6 +18,8 @@ import org.springframework.web.servlet.HandlerMapping;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -153,8 +155,8 @@ public class LastSeenFilter extends OncePerRequestFilter {
      * can be summed. A route served by anything other than a handler method is its method and pattern alone.
      * <p>
      * For a request no route matched, so that an old client calling a removed route shows up without an id being
-     * stored: the method, at most the first three path segments with anything shaped like an id replaced by
-     * {@code {id}}, and {@value #NO_ROUTE}, which keeps it apart from a route of the same prefix.
+     * stored: the method, at most the first three path segments as {@link #pathPrefix} keeps them, and
+     * {@value #NO_ROUTE}, which keeps it apart from a route of the same prefix.
      */
     static String routeFamily(HttpServletRequest request) {
         String method = request.getMethod();
@@ -171,7 +173,12 @@ public class LastSeenFilter extends OncePerRequestFilter {
         return truncate(family, ClientRouteUseService.ROUTE_FAMILY_LENGTH);
     }
 
-    /** At most the first three segments of the path within the application, each id-shaped one as {@code {id}}. */
+    /**
+     * At most the first three segments of the path within the application, an id-shaped one as {@code {id}}. The third
+     * is kept only after an API version, {@code custom} or {@code admin} ({@code /api/v1/assignments}), where it names
+     * a resource. After anything else it is a resource's id or key ({@code /api/teams/{uid}},
+     * {@code /api/users/{login}}), so it is {@code {id}} whatever its shape: a value in that place is never stored.
+     */
     static String pathPrefix(HttpServletRequest request) {
         String path = request.getRequestURI();
         if (path == null) {
@@ -181,10 +188,9 @@ public class LastSeenFilter extends OncePerRequestFilter {
         if (context != null && !context.isEmpty() && path.startsWith(context)) {
             path = path.substring(context.length());
         }
-        StringBuilder prefix = new StringBuilder();
-        int kept = 0;
+        List<String> kept = new ArrayList<>(PREFIX_SEGMENTS);
         for (String segment : path.split("/")) {
-            if (kept == PREFIX_SEGMENTS) {
+            if (kept.size() == PREFIX_SEGMENTS) {
                 break;
             }
             if (segment.isEmpty()) {
@@ -192,10 +198,15 @@ public class LastSeenFilter extends OncePerRequestFilter {
             }
             int parameters = segment.indexOf(';');
             String name = parameters >= 0 ? segment.substring(0, parameters) : segment;
-            prefix.append('/').append(looksLikeId(name) ? "{id}" : name);
-            kept++;
+            boolean names = kept.size() < 2 || namesResources(kept.get(1));
+            kept.add(names && !looksLikeId(name) ? name : "{id}");
         }
-        return prefix.isEmpty() ? "/" : prefix.toString();
+        return "/" + String.join("/", kept);
+    }
+
+    /** A second segment after which the third names a resource: an API version, {@code custom} or {@code admin}. */
+    private static boolean namesResources(String segment) {
+        return API_VERSION.matcher(segment).matches() || segment.equals("custom") || segment.equals("admin");
     }
 
     /**

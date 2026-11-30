@@ -7,8 +7,9 @@
 --   - route_family is the method and the route pattern MVC matched, then ' #' and the name of the handler method MVC
 --     called, for example POST /api/v1/dataSubmission/bulk #saveAll (the legacy upload) and
 --     POST /api/v1/dataSubmission/bulk #saveVersionedUpload (the upload with referenceVersion=1): two handlers on one
---     path are two contracts. A request no route matched shows as its method, at most three path segments with ids
---     replaced by {id}, and "(no route matched)", with no handler: an old client calling a removed route.
+--     path are two contracts. A request no route matched shows as its method, its first two path segments and, only
+--     after a version, custom or admin, its third, ids replaced by {id}, then "(no route matched)", with no handler:
+--     an old client calling a removed route.
 --   - This report splits a route family into its route (method and pattern) and its handler, and groups by route,
 --     summing the route's handlers; query 2 shows them apart. A renamed handler method starts a new row in the table,
 --     and its route sums the old row and the new one.

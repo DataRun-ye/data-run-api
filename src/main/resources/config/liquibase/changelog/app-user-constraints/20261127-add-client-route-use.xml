@@ -18,8 +18,9 @@
 
       Ids and patterns only: user_id is app_user.id, as in user_last_seen; no login, name, uid or raw path is stored.
       A route family is the method and the route pattern MVC matched, then ' #' and the handler method's name when MVC
-      called one, so two handlers on one path are two rows; for a request no route matched, the method, at most three
-      path segments with anything shaped like an id replaced by {id}, and the mark (no route matched).
+      called one, so two handlers on one path are two rows. For a request no route matched: the method, its first two
+      path segments and, only after a version, custom or admin, its third, anything shaped like an id replaced by
+      {id}, then the mark (no route matched).
       user_agent is '' when a request sent none, so it can sit in the key.
 
       Rows grow only with distinct (user, route family, user agent): tens of thousands at most, so nothing purges
@@ -53,7 +54,7 @@
             COMMENT ON TABLE telemetry.client_route_use IS 'Which client signature (User-Agent) each user calls each route family with: first and last seen, requests, latest X-App-Version. Telemetry read with SQL; ids and route patterns only.'
         </sql>
         <sql>
-            COMMENT ON COLUMN telemetry.client_route_use.route_family IS 'The method and the route pattern MVC matched, then # and the handler method''s name when MVC called one; when no route matched, the method, at most three path segments with ids replaced by {id}, and (no route matched).'
+            COMMENT ON COLUMN telemetry.client_route_use.route_family IS 'The method and the route pattern MVC matched, then # and the handler method''s name when MVC called one; when no route matched, the method, the first two path segments and, after a version, custom or admin, the third, ids replaced by {id}, then (no route matched).'
         </sql>
         <sql>
             COMMENT ON COLUMN telemetry.client_route_use.user_agent IS 'The User-Agent, control characters removed, at most 256 characters; empty when the request sent none.'
