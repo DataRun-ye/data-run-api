@@ -21,7 +21,6 @@ import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +37,6 @@ public class DefaultAssignmentService
     private final TeamRepository teamRepository;
     private final ActivityRepository activityRepository;
     private final OrgUnitRepository orgUnitRepository;
-    private final AssignmentMaintenanceService maintenanceService;
     private final AssignmentWithAccessMapper assignmentMapper;
     private final ReferenceAssignmentFormGate referenceAssignmentFormGate;
     private final ReferenceAssignmentScopeGuard referenceAssignmentScopeGuard;
@@ -48,7 +46,6 @@ public class DefaultAssignmentService
                                     OrgUnitRepository orgUnitRepository,
                                     UserAccessService userAccessService,
                                     CacheManager cacheManager,
-                                    AssignmentMaintenanceService maintenanceService,
                                     AssignmentWithAccessMapper assignmentMapper,
                                     ActivityRepository activityRepository,
                                     ReferenceAssignmentFormGate referenceAssignmentFormGate,
@@ -57,7 +54,6 @@ public class DefaultAssignmentService
         this.repository = repository;
         this.teamRepository = teamRepository;
         this.orgUnitRepository = orgUnitRepository;
-        this.maintenanceService = maintenanceService;
         this.assignmentMapper = assignmentMapper;
         this.activityRepository = activityRepository;
         this.referenceAssignmentFormGate = referenceAssignmentFormGate;
@@ -162,26 +158,5 @@ public class DefaultAssignmentService
             queryRequest,
             null);
         return repository.findOne(access.and(identity));
-    }
-
-    /**
-     * Updates the paths of organization units in the system.
-     * This method is scheduled to run automatically at 3:00 AM every day.
-     * It ensures that the hierarchical paths of organization units are kept up-to-date.
-     * The method is transactional to ensure data consistency during the update process.
-     */
-    @Override
-    @Transactional
-    @Scheduled(cron = "0 0 3 * * ?")
-    public void updatePaths() {
-//        repository.updatePaths();
-        maintenanceService.updateMissingPaths();
-    }
-
-    @Override
-    @Transactional
-    public void forceUpdatePaths() {
-        maintenanceService.forceRecomputePaths();
-//        repository.forceUpdatePaths();
     }
 }

@@ -21,7 +21,6 @@ class PathMaintenanceRouteSecurityIT {
 
     private static final String[] PATH_RECOMPUTE_URLS = {
         "/api/v1/orgUnits/updatePaths?forceUpdate=true",
-        "/api/v1/assignments/updatePaths?forceUpdate=true",
         "/api/v1/teams/migrate",
         "/api/custom/teams/migrate",
     };

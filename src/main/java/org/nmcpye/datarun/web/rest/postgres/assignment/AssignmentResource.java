@@ -1,8 +1,5 @@
 package org.nmcpye.datarun.web.rest.postgres.assignment;
 
-import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
-import org.nmcpye.datarun.common.feedback.ErrorCode;
-import org.nmcpye.datarun.common.feedback.ErrorMessage;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.dto.AssignmentWithAccessDto;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
@@ -67,28 +64,5 @@ public class AssignmentResource
     @Override
     protected String getName() {
         return "assignments";
-    }
-
-    // Recomputes stored paths across the whole table: admins only. The class
-    // allows field users, who must not trigger a table-wide rewrite.
-    @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.ADMIN + "\")")
-    @GetMapping("/updatePaths")
-    public ResponseEntity<String> updatePaths(
-        @RequestParam(name = "forceUpdate", required = false, defaultValue = "false") boolean forceUpdate,
-        @AuthenticationPrincipal CurrentUserDetails user) {
-        requireResourceApiAccess(user);
-        log.debug("REST request to update orgUnit Paths");
-
-        try {
-            if (forceUpdate) {
-                assignmentService.forceUpdatePaths();
-            } else {
-                assignmentService.updatePaths();
-            }
-            return ResponseEntity.ok("Paths updated successfully");
-        } catch (Exception e) {
-            log.error("Error occurred while updating paths", e);
-            throw new IllegalQueryException(new ErrorMessage(ErrorCode.E1003, e.getMessage()));
-        }
     }
 }

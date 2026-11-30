@@ -2,8 +2,6 @@ package org.nmcpye.datarun.jpa.assignment.repository;
 
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.common.JpaIdentifiableRepository;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -43,6 +41,4 @@ public interface AssignmentRepository
         @Param("teamUids") Collection<String> teamUids,
         @Param("formUids") Collection<String> formUids,
         @Param("includeDisabled") boolean includeDisabled);
-
-    Page<Assignment> findAllByPathIsNull(Pageable pageable);
 }
