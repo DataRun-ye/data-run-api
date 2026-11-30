@@ -7,7 +7,10 @@ import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.stubbing.Answer;
+import org.nmcpye.datarun.characterization.a2.A2Payloads.Group;
 import org.nmcpye.datarun.common.uidgenerate.CodeGenerator;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.service.AssignmentScopeGuard;
@@ -18,6 +21,7 @@ import org.nmcpye.datarun.jpa.intake.SubmissionIntake;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -65,9 +69,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * longer has. Each test holds one writer still inside its transaction, at a call a spy holds, starts the other, and
  * watches PostgreSQL: the other waits on the assignment's row. Then the first goes on, and both finish.
  * <ul>
- *   <li>An upload first: the admin's re-point of its unused assignment waits, then finds the upload's submission and
- *       is refused (E1124).</li>
- *   <li>A re-point first: the upload waits, then copies the new team.</li>
+ *   <li>An upload first, on either route: the admin's re-point of its unused assignment waits, then finds the
+ *       upload's submission and is refused (E1124).</li>
+ *   <li>A re-point first, on either route: the upload waits, then copies the new team.</li>
  *   <li>A held upload whose assignment is re-pointed between its checked save and its hold is checked again, and held
  *       with the new team.</li>
  * </ul>
@@ -135,12 +139,13 @@ class AssignmentLockIT extends A2GoldenSupport {
         inTransaction(() -> jdbc.update("DELETE FROM assignment WHERE uid = :uid", Map.of("uid", ASSIGNMENT)));
     }
 
-    @Test
-    void anAdminRePointWaitsForAnUploadAndIsThenRefused() throws Exception {
-        String uid = uid("lockUpFirst");
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Group.class, names = {"G3", "G0"})
+    void anAdminRePointWaitsForAnUploadAndIsThenRefused(Group route) throws Exception {
+        String uid = uid("lockUp" + route.name());
         doAnswer(held.thenTheRealMethod()).when(submissionService).upsert(withUid(uid), any(), any(), any());
 
-        CompletableFuture<MockHttpServletResponse> upload = run(() -> upload(EDITOR, uid));
+        CompletableFuture<MockHttpServletResponse> upload = run(() -> upload(route, EDITOR, uid));
         held.awaitReached();
         CompletableFuture<MockHttpServletResponse> rePoint = run(() -> rePoint(TEAM_THREE));
         boolean waited = waitsOn(rePoint, TO_CHANGE);
@@ -156,16 +161,17 @@ class AssignmentLockIT extends A2GoldenSupport {
         });
     }
 
-    @Test
-    void anUploadWaitsForAnAdminRePointAndCopiesTheNewTeam() throws Exception {
-        String uid = uid("lockRePoint");
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Group.class, names = {"G3", "G0"})
+    void anUploadWaitsForAnAdminRePointAndCopiesTheNewTeam(Group route) throws Exception {
+        String uid = uid("lockRe" + route.name());
         doAnswer(held.afterTheRealMethod()).when(guard).validateScopeUpdate(
             argThat(this::isTheAssignment), any(), any(), any(), any());
 
         CompletableFuture<MockHttpServletResponse> rePoint = run(() -> rePoint(TEAM_THREE));
         held.awaitReached();
         // An admin's upload, which no access check stops: what it copies is what it read.
-        CompletableFuture<MockHttpServletResponse> upload = run(() -> upload(ADMIN, uid));
+        CompletableFuture<MockHttpServletResponse> upload = run(() -> upload(route, ADMIN, uid));
         boolean waited = waitsOn(upload, TO_SHARE);
         held.release();
 
@@ -184,7 +190,7 @@ class AssignmentLockIT extends A2GoldenSupport {
         String uid = uid("lockHeld");
         doAnswer(held.thenTheRealMethod()).when(intake).hold(eq(uid), any(), any());
 
-        CompletableFuture<MockHttpServletResponse> upload = run(() -> upload(ADMIN, uid));
+        CompletableFuture<MockHttpServletResponse> upload = run(() -> upload(G3, ADMIN, uid));
         held.awaitReached();
         MockHttpServletResponse rePoint = rePoint(TEAM_THREE);
         held.release();
@@ -206,7 +212,7 @@ class AssignmentLockIT extends A2GoldenSupport {
         String uid = uid("lockStallUp");
         Timed upload;
         try (Holder ignored = holdTheAssignment("FOR UPDATE")) {
-            upload = getTimed(timed(() -> upload(EDITOR, uid)));
+            upload = getTimed(timed(() -> upload(G3, EDITOR, uid)));
         }
 
         assertThat(json.readTree(upload.response().getContentAsString(StandardCharsets.UTF_8))
@@ -264,7 +270,7 @@ class AssignmentLockIT extends A2GoldenSupport {
     }
 
     private MockHttpServletResponse save(
-        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, JsonNode body)
+        MockHttpServletRequestBuilder request, JsonNode body)
         throws Exception {
         return mvc.perform(request
                 .contentType(MediaType.APPLICATION_JSON)
@@ -273,15 +279,16 @@ class AssignmentLockIT extends A2GoldenSupport {
             .andReturn().getResponse();
     }
 
-    private MockHttpServletResponse upload(String login, String uid) throws Exception {
-        A2Payloads.Item item = item(G3, uid, FORM_A, version("FORM_A.v1"), ASSIGNMENT,
-            ordinary(G3, uid, "first", "r1", "s1", 1));
-        return mvc.perform(post(A2Payloads.BULK_VERSIONED)
-                .contentType(MediaType.APPLICATION_JSON)
-                .header("Authorization", "Bearer " + A2Tokens.token(jwtKey, login))
-                .header("X-App-Version", "6.1.2+57")
-                .content(json.writeValueAsString(A2Payloads.body(item))))
-            .andReturn().getResponse();
+    /** An upload on a route: G3 the versioned one, as 6.1.2 sends it; G0 the legacy one, as apps before 6.0.2. */
+    private MockHttpServletResponse upload(Group route, String login, String uid) throws Exception {
+        A2Payloads.Item item = item(route, uid, FORM_A, version("FORM_A.v1"), ASSIGNMENT,
+            ordinary(route, uid, "first", "r1", "s1", 1));
+        MockHttpServletRequestBuilder request = post(route.route())
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("Authorization", "Bearer " + A2Tokens.token(jwtKey, login))
+            .content(json.writeValueAsString(A2Payloads.body(item)));
+        route.headers().forEach(request::header);
+        return mvc.perform(request).andReturn().getResponse();
     }
 
     private String team() {
