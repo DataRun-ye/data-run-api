@@ -29,8 +29,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The client route use changeset on its own, against PostgreSQL: it adds one table keyed by user id, route family and
- * user agent, with no column for a login, a name or a raw path; it runs once and rolls back by dropping the table.
+ * The client route use changeset on its own, against PostgreSQL: it adds schema telemetry, outside the analytics copy,
+ * and one table keyed by user id, route family and user agent, with no column for a login, a name or a raw path; it
+ * runs once, rolls back by dropping the table and the schema, and refuses to drop a schema someone else used.
  *
  * <p>Each test runs Liquibase, whose first run in a JVM can pass the default 15 seconds on a loaded machine, so each
  * has a minute.</p>
@@ -59,7 +60,7 @@ class ClientRouteUseMigrationIT {
 
     @BeforeEach
     void startFromNothing() {
-        db.execute("DROP TABLE IF EXISTS client_route_use");
+        db.execute("DROP SCHEMA IF EXISTS telemetry CASCADE");
         db.execute("DROP TABLE IF EXISTS databasechangelog");
         db.execute("DROP TABLE IF EXISTS databasechangeloglock");
     }
@@ -81,7 +82,12 @@ class ClientRouteUseMigrationIT {
 
     private static boolean tableExists() {
         return Boolean.TRUE.equals(db.queryForObject(
-            "SELECT to_regclass('public.client_route_use') IS NOT NULL", Boolean.class));
+            "SELECT to_regclass('telemetry.client_route_use') IS NOT NULL", Boolean.class));
+    }
+
+    private static boolean schemaExists() {
+        return Boolean.TRUE.equals(db.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'telemetry')", Boolean.class));
     }
 
     private static List<String> runs() {
@@ -95,7 +101,7 @@ class ClientRouteUseMigrationIT {
         List<Map<String, Object>> columns = db.queryForList("""
             SELECT column_name, data_type, character_maximum_length, is_nullable
             FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'client_route_use'
+            WHERE table_schema = 'telemetry' AND table_name = 'client_route_use'
             ORDER BY ordinal_position""");
         assertThat(columns).extracting(column -> column.get("column_name") + " " + column.get("data_type") + " "
                 + column.get("character_maximum_length") + " " + column.get("is_nullable"))
@@ -110,27 +116,46 @@ class ClientRouteUseMigrationIT {
         assertThat(db.queryForObject("""
             SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'pk_client_route_use'""",
             String.class)).isEqualTo("PRIMARY KEY (user_id, route_family, user_agent)");
-        assertThat(db.queryForObject("SELECT obj_description('public.client_route_use'::regclass)", String.class))
+        assertThat(db.queryForObject("SELECT obj_description('telemetry'::regnamespace, 'pg_namespace')",
+            String.class)).contains("never part of the analytics copy");
+        assertThat(db.queryForObject("SELECT obj_description('telemetry.client_route_use'::regclass)", String.class))
             .contains("Telemetry");
-        assertThat(db.queryForObject("SELECT col_description('public.client_route_use'::regclass, 2)", String.class))
-            .as("route_family's comment").contains("the handler method's name");
+        assertThat(db.queryForObject("SELECT col_description('telemetry.client_route_use'::regclass, 2)",
+            String.class)).as("route_family's comment").contains("the handler method's name");
+        assertThat(db.queryForObject("SELECT to_regclass('public.client_route_use') IS NULL", Boolean.class))
+            .as("nothing in public").isTrue();
 
         liquibase(false);
         assertThat(runs()).as("a second update runs nothing").containsExactly("EXECUTED");
 
         liquibase(true);
-        assertThat(tableExists()).isFalse();
+        assertThat(schemaExists()).isFalse();
         assertThat(runs()).isEmpty();
 
         liquibase(false);
         assertThat(tableExists()).isTrue();
     }
 
+    /** DROP SCHEMA without CASCADE: a rollback never takes anything else that was put in the schema. */
+    @Test
+    void theRollbackRefusesWhenTheSchemaHoldsSomethingElse() throws Exception {
+        liquibase(false);
+        db.execute("CREATE TABLE telemetry.someone_elses (id int)");
+
+        assertThatThrownBy(() -> liquibase(true)).hasStackTraceContaining("depend");
+
+        assertThat(tableExists()).as("the refused rollback undid its own drop").isTrue();
+        assertThat(db.queryForObject("SELECT to_regclass('telemetry.someone_elses') IS NOT NULL", Boolean.class))
+            .isTrue();
+        assertThat(runs()).containsExactly("EXECUTED");
+    }
+
     @Test
     void aRowCountsAtLeastOneRequestAndIsNeverLastSeenBeforeItWasFirstSeen() throws Exception {
         liquibase(false);
         String insert = """
-            INSERT INTO client_route_use (user_id, route_family, user_agent, first_seen, last_seen, request_count)
+            INSERT INTO telemetry.client_route_use
+                (user_id, route_family, user_agent, first_seen, last_seen, request_count)
             VALUES ('user000001', %s, '', now(), now() + %s, %s)""";
 
         db.update(insert.formatted("'GET /api/v1/myDetails'", "interval '1 minute'", "1"));

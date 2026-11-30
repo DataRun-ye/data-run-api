@@ -7,10 +7,14 @@
     objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
 
     <!--
-      The client route use record, beside user_last_seen: for each user, each client signature (the User-Agent) and
-      each route family it calls, when it was first and last seen, how many requests, and the latest X-App-Version.
-      Engineering reads it with SQL (scripts/ops/client-route-use.sql) to learn which installed client contracts are
-      still called, and by which app releases, before one is retired behind a version gate.
+      The client route use record, a sibling of user_last_seen: for each user, each client signature (the User-Agent)
+      and each route family it calls, when it was first and last seen, how many requests, and the latest
+      X-App-Version. Engineering reads it with SQL (scripts/ops/client-route-use.sql) to learn which installed client
+      contracts are still called, and by which app releases, before one is retired behind a version gate.
+
+      Its own schema, telemetry: what each person's client calls is engineering's evidence, never part of the
+      analytics copy, which reads the public, analytics and pivot schemas; a new table in public would also change the
+      copy's source schema, which can pause its connection.
 
       Ids and patterns only: user_id is app_user.id, as in user_last_seen; no login, name, uid or raw path is stored.
       A route family is the method and the route pattern MVC matched, then ' #' and the handler method's name when MVC
@@ -22,12 +26,17 @@
       them. No foreign key, as for user_last_seen: the flush takes no lock on app_user, and an account deleted
       between a request and the flush cannot fail a batch.
 
-      Additive only: one new table, nothing existing is touched. Rollback drops it with its rows, which are
-      telemetry; an image without the recorder leaves the table unused.
+      Additive only: a new schema and its one table, nothing existing is touched. Rollback drops the table with its
+      rows, which are telemetry, then the schema; DROP SCHEMA without CASCADE refuses if anything else was put there.
+      An image without the recorder leaves the table unused.
     -->
     <changeSet author="datarunapi" id="20261127-01-client-route-use">
+        <sql>CREATE SCHEMA telemetry</sql>
         <sql>
-            CREATE TABLE public.client_route_use (
+            COMMENT ON SCHEMA telemetry IS 'Telemetry about the API''s clients (client route use), read with SQL by engineering. Not domain data: never part of the analytics copy.'
+        </sql>
+        <sql>
+            CREATE TABLE telemetry.client_route_use (
                 user_id       varchar(26)  NOT NULL,
                 route_family  varchar(256) NOT NULL,
                 user_agent    varchar(256) NOT NULL,
@@ -41,16 +50,17 @@
             )
         </sql>
         <sql>
-            COMMENT ON TABLE public.client_route_use IS 'Which client signature (User-Agent) each user calls each route family with: first and last seen, requests, latest X-App-Version. Telemetry read with SQL; ids and route patterns only.'
+            COMMENT ON TABLE telemetry.client_route_use IS 'Which client signature (User-Agent) each user calls each route family with: first and last seen, requests, latest X-App-Version. Telemetry read with SQL; ids and route patterns only.'
         </sql>
         <sql>
-            COMMENT ON COLUMN public.client_route_use.route_family IS 'The method and the route pattern MVC matched, then # and the handler method''s name when MVC called one; when no route matched, the method, at most three path segments with ids replaced by {id}, and (no route matched).'
+            COMMENT ON COLUMN telemetry.client_route_use.route_family IS 'The method and the route pattern MVC matched, then # and the handler method''s name when MVC called one; when no route matched, the method, at most three path segments with ids replaced by {id}, and (no route matched).'
         </sql>
         <sql>
-            COMMENT ON COLUMN public.client_route_use.user_agent IS 'The User-Agent, control characters removed, at most 256 characters; empty when the request sent none.'
+            COMMENT ON COLUMN telemetry.client_route_use.user_agent IS 'The User-Agent, control characters removed, at most 256 characters; empty when the request sent none.'
         </sql>
         <rollback>
-            <sql>DROP TABLE public.client_route_use</sql>
+            <sql>DROP TABLE telemetry.client_route_use</sql>
+            <sql>DROP SCHEMA telemetry</sql>
         </rollback>
     </changeSet>
 </databaseChangeLog>

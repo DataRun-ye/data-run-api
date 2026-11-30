@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * The client route use record, {@code client_route_use}: for each user, each client signature (the
+ * The client route use record, {@code telemetry.client_route_use}: for each user, each client signature (the
  * {@code User-Agent}) and each route family it calls, when it was first and last seen, how many requests, and the
  * latest {@code X-App-Version}. Engineering reads it with SQL ({@code scripts/ops/client-route-use.sql}) to learn which
  * installed client contracts are still called, and by which app releases, before one is retired behind a version
@@ -57,7 +57,7 @@ public class ClientRouteUseService {
     private static final Logger log = LoggerFactory.getLogger(ClientRouteUseService.class);
 
     static final String UPSERT = """
-        INSERT INTO public.client_route_use
+        INSERT INTO telemetry.client_route_use
             (user_id, route_family, user_agent, app_version, first_seen, last_seen, request_count)
         VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, route_family, user_agent) DO UPDATE SET

@@ -2,7 +2,7 @@
 -- behind a version gate. Read-only. It prints counts, user ids, route patterns, handler method names, user agents and
 -- app versions; never a login or a name, and it joins no other table.
 --
--- public.client_route_use holds one row per user id, route family and user agent, with first_seen, last_seen,
+-- telemetry.client_route_use holds one row per user id, route family and user agent, with first_seen, last_seen,
 -- request_count and the latest X-App-Version (app_version):
 --   - route_family is the method and the route pattern MVC matched, then ' #' and the name of the handler method MVC
 --     called, for example POST /api/v1/dataSubmission/bulk #saveAll (the legacy upload) and
@@ -42,7 +42,7 @@ SELECT split_part(route_family, ' #', 1) AS route,
        sum(request_count) AS requests_since_first_seen,
        min(first_seen) AS first_seen,
        max(last_seen) AS last_seen
-FROM public.client_route_use
+FROM telemetry.client_route_use
 WHERE last_seen >= now() - interval '90 days'
 GROUP BY split_part(route_family, ' #', 1), user_agent, app_version
 ORDER BY route, user_agent, app_version;
@@ -52,7 +52,7 @@ WITH recent AS (
     SELECT split_part(route_family, ' #', 1) AS route,
            split_part(route_family, ' #', 2) AS handler,
            user_id, user_agent, app_version, first_seen, last_seen, request_count
-    FROM public.client_route_use
+    FROM telemetry.client_route_use
     WHERE last_seen >= now() - interval '90 days'
 )
 SELECT route,
@@ -77,7 +77,7 @@ SELECT user_agent,
        count(DISTINCT split_part(route_family, ' #', 1)) AS routes,
        sum(request_count) AS requests_since_first_seen,
        max(last_seen) AS last_seen
-FROM public.client_route_use
+FROM telemetry.client_route_use
 GROUP BY user_agent
 ORDER BY users_30d DESC, users_since_recording_began DESC, user_agent;
 
@@ -89,7 +89,7 @@ SELECT user_id,
        request_count,
        first_seen,
        last_seen
-FROM public.client_route_use
+FROM telemetry.client_route_use
 WHERE user_agent = ''
 ORDER BY last_seen DESC, user_id, route_family;
 

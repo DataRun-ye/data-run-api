@@ -75,7 +75,7 @@ class LastSeenFilterIT {
         clientRouteUse.flush();
         // The pool does not auto-commit: outside a transaction the delete would be rolled back.
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-            jdbc.update("DELETE FROM client_route_use"));
+            jdbc.update("DELETE FROM telemetry.client_route_use"));
     }
 
     private static String adminTool() {
@@ -89,7 +89,7 @@ class LastSeenFilterIT {
     private List<String> rows() {
         return jdbc.query("""
                 SELECT user_id, route_family, user_agent, app_version, request_count
-                FROM client_route_use ORDER BY user_id, route_family, user_agent""",
+                FROM telemetry.client_route_use ORDER BY user_id, route_family, user_agent""",
             (rs, n) -> String.join(" | ", rs.getString("user_id"), rs.getString("route_family"),
                 rs.getString("user_agent"), String.valueOf(rs.getString("app_version")),
                 String.valueOf(rs.getLong("request_count"))));

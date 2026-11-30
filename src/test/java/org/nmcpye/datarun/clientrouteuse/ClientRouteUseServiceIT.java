@@ -46,13 +46,13 @@ class ClientRouteUseServiceIT {
     void deleteRows() {
         // The pool does not auto-commit: outside a transaction the delete would be rolled back.
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
-            jdbc.update("DELETE FROM client_route_use WHERE user_id = ?", USER));
+            jdbc.update("DELETE FROM telemetry.client_route_use WHERE user_id = ?", USER));
     }
 
     private List<String> rows() {
         return jdbc.query("""
                 SELECT route_family, user_agent, app_version, first_seen, last_seen, request_count
-                FROM client_route_use WHERE user_id = ? ORDER BY route_family, user_agent""",
+                FROM telemetry.client_route_use WHERE user_id = ? ORDER BY route_family, user_agent""",
             (rs, n) -> String.join(" | ", rs.getString("route_family"), rs.getString("user_agent"),
                 String.valueOf(rs.getString("app_version")),
                 rs.getObject("first_seen", OffsetDateTime.class).toInstant().toString(),
