@@ -57,6 +57,27 @@ class ConflictDecisionTest {
         assertThat(check.afterChecks()).isEqualTo(ConflictCheck.Outcome.APPLY);
     }
 
+    /**
+     * Another user's plain upload after the uploader's own, an admin's v1 re-send for one, is no server-side change
+     * (spec §7, step 4): the uploader's changed copy applies over it, and an unchanged one changes nothing.
+     */
+    @Test
+    void anotherUsersPlainUploadIsNoServerSideChange() {
+        List<Revision> reSentByAnother = List.of(upload(0, UPLOADER), upload(1, OTHER));
+        StoredState corrected = stored("corrected", false, false);
+
+        ConflictCheck.Analysis analysis = analyse(copy("changed"), corrected, reSentByAnother,
+            Map.of(0L, state("first")));
+        assertThat(analysis.base()).isZero();
+        assertThat(analysis.serverSideChange()).isFalse();
+        ConflictCheck changed = ConflictCheck.analysed(null, context(copy("changed"), corrected), analysis);
+        assertThat(changed.afterChecks()).isEqualTo(ConflictCheck.Outcome.APPLY);
+        assertThat(changed.cause()).isNull();
+
+        assertThat(decide(copy("first"), corrected, reSentByAnother, Map.of(0L, state("first")))
+            .answeredBeforeChecks()).as("unchanged").isTrue();
+    }
+
     /** The form version is not compared, since an update never writes it: the copy kept is the same copy. */
     @Test
     void aCopyNamingAnotherFormVersionWithTheSameDataIsTheCopyKept() {

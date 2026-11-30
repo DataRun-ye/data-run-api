@@ -42,6 +42,7 @@ import static org.nmcpye.datarun.characterization.a2.A2Seed.ADMIN;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V2;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T3_V3;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V5;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T5_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.DELETER;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.EDITOR;
@@ -51,6 +52,8 @@ import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_A;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_R;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.HOUSE_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.HOUSE_V2;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.VILLAGE_5;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.VILLAGE_5_NAME;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.version;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -750,6 +753,91 @@ class ConflictDetectionIT extends A2GoldenSupport {
             .containsEntry("cause", "SERVER_SIDE_CHANGE"));
     }
 
+    // ---------------------------------------------------------------- what changes from the goldens, by design
+
+    /**
+     * Goldens W1-06 and J-09, switched on: an unchanged re-send after the village was renamed writes nothing, so the
+     * org-unit name the submission copied is not refreshed. Switched off, the re-send writes an UPDATE carrying the new
+     * name. The labels follow the assignment and are not compared (spec §7, the comparison).
+     */
+    @Test
+    void anUnchangedReSendAfterARenameWritesNothingSoTheCopiedNameStays() throws Exception {
+        String uid = uid("cdRename");
+        try {
+            assertThat(answer(upload(G3, FIELD_1, onVillage5(uid, "first")))).isEqualTo(created(uid));
+            inTransaction(() -> jdbc.update("UPDATE org_unit SET name = :name WHERE uid = :uid",
+                Map.of("name", "a2 village 5 renamed", "uid", VILLAGE_5)));
+
+            assertThat(answer(upload(G3, FIELD_1, onVillage5(uid, "first")))).isEqualTo(updated(uid));
+
+            assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD");
+            assertThat(jdbc.queryForObject("SELECT org_unit_name FROM data_submission WHERE uid = :uid",
+                Map.of("uid", uid), String.class)).as("the copied name").isEqualTo(VILLAGE_5_NAME);
+            assertThat(conflicts(uid)).isEmpty();
+        } finally {
+            inTransaction(() -> jdbc.update("UPDATE org_unit SET name = :name WHERE uid = :uid",
+                Map.of("name", VILLAGE_5_NAME, "uid", VILLAGE_5)));
+        }
+    }
+
+    /**
+     * Goldens W1-17 and W3-11, switched on: another uploader's plain upload, here the admin's v1 re-send on the legacy
+     * route, is no server-side change (spec §7, step 4). Afterwards the phone's unchanged copy writes nothing, so the
+     * admin's correction stays; its changed copy applies over the correction, with no conflict.
+     */
+    @Test
+    void afterTheAdminsReSendTheUnchangedCopyWritesNothingAndAChangedCopyApplies() throws Exception {
+        String uid = uid("cdAdmReSend");
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, uid, "first")))).isEqualTo(created(uid));
+        assertThat(answer(upload(G1, ADMIN, formA(G1, uid, "corrected on the server")))).isEqualTo(updated(uid));
+        assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD", "1 UPDATE LEGACY_UPLOAD");
+
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, uid, "first")))).as("unchanged").isEqualTo(updated(uid));
+        assertThat(revisions(uid)).hasSize(2);
+        assertThat(storedName(uid)).isEqualTo("corrected on the server");
+
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, uid, "changed on the phone")))).as("changed")
+            .isEqualTo(updated(uid));
+        assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD", "1 UPDATE LEGACY_UPLOAD", "2 UPDATE UPLOAD");
+        assertThat(storedName(uid)).isEqualTo("changed on the phone");
+        assertThat(conflicts(uid)).isEmpty();
+    }
+
+    /**
+     * Moved out of field1's reach: a second changed copy, refused for access like the first, is kept aside too and
+     * replaces the open conflict's copy, so the conflict holds the newest copy. Moved within reach: a copy refused
+     * outright (E4125, field1 may not delete) replaces nothing.
+     */
+    @Test
+    void aCopyKeptAsideOnRefusalReplacesTheOpenConflictsCopyAndACopyRefusedOutrightNever() throws Exception {
+        String out = uid("cdMvRepl");
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, out, "first")))).isEqualTo(created(out));
+        seed.move(out, ADMIN, ASSIGN_T3_V3);
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, out, "changed on the phone")))).isEqualTo(updated(out));
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, out, "changed again")))).isEqualTo(updated(out));
+
+        assertThat(conflicts(out)).singleElement().satisfies(conflict -> assertThat(conflict)
+            .containsEntry("state", "OPEN").containsEntry("version", 1L).containsEntry("resend_count", 1)
+            .containsEntry("cause", "SERVER_SIDE_CHANGE").containsEntry("base_version", 0L));
+        assertThat(keptName(out)).isEqualTo("changed again");
+        assertThat(revisions(out)).containsExactly("0 CREATE UPLOAD", "1 UPDATE MOVE");
+
+        String within = uid("cdMvRefused");
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, within, "first")))).isEqualTo(created(within));
+        seed.move(within, ADMIN, ASSIGN_T1_V2);
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, within, "changed on the phone")))).isEqualTo(updated(within));
+        Item deleting = formA(G3, within, "deleted on the phone");
+        deleting.node.put("deleted", true);
+
+        assertThat(answer(upload(G3, FIELD_1, deleting)))
+            .startsWith("200 created=[] updated=[] failed={\"" + within + "\":\"E4125: ");
+
+        assertThat(conflicts(within)).singleElement().satisfies(conflict -> assertThat(conflict)
+            .containsEntry("state", "OPEN").containsEntry("version", 0L).containsEntry("resend_count", 0));
+        assertThat(keptName(within)).isEqualTo("changed on the phone");
+        assertThat(revisions(within)).containsExactly("0 CREATE UPLOAD", "1 UPDATE MOVE");
+    }
+
     // ---------------------------------------------------------------- never fail, and what is not detected
 
     /**
@@ -933,6 +1021,17 @@ class ConflictDetectionIT extends A2GoldenSupport {
 
     private static Item formA(Group group, String uid, String name) {
         return item(group, uid, FORM_A, version("FORM_A.v1"), ASSIGN_T1_V1, ordinary(group, uid, name, "r1", "s1", 1));
+    }
+
+    /** Field1's copy on village 5, the village a test renames. */
+    private static Item onVillage5(String uid, String name) {
+        return item(G3, uid, FORM_A, version("FORM_A.v1"), ASSIGN_T1_V5, ordinary(G3, uid, name, "r1", "s1", 1));
+    }
+
+    /** The top-level name the stored submission holds. */
+    private String storedName(String uid) {
+        return jdbc.queryForObject("SELECT form_data->'main'->>'a2_name' FROM data_submission WHERE uid = :uid",
+            Map.of("uid", uid), String.class);
     }
 
     /** The deleter's copy on team five's assignment, deleted or not. */
