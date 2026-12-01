@@ -9,10 +9,10 @@ import java.util.Set;
 
 /**
  * Turns the login text a {@code Username} value names a user by into the user's id ({@code app_user.id}) (feed
- * contract 4), by the creator's rule: the user with exactly that login, else the one user whose login matches it
- * ignoring case; none when no login matches, or several do. Logins change, so new code names users by id, and login
- * text stays at this edge. The stored-submission reader states the same rule for a submission's creator until the
- * creator is stored by id. It reads in the caller's transaction, through the template it is given.
+ * contract 4): the user with exactly that login, else the one user whose login matches it ignoring case; none when no
+ * login matches, or several do. It is the rule that filled the creators' stored ids from their logins
+ * ({@code data_submission.created_by_user_id}). Logins change, so new code names users by id, and login text stays at
+ * this edge. It reads in the caller's transaction, through the template it is given.
  */
 public final class UserJdbcResolver {
 

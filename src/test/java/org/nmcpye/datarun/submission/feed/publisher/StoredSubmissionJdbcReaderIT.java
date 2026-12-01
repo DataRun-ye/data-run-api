@@ -150,34 +150,29 @@ class StoredSubmissionJdbcReaderIT {
     }
 
     /**
-     * The creator by user id: the user with exactly the stored login, else the one user whose login matches it ignoring
-     * case. A stored creator matching no login, or several ignoring case, has none, as for the submissions migrated
-     * from MongoDB.
+     * The creator is the user id the submission stores, and its login is not read: a stored id is the creator whatever
+     * login it stores beside it, and a submission that stores no id has none, even when its login names a user, as for
+     * the submissions migrated from MongoDB.
      */
     @Test
-    void theCreatorIsTheUserWhoseLoginTheStoredCreatorIs() {
-        Ids otherCase = fixture.create(document("other case", 1));
-        Ids exact = fixture.create(document("exact", 1));
-        fixture.creator(exact, "fp-actor");
-        Ids noLogin = fixture.create(document("no login", 1));
-        fixture.creator(noLogin, "a-login-no-longer-there");
-        Ids ambiguous = fixture.create(document("ambiguous", 1));
-        fixture.creator(ambiguous, "Fp-Twin");
+    void theCreatorIsTheStoredUserIdAndItsLoginIsNotRead() {
+        Ids stored = fixture.create(document("stored", 1));
+        Ids otherLogin = fixture.create(document("other login", 1));
+        fixture.creator(otherLogin, FeedFixture.ACTOR_ID, "fp-other");
+        Ids noId = fixture.create(document("no id", 1));
+        fixture.creator(noId, null, "fp-actor");
         fixture.execute("""
             INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
-            VALUES ('fp-twin-1', 'fpTwin00001', 'fp-twin', 'x', true, 'en', 'fp-test'),
-                   ('fp-twin-2', 'fpTwin00002', 'FP-TWIN', 'x', true, 'en', 'fp-test')""", Map.of());
+            VALUES ('fp-other', 'fpOther0001', 'fp-other', 'x', true, 'en', 'fp-test')""", Map.of());
         try {
-            assertThat(read(() -> reader.head(otherCase.id())).orElseThrow().createdByUserId())
-                .as("the login in other case").isEqualTo(FeedFixture.ACTOR_ID);
-            assertThat(read(() -> reader.head(exact.id())).orElseThrow().createdByUserId())
-                .as("the exact login").isEqualTo(FeedFixture.ACTOR_ID);
-            assertThat(read(() -> reader.head(noLogin.id())).orElseThrow().createdByUserId())
-                .as("no login matches").isNull();
-            assertThat(read(() -> reader.head(ambiguous.id())).orElseThrow().createdByUserId())
-                .as("two logins match ignoring case, none exactly").isNull();
+            assertThat(read(() -> reader.head(stored.id())).orElseThrow().createdByUserId())
+                .as("the stored id").isEqualTo(FeedFixture.ACTOR_ID);
+            assertThat(read(() -> reader.head(otherLogin.id())).orElseThrow().createdByUserId())
+                .as("the stored id, not the user its login names").isEqualTo(FeedFixture.ACTOR_ID);
+            assertThat(read(() -> reader.head(noId.id())).orElseThrow().createdByUserId())
+                .as("no stored id, though its login names a user exactly").isNull();
         } finally {
-            fixture.execute("DELETE FROM app_user WHERE id IN ('fp-twin-1', 'fp-twin-2')", Map.of());
+            fixture.execute("DELETE FROM app_user WHERE id = 'fp-other'", Map.of());
         }
     }
 

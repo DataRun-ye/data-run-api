@@ -54,7 +54,7 @@ class ReferenceValuesTest {
 
     /**
      * A lookup that knows one team (by uid and by id), one org unit, one list entry, one activity (by uid and by id)
-     * and one user (by its login in either case, as the creator's rule finds it), and counts its calls.
+     * and one user (by its login in either case, as the login rule finds it), and counts its calls.
      */
     private static final class Lookup implements ReferenceValues.Lookup {
         private final List<Set<String>> calls = new ArrayList<>();
@@ -173,7 +173,7 @@ class ReferenceValuesTest {
     }
 
     /**
-     * An activity by uid or id; a user by login, as the creator's rule finds it, and never as login text: a value
+     * An activity by uid or id; a user by login, as the login rule finds it, and never as login text: a value
      * naming no user, of any shape, is kept apart as a marker; an entity, which has no target, always kept apart.
      */
     @Test

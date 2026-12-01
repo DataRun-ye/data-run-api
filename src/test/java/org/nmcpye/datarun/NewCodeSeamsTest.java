@@ -314,13 +314,11 @@ class NewCodeSeamsTest {
                 + "uid"),
         // Planned by engineering (2026-11-26) and built for the feed.
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java",
-            Set.of("data_submission", "app_user"), BUILT,
-            "stored submissions by id and in batches, as StoredSubmission; the creator's stored login turned into a "
-                + "user id inside the heads' statement"),
+            Set.of("data_submission"), BUILT,
+            "stored submissions by id and in batches, as StoredSubmission, with the creator's stored user id"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/UserJdbcResolver.java",
             Set.of("app_user"), BUILT,
-            "a Username value's login text to a user id, by the creator's rule: exactly, else the one login matching "
-                + "ignoring case"),
+            "a Username value's login text to a user id: exactly, else the one login matching ignoring case"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/PlacementJdbcResolver.java",
             Set.of("assignment", "team", "org_unit", "activity"), BUILT,
             "one placement resolver, after decision A3: a submission's activity, org unit and assignment uids turned "

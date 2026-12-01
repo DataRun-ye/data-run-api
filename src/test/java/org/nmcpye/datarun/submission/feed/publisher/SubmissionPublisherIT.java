@@ -243,13 +243,14 @@ class SubmissionPublisherIT {
     }
 
     /**
-     * The creator, the user who first sent the submission, is published by user id; a creator that matches no login,
-     * as for the submissions migrated from MongoDB, is published empty, and the submission still is.
+     * The creator, the user who first sent the submission, is published by the user id the submission stores; a
+     * submission that stores none, as for the submissions migrated from MongoDB, is published with an empty creator,
+     * even when its login names a user, and the submission still is.
      */
     @Test
-    void aCreatorMatchingNoLoginIsPublishedEmpty() {
+    void aSubmissionStoringNoCreatorIdIsPublishedWithAnEmptyCreator() {
         Ids migrated = fixture.create(document("migrated", 1));
-        fixture.creator(migrated, "a-login-no-longer-there");
+        fixture.creator(migrated, null, "fp-actor");
 
         drain();
 

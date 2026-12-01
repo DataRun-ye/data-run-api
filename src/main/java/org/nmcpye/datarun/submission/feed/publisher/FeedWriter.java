@@ -58,8 +58,8 @@ import java.util.function.UnaryOperator;
  *
  * <p><b>Placement</b> follows decision A3 ({@link Placement}): the activity, required; the subject, today the org
  * unit; the assignment the work was done under, and that assignment's team, read now. Only an activity that resolves to
- * nothing makes the head unpublishable. <b>The creator</b> is the user who first sent the submission, by user id, as
- * the stored-submission read seam resolves it; no editor or command is written.</p>
+ * nothing makes the head unpublishable. <b>The creator</b> is the user who first sent the submission, by the user id
+ * the submission stores; no editor or command is written.</p>
  *
  * <p>What makes a head unpublishable throws {@link FeedFailure} with its reason code: no head, a form or an activity
  * uid that names nothing. Database errors propagate. Either way the caller rolls back to its savepoint.</p>

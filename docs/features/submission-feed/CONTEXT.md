@@ -97,8 +97,8 @@ _Avoid_: location, village (one activity's org-unit level), target
 **Creator**:
 The user who first sent a submission, as submission review defines it (for a split-off, the source's creator),
 published as `created_by_user_id`, the creator's user id as stored on the submission, beside `created_at`. Empty when
-none is stored, as for the submissions migrated from MongoDB. Not an editor: who changed a submission, and how, is not
-published.
+none is stored: the submissions migrated from MongoDB, and any whose login named no single user when the stored id was
+filled. Not an editor: who changed a submission, and how, is not published.
 _Avoid_: actor, author, uploader (submission review's word for whoever sends a copy), owner
 
 **Created**:

@@ -216,7 +216,7 @@ class FeedReferencesIT {
     }
 
     /**
-     * An activity by uid and a user by login in other case, as the creator's rule finds it, are published as ids, never
+     * An activity by uid and a user by login in other case, as the login rule finds it, are published as ids, never
      * as login text; an entity, which has no target, is kept apart; a login matching no user is kept apart as a marker,
      * never as its text.
      */

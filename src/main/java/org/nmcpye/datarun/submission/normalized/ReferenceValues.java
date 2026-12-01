@@ -32,9 +32,9 @@ import java.util.function.Function;
  *       when the pinned version does not place the field ({@link OptionSetDefinition});</li>
  *   <li>{@code Team}, {@code OrganisationUnit}, {@code Activity}, and {@code Reference} (a list entry): a uid or an
  *       id, through the caller's {@link Lookup};</li>
- *   <li>{@code Username}: the user's id, by the creator's rule: exactly that login, else the one login matching it
- *       ignoring case. No login text is ever published: a value that names no user, whatever its shape, is kept apart
- *       as the marker {@value #LOGIN_WITHHELD};</li>
+ *   <li>{@code Username}: the user's id: exactly that login, else the one login matching it ignoring case. No login
+ *       text is ever published: a value that names no user, whatever its shape, is kept apart as the marker
+ *       {@value #LOGIN_WITHHELD};</li>
  *   <li>{@code Entity}: no target is defined, so every value is kept apart, never published as an id.</li>
  * </ul>
  * <p>Other types are published as stored.</p>
@@ -52,8 +52,8 @@ public final class ReferenceValues {
     /**
      * The ids that stored texts name, by kind: an entry for each text that names a row, none for a text that names
      * nothing. A uid and an id are each unique in their table, so a text names at most one row each way; a text that
-     * were one row's uid and another row's id would map to either, unchecked. A login names a user by the creator's
-     * rule, which finds one or none.
+     * were one row's uid and another row's id would map to either, unchecked. A login names one user or none: exactly,
+     * else the one login matching it ignoring case.
      */
     public interface Lookup {
 

@@ -8,8 +8,8 @@
 
     <!--
       A submission's creator by durable id: data_submission.created_by_user_id, an app_user.id, beside created_by, the
-      login JPA auditing writes. Attribution by login breaks when a login is renamed; the feed is to read the creator
-      by id.
+      login JPA auditing writes. Attribution by login breaks when a login is renamed; the feed reads the creator by
+      id.
 
       Filled once here, from the journal first. A submission whose CREATE revision names its uploader is credited to
       that user, whatever created_by says: the revision names them by id (on_behalf_of_user_id for a held release or

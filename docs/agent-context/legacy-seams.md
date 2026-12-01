@@ -124,8 +124,8 @@ Where today's seams serve new code poorly:
 | `outbox.processing` | any new code | the outputs' seam: `ChangeOutput`, `ChangeReference`, `DeferredWork`, `ChangeBacklog` |
 | SQL: `data_template`, `data_template_version`, `data_element`, `option_set`, `option_value` | `FormDefinitionJdbcReader` | the normalizer's form definitions with their option sets' options, and a form's and a version's ids by uid |
 | SQL: `data_submission` | the journal package | the journal copies the row it records |
-| SQL: `data_submission`, `app_user` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches; the creator's stored login turned into a user id inside the heads' statement |
-| SQL: `app_user` | `submission.normalized.jdbc.UserJdbcResolver` | a `Username` value's login text to a user id, by the creator's rule: exactly, else the one login matching ignoring case |
+| SQL: `data_submission` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches, with the creator's stored user id |
+| SQL: `app_user` | `submission.normalized.jdbc.UserJdbcResolver` | a `Username` value's login text to a user id: exactly, else the one login matching ignoring case |
 | SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team; the teams, org units and activities a stored value names, by uid or id, into ids |
 | SQL: `reference_entry` | `submission.normalized.jdbc.ReferenceEntryJdbcResolver` | the list entries a stored value names, by uid or id, into ids |
 
@@ -149,8 +149,8 @@ Uids in new code and `outbox.processing` (owner, 2026-11-26: new work keys by id
 alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid until a
 named change removes it, and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
 for a uid, uid accessor calls, uid columns in SQL (`uid` or ending in `_uid`), and a uid column or JSON key read by
-its name. A creator's login text is adapted the same way, at the same edge, so new code names users by id; G2 sees
-uids only, so the login row is not checked by it, and it goes once the creator is stored by id.
+its name. A `Username` value's login text is adapted the same way, at the same edge, so new code names users by id;
+G2 sees uids only, so the login row is not checked by it.
 
 | Class | Members | Kind | Why |
 | --- | --- | --- | --- |
@@ -158,7 +158,7 @@ uids only, so the login row is not checked by it, and it goes once the creator i
 | `FormDefinitionJdbcReader` | `ids(formUid, versionUid)`; SQL `uid` | edge | turns the form and version uids a stored submission names, and the data element and option set uids a version's fields name, into ids |
 | `FormVersionDefinition` | `parse(fieldIdForUid, optionSetIdForUid)` | edge | turn the data element and option set uids a template's fields name into ids |
 | `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`, and both read by name; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |
-| `StoredSubmissionJdbcReader`, `UserJdbcResolver` | SQL `created_by`, `app_user.login`; `ids(logins)` | edge | turn the login text a submission's creator, or a `Username` value, names a user by into the user's id; the creator's login never reaches Java |
+| `UserJdbcResolver` | SQL `app_user.login`; `ids(logins)` | edge | turns the login text a `Username` value names a user by into the user's id |
 | `PlacementJdbcResolver` | SQL `uid`; reads `activity_uid`, `org_unit_uid`, `assignment_uid` by name | edge | reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or team a stored uid or id names, to turn them into ids |
 | `ReferenceEntryJdbcResolver` | SQL `uid` | edge | finds the list entry a stored uid or id names, to turn it into its id |
 | `ByUidOrId` | reads `uid` by name | edge | reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id |
@@ -173,4 +173,4 @@ Submission review (`docs/features/submission-review/spec.md`) needs these; the f
 | 2 | Values typed for a form named by id; edits written back | form definitions | the read by form id is built (`FormDefinitionJdbcReader.read`); the write direction (field id and row id to the stored place), in `submission.normalized`, still to add | no write direction |
 | 3 | Edits, moves, splits, deletes and restores | `data_submission`, journal | write-path commands for new code: `SubmissionCommand` variants keyed by submission id, with domain types and the journal's reason and detail, run in v2's idempotent transaction, answering a result of their own | every variant carries a client contract or a uid |
 | 4 | A move's destination rules; scope by activity, team, area | configuration, access scope | `PlacementJdbcResolver` (built: uids to ids); an assignment's forms and deleted state, and org unit ancestry, still to add. Review's own grants are new code | entities and v1 DTOs keyed by uid; the snapshot in uids |
-| 5 | View's entries; history's actor names | `reference_entry`, `app_user` | small readers by id | `ReferenceEntryJdbcResolver` (built: entries' ids by uid or id, for the feed's values); `UserJdbcResolver` (built: a login to a user id, for the creator and `Username` values); readers by id still to add |
+| 5 | View's entries; history's actor names | `reference_entry`, `app_user` | small readers by id | `ReferenceEntryJdbcResolver` (built: entries' ids by uid or id, for the feed's values); `UserJdbcResolver` (built: a login to a user id, for `Username` values); readers by id still to add |

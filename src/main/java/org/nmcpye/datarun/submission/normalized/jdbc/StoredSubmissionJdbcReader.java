@@ -35,11 +35,11 @@ import java.util.Set;
  * where they turn into ids, once: the form and the pinned version through {@link FormDefinitionJdbcReader#ids}, the
  * placement through {@link PlacementJdbcResolver}. Nothing it hands on carries a uid.</p>
  *
- * <p><b>The creator by user id, not login.</b> A submission stores its creator as login text ({@code created_by}),
- * which logins can change. The heads' statement turns it into the user's id ({@code app_user.id}) in SQL: the user
- * with exactly that login, else the one user whose login matches it ignoring case. A creator matching no login, or
- * several ignoring case, has none: the submissions migrated from MongoDB name a login that no longer exists. The login
- * text never leaves the statement.</p>
+ * <p><b>The creator by user id.</b> The creator is read as the submission stores it by id
+ * ({@code data_submission.created_by_user_id}, an {@code app_user.id}), written once when the submission is created
+ * and filled for older submissions when the column was added. Its login ({@code created_by}) is not read: logins
+ * change. A submission that stores no creator id has none: the submissions migrated from MongoDB, and those whose
+ * login named no single user when the column was filled.</p>
  */
 @Component
 public class StoredSubmissionJdbcReader {
@@ -53,9 +53,7 @@ public class StoredSubmissionJdbcReader {
                     THEN coalesce((r.metadata ->> 'last_modified_date')::timestamptz, r.recorded_at)
                     ELSE r.recorded_at END AS changed_at,
                s.created_date AT TIME ZONE 'UTC' AS created_at,
-               coalesce((SELECT u.id FROM app_user u WHERE u.login = s.created_by),
-                        (SELECT CASE WHEN count(*) = 1 THEN min(u.id) END FROM app_user u
-                         WHERE lower(u.login) = lower(s.created_by))) AS created_by_user_id,
+               s.created_by_user_id,
                s.start_entry_time AT TIME ZONE 'UTC' AS entered_start_at,
                s.finished_entry_time AT TIME ZONE 'UTC' AS entered_end_at,
                r.metadata::text AS metadata
@@ -84,8 +82,8 @@ public class StoredSubmissionJdbcReader {
      * @param deleted         whether the head is deleted
      * @param placement       what the head is tied to, as ids
      * @param createdAt       when the submission was stored
-     * @param createdByUserId the id of the user who first sent it (its creator), or {@code null} when its stored
-     *                        creator matches no login
+     * @param createdByUserId the id of the user who first sent it (its creator), or {@code null} when it stores
+     *                        none
      * @param enteredStartAt  the phone's start of filling the form, or {@code null}
      * @param enteredEndAt    the phone's end of filling the form, or {@code null}
      * @param changedAt       when the head's change was recorded: for a baseline, when its state was reached
