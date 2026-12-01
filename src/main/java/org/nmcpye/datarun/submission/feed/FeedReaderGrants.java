@@ -19,8 +19,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Converges the grants on schema {@code feed} to downstream's reader role ({@link FeedReaderRole}) at every start
- * (contract 10 and 13: USAGE on the schema, SELECT on its tables, and default privileges for tables created later).
+ * Converges the grants on schema {@code feed} to the reader role ({@link FeedReaderRole}), the role DataRun's
+ * reporting reads it as, at every start (contract 10 and 13: USAGE on the schema, SELECT on its tables, and default
+ * privileges for tables created later).
  *
  * <ul>
  *   <li>A role is named and exists: it gets USAGE on the schema, SELECT on every table and view, and SELECT on the
@@ -31,7 +32,7 @@ import java.util.regex.Pattern;
  *   <li>A role is named that does not exist, or a name that is not a plain role name: nothing changes, and a WARN says
  *       so.</li>
  *   <li>No role is named: nothing changes, and a WARN says so. Nothing is revoked then, so a lost setting cannot cut
- *       downstream off.</li>
+ *       reporting off.</li>
  * </ul>
  * <p>Schema {@code feed_ops} is never touched. The database builds every statement, quoting each name with
  * {@code format('%I')}, and all of them run in one transaction, which a failure rolls back whole; a failure is logged
@@ -104,14 +105,15 @@ public class FeedReaderGrants {
     /** Converges the grants on schema feed to the role named, if one is; never throws. */
     void converge(Optional<String> configured) {
         if (configured.isEmpty()) {
-            log.warn("Downstream's grant on schema feed is not made: no reader role is set ({}); grants on feed are "
-                + "left as they are", FeedReaderRole.PROPERTY);
+            log.warn("The reader role's grant on schema feed is not made: no reader role is set ({}); grants on "
+                + "feed are left as they are", FeedReaderRole.PROPERTY);
             return;
         }
         String role = configured.get();
         if (!FeedReaderRole.isPlain(role)) {
-            log.warn("Downstream's grant on schema feed is not made: {} is not a plain role name (letters, digits, "
-                + "_ and -, at most 63 characters); grants on feed are left as they are", FeedReaderRole.PROPERTY);
+            log.warn("The reader role's grant on schema feed is not made: {} is not a plain role name (letters, "
+                + "digits, _ and -, at most 63 characters); grants on feed are left as they are",
+                FeedReaderRole.PROPERTY);
             return;
         }
         try {
@@ -126,14 +128,14 @@ public class FeedReaderGrants {
         jdbc.update("SET LOCAL statement_timeout = '30s'", Map.of());
         if (!Boolean.TRUE.equals(jdbc.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'feed')", Map.of(), Boolean.class))) {
-            log.warn("Downstream's grant on schema feed is not made: schema feed does not exist");
+            log.warn("The reader role's grant on schema feed is not made: schema feed does not exist");
             return;
         }
         Long reader = jdbc.query("SELECT oid FROM pg_roles WHERE rolname = :role", Map.of("role", role),
             rs -> rs.next() ? rs.getLong(1) : null);
         if (reader == null) {
-            log.warn("Downstream's grant on schema feed is not made: reader role {} does not exist; grants on feed are "
-                + "left as they are", role);
+            log.warn("The reader role's grant on schema feed is not made: reader role {} does not exist; grants on "
+                + "feed are left as they are", role);
             return;
         }
         Set<String> statements = new LinkedHashSet<>();
