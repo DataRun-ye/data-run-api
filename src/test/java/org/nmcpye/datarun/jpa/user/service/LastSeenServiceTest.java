@@ -2,6 +2,7 @@ package org.nmcpye.datarun.jpa.user.service;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.sql.Timestamp;
@@ -14,6 +15,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,6 +49,18 @@ class LastSeenServiceTest {
 
         assertNull(row[2]);
         assertNull(row[3]);
+    }
+
+    @Test
+    void setsItsStatementAndLockTimeoutsBeforeItsBatch() {
+        service.touch("user000001", Instant.now());
+
+        flushedRows();
+
+        InOrder order = inOrder(jdbc);
+        order.verify(jdbc).execute("SET LOCAL statement_timeout = '30s'");
+        order.verify(jdbc).execute("SET LOCAL lock_timeout = '5s'");
+        order.verify(jdbc).batchUpdate(anyString(), anyList(), any(int[].class));
     }
 
     @Test

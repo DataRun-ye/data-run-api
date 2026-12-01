@@ -143,6 +143,8 @@ class NewCodeSeamsTest {
         row("jpa.datasubmission.revision..", NEW_CODE, "the revision journal"),
         row("jpa.datasubmission.conflict..", NEW_CODE, "conflict detection, called by the write path, which gives it "
             + "plain values"),
+        row("clientrouteuse..", NEW_CODE, "the client route use record: user ids and route patterns, recorded from "
+            + "values the last-seen filter shapes"),
 
         // Retiring derived structures
         row("etl..", RETIRING, "tall, events, dimensions and pivots, their transformers, and for now the home and name "
@@ -217,7 +219,7 @@ class NewCodeSeamsTest {
         row(IllegalQueryException.class, CLIENT_CONTRACT, "a v1 query error"),
         row(FormSubmissionDataUtil.class, CLIENT_CONTRACT, "a helper of the v1 submission resource"),
         row(LastSeenFilter.class, CLIENT_CONTRACT, "an edge adapter: reads the phones' X-App-Version header and "
-            + "records the account's last visit"),
+            + "records the account's last visit, and each request's route family and user agent for client route use"),
 
         // Neutral infrastructure
         row(ROOT, NEUTRAL, "the application"),
