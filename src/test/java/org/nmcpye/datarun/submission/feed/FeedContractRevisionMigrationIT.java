@@ -43,6 +43,8 @@ class FeedContractRevisionMigrationIT {
     static final String CHANGESET = "20261127-d05-feed-contract-revision";
     private static final String FIRST_PUBLICATION =
         "config/liquibase/changelog/feed/20261126-feed-first-publication.xml";
+    /** A test changeset of another file, applied after d05 as the gap repair is at every start. */
+    private static final String AFTER_D05 = "config/liquibase/test/feed-after-d05.xml";
 
     /**
      * The comments the first changeset (d01) gives schemas feed and feed_ops and feed's tables, in an outside copying
@@ -260,6 +262,27 @@ class FeedContractRevisionMigrationIT {
         liquibase(CHANGELOG, true);
 
         assertThat(comments()).as("the rollback gives back the first changeset's").isEqualTo(D01_COMMENTS);
+    }
+
+    /**
+     * The rollback the release notes give: d05 alone, named by its own changelog file and a count of one, though
+     * another changeset ran after it. Against master.xml a count of one would reach the gap repair, which runs last at
+     * every start; against d05's file the count counts only its changesets.
+     */
+    @Test
+    void aCountOfOneAgainstD05sOwnFileRollsBackD05ThoughAnotherChangesetRanAfterIt() throws Exception {
+        liquibase(CHANGELOG, false);
+        liquibase(AFTER_D05, false);
+        assertThat(db.queryForList("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1",
+            String.class)).as("d05 is not the newest changeset").containsExactly("test-feed-after-d05");
+
+        liquibase(CHANGELOG, true);
+
+        assertThat(columns("submission")).containsExactly(
+            "activity_id NO", "assignment_id NO", "org_unit_id NO", "team_id NO");
+        assertThat(db.queryForList("SELECT id FROM databasechangelog WHERE id IN (?, 'test-feed-after-d05')",
+            String.class, CHANGESET)).as("d05 rolled back, the later changeset kept")
+            .containsExactly("test-feed-after-d05");
     }
 
     @Test
