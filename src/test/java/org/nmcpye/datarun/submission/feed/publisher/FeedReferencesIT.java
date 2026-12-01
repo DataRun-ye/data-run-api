@@ -216,7 +216,8 @@ class FeedReferencesIT {
 
     /**
      * An activity by uid and a user by login in other case, as the creator's rule finds it, are published as ids, never
-     * as login text; an entity, which has no target, is kept apart; a login matching no user is kept apart too.
+     * as login text; an entity, which has no target, is kept apart; a login matching no user is kept apart as a marker,
+     * never as its text.
      */
     @Test
     void anActivityAndAUserArePublishedAsIdsAndAnEntityIsKeptApart() {
@@ -238,7 +239,9 @@ class FeedReferencesIT {
         Map<String, Object> unresolved = fixture.record(unknown);
         assertThat(parse(unresolved.get("field_values"))).isEqualTo(parse("{}"));
         assertThat(parse(unresolved.get("unresolved_values")))
-            .isEqualTo(parse("{\"%s\": \"nobody-here\"}".formatted(USER)));
+            .isEqualTo(parse("{\"%s\": \"LOGIN_WITHHELD\"}".formatted(USER)));
+        assertThat(String.valueOf(unresolved.get("field_values")) + unresolved.get("unresolved_values"))
+            .as("no column holds the login").doesNotContain("nobody-here");
         assertThat(flagged(unknown)).isEqualTo(1);
     }
 

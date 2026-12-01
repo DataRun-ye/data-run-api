@@ -32,7 +32,8 @@ import java.util.function.Function;
  *   <li>{@code Team}, {@code OrganisationUnit}, {@code Activity}, and {@code Reference} (a list entry): a uid or an
  *       id, through the caller's {@link Lookup};</li>
  *   <li>{@code Username}: the user's id, by the creator's rule: exactly that login, else the one login matching it
- *       ignoring case; no login text is ever published;</li>
+ *       ignoring case. No login text is ever published: a value that names no user, whatever its shape, is kept apart
+ *       as the marker {@value #LOGIN_WITHHELD};</li>
  *   <li>{@code Entity}: no target is defined, so every value is kept apart, never published as an id.</li>
  * </ul>
  * <p>Other types are published as stored.</p>
@@ -76,6 +77,9 @@ public final class ReferenceValues {
     /** How one value is published: its part in the field values and its part kept apart, either {@code null}. */
     private record Published(JsonNode resolved, JsonNode unresolved) {
     }
+
+    /** What an unresolved {@code Username} value is kept apart as, in place of its text, which is a login. */
+    public static final String LOGIN_WITHHELD = "LOGIN_WITHHELD";
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
@@ -168,7 +172,7 @@ public final class ReferenceValues {
             case OrganisationUnit -> one(stored, orgUnits::get);
             case Reference -> one(stored, listEntries::get);
             case Activity -> one(stored, activities::get);
-            case Username -> one(stored, users::get);
+            case Username -> user(stored);
             case Entity -> new Published(null, stored);
             default -> new Published(stored, null);
         };
@@ -178,6 +182,12 @@ public final class ReferenceValues {
     private static Published one(JsonNode stored, Function<String, String> idOf) {
         String id = stored.isTextual() ? idOf.apply(stored.textValue()) : null;
         return id == null ? new Published(null, stored) : new Published(NODES.textNode(id), null);
+    }
+
+    /** A username: the user's id, or the marker kept apart in place of a value that names no user. */
+    private Published user(JsonNode stored) {
+        Published published = one(stored, users::get);
+        return published.unresolved() == null ? published : new Published(null, NODES.textNode(LOGIN_WITHHELD));
     }
 
     private static String codeInSets(String code, List<OptionSetDefinition> sets) {

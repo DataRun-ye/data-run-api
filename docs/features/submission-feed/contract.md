@@ -77,17 +77,19 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
     each set (investigation §13, D5b, D5c);
   - a team, an org unit, an activity, a list entry: its id, whether stored by uid or by id;
   - a username: the user's id, by the creator's rule (exactly that login, else the one login matching it ignoring
-    case). No login text is ever published;
+    case). No login text is ever published: a value that names no user, of any shape, is kept apart as the marker
+    `"LOGIN_WITHHELD"` in place of its text;
   - an entity: no target is defined, so every value is kept apart in `unresolved_values`, never published as an id.
 
   No field of the last three types exists in any form version, so no such value is stored (staging clone of
   2026-11-26, 66,772 submissions, measured 2026-11-27).
 
   A live option is named before a deleted one, and a lone deleted option still is. Nothing is dropped: a value that
-  names nothing, or names several, stays whole in the container's `unresolved_values`, under its field id. That
-  includes an empty text and a value of another shape. A multi-select keeps its resolved ids in `field_values`, and
-  its elements that name nothing, in stored order, in `unresolved_values` under the same field id. Each such value
-  counts as the normalization flag `REFERENCE_UNRESOLVED`. Other value types are published as stored.
+  names nothing, or names several, stays whole in the container's `unresolved_values`, under its field id (a
+  username's as its marker). That includes an empty text and a value of another shape. A multi-select keeps its
+  resolved ids in `field_values`, and its elements that name nothing, in stored order, in `unresolved_values` under
+  the same field id. Each such value counts as the normalization flag `REFERENCE_UNRESOLVED`. Other value types are
+  published as stored.
 - **Keyed by field id** inside each container (the top level, or one row), at most once per container. The server
   should refuse a form version that places one data element twice in one container.
 - **Normalized** by the submission normalizer: resolved against the submission's pinned form version, then against the

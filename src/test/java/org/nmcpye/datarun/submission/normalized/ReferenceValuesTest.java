@@ -173,8 +173,8 @@ class ReferenceValuesTest {
     }
 
     /**
-     * An activity by uid or id; a user by login, as the creator's rule finds it, and never as login text; an entity,
-     * which has no target, always kept apart.
+     * An activity by uid or id; a user by login, as the creator's rule finds it, and never as login text: a value
+     * naming no user, of any shape, is kept apart as a marker; an entity, which has no target, always kept apart.
      */
     @Test
     void anActivityAndAUserArePublishedAsIdsAndAnEntityIsAlwaysKeptApart() {
@@ -184,8 +184,9 @@ class ReferenceValuesTest {
             value("entity", "{\"kind\": \"x\"}", "v2"));
         NormalizedRow unknown = row("r2", value("activity", "\"noSuchActiv\"", "v2"),
             value("user", "\"nobody-here\"", "v2"));
+        NormalizedRow otherShape = row("r3", value("user", "[\"collector\", \"nobody-here\"]", "v2"));
         NormalizedSubmission normalized = new NormalizedSubmission("s", "form", "v2", top, List.of(),
-            List.of(known, unknown), Map.of());
+            List.of(known, unknown, otherShape), Map.of());
         Lookup lookup = new Lookup();
 
         ReferenceValues references = ReferenceValues.of(normalized, FORM, lookup);
@@ -200,9 +201,14 @@ class ReferenceValuesTest {
         assertThat(inKnown.unresolvedValues()).isEqualTo(json("{\"entity\": {\"kind\": \"x\"}}"));
         ReferenceValues.Container inUnknown = references.publish(unknown.values());
         assertThat(inUnknown.fieldValues()).as("no login text is published").isEqualTo(json("{}"));
-        assertThat(inUnknown.unresolvedValues())
-            .isEqualTo(json("{\"activity\": \"noSuchActiv\", \"user\": \"nobody-here\"}"));
+        assertThat(inUnknown.unresolvedValues()).as("a login naming no user is kept apart as the marker")
+            .isEqualTo(json("{\"activity\": \"noSuchActiv\", \"user\": \"LOGIN_WITHHELD\"}"));
         assertThat(inUnknown.unresolved()).isEqualTo(2);
+        ReferenceValues.Container inOtherShape = references.publish(otherShape.values());
+        assertThat(inOtherShape.fieldValues()).isEqualTo(json("{}"));
+        assertThat(inOtherShape.unresolvedValues()).as("a value of another shape holds no login text either")
+            .isEqualTo(json("{\"user\": \"LOGIN_WITHHELD\"}"));
+        assertThat(inOtherShape.unresolved()).isOne();
         assertThat(lookup.calls).as("entities are never looked up").containsExactly(
             Set.of("activUid001", "activity-1", "noSuchActiv"), Set.of("Collector", "collector", "nobody-here"));
     }
