@@ -81,9 +81,10 @@ contract.
     field's sets of the form's other versions, newest first;
   - a multi-select: an array of option ids, each element by code, else by translated label in any locale, ignoring
     case and surrounding spaces, else by code ignoring case and surrounding spaces when that names one option, in the
-    field's set: the pinned version's, else the set of the version that resolved the value. Labels are stored today
-    (85,083 values), and unambiguous within each set; 300 values are codes in another case or with spaces
-    (investigation §13, D5b, D5c);
+    field's set: the pinned version's, else the set of the version that resolved the value. Labels are stored today,
+    and unambiguous within each set (investigation §13, D5b, D5c). On the staging clone (2026-12-01, live
+    submissions): 27,894 elements name an option by code and 85,383 by label; the rule by code ignoring case adds none
+    today; 17 elements (3 distinct) name nothing and stay unresolved;
   - a team, an org unit, an activity, a list entry: its id, whether stored by uid or by id;
   - a username: the user's id, the user with exactly that login, else the one user whose login matches it ignoring
     case. A value that names no user, of any shape, is kept apart as the marker `"LOGIN_WITHHELD"` in place of its
@@ -91,8 +92,8 @@ contract.
     published. A value at a path no form version defines has no known type, and is kept as stored;
   - an entity: no target is defined, so every value is kept apart in `unresolved_values`, never published as an id.
 
-  No field of the last three types exists in any form version, so no such value is stored (staging clone of
-  2026-11-26, 66,772 submissions, measured 2026-11-27).
+  No field of type activity, username or entity exists in any form version, so no such value is stored (staging
+  clone of 2026-11-26, 66,772 submissions, measured 2026-11-27).
 
   **References resolve when a record is published,** against the tables as they stand then. A later change to an
   option set, a team or a list entry does not rewrite records already published; a republication (§11), or the
