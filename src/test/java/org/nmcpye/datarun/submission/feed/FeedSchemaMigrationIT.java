@@ -27,9 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The feed's schema changeset on its own, against PostgreSQL 16: the five streams exactly as contract version 1 types
- * them (names, types, nullability, keys), the shared position sequence with CACHE 1, the BRIN cursor index and
- * fillfactor headroom on both submission streams, an empty feed_ops, a rollback, and a rollback that refuses to drop
+ * The feed's schema changeset on its own, against PostgreSQL 16: the five feed tables exactly as contract version 1
+ * types them (names, types, nullability, keys), the shared position sequence with CACHE 1, the BRIN index on position
+ * and fillfactor headroom on both submission tables, an empty feed_ops, a rollback, and a rollback that refuses to drop
  * what someone else put in the schemas.
  */
 class FeedSchemaMigrationIT {
@@ -90,7 +90,7 @@ class FeedSchemaMigrationIT {
     }
 
     @Test
-    void theFiveStreamsAreTypedAsTheContractTypesThem() throws Exception {
+    void theFiveFeedTablesAreTypedAsTheContractTypesThem() throws Exception {
         liquibase(false);
 
         assertThat(db.queryForList("""
@@ -196,14 +196,14 @@ class FeedSchemaMigrationIT {
     }
 
     @Test
-    void bothSubmissionStreamsHaveABrinCursorAndFillfactorHeadroom() throws Exception {
+    void bothSubmissionTablesHaveABrinPositionIndexAndFillfactorHeadroom() throws Exception {
         liquibase(false);
 
         for (String table : List.of("submission", "submission_row")) {
             assertThat(db.queryForList("""
                     SELECT pg_get_indexdef(i.indexrelid) FROM pg_index i
                     WHERE i.indrelid = ('feed.' || ?)::regclass ORDER BY 1""", String.class, table))
-                .as("the key and the BRIN cursor, and no btree on position")
+                .as("the key and the BRIN index on position, and no btree on position")
                 .containsExactlyInAnyOrder(
                     table.equals("submission")
                         ? "CREATE UNIQUE INDEX pk_feed_submission ON feed.submission USING btree (id)"
@@ -220,8 +220,8 @@ class FeedSchemaMigrationIT {
     }
 
     /**
-     * The point of the BRIN cursor: rewriting a record with a new position touches no btree column, so the update is
-     * HOT (heap-only) when its page has room.
+     * The point of the BRIN index on position: rewriting a record with a new position touches no btree column, so the
+     * update is HOT (heap-only) when its page has room.
      */
     @Test
     void aRewriteWithANewPositionIsAHotUpdate() throws Exception {
@@ -262,7 +262,7 @@ class FeedSchemaMigrationIT {
         assertThat(db.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'feed' AND c.relkind = 'S'""", Long.class))
-            .as("one sequence for both submission streams").isEqualTo(1);
+            .as("one sequence for both submission tables").isEqualTo(1);
         assertThat(db.queryForObject("""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                 WHERE n.nspname = 'feed_ops'""", Long.class))
