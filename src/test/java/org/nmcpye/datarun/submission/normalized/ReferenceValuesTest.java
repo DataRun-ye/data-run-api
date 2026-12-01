@@ -242,6 +242,31 @@ class ReferenceValuesTest {
         assertThat(lookup.calls).as("no empty text is looked up").isEmpty();
     }
 
+    /**
+     * A multi-select's element by code, else by translated label, else by code ignoring case and surrounding spaces: a
+     * label wins over another option's code written in another case.
+     */
+    @Test
+    void aMultiSelectElementNamesAnOptionByCodeThenLabelThenCodeIgnoringCase() {
+        FormDefinition form = FormDefinition.of("form", List.of(new FormVersionDefinition("v1", 1, List.of(),
+                List.of(field("choices", ValueType.SelectMulti, "set")))),
+            List.of(new OptionSetDefinition("set", List.of(option("opt-yes", "yes", "Oui"),
+                option("opt-no", "no", "Non"), option("opt-both", "both", "YES!"), option("opt-odd", "odd", "No")))));
+        FieldValue stored = new FieldValue("choices", null, "choices",
+            json("[\"yes\", \" YES \", \"oui\", \"no\", \"NO\", \"Yes!\", \"none\"]"), ValueType.SelectMulti,
+            null, "v1", true);
+        NormalizedSubmission normalized = new NormalizedSubmission("s", "form", "v1", List.of(stored), List.of(),
+            List.of(), Map.of());
+
+        ReferenceValues.Container published = ReferenceValues.of(normalized, form, new Lookup())
+            .publish(List.of(stored));
+
+        assertThat(published.fieldValues()).as("\"NO\" is opt-odd's label before opt-no's code in another case")
+            .isEqualTo(json("{\"choices\": [\"opt-yes\", \"opt-yes\", \"opt-yes\", \"opt-no\", \"opt-odd\", "
+                + "\"opt-both\"]}"));
+        assertThat(published.unresolvedValues()).isEqualTo(json("{\"choices\": [\"none\"]}"));
+    }
+
     @Test
     void aSingleSelectResolvesByThePinnedVersionsSetBeforeAnotherVersions() {
         FormDefinition form = FormDefinition.of("form", List.of(

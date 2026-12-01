@@ -73,8 +73,9 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
   - a single-select: the option whose code it is, in the field's option set of the pinned version, else in the
     field's sets of the form's other versions, newest first;
   - a multi-select: an array of option ids, each element by code, else by translated label in any locale, ignoring
-    case and surrounding spaces, in the field's set. Labels are stored today (85,083 values), and unambiguous within
-    each set (investigation §13, D5b, D5c);
+    case and surrounding spaces, else by code ignoring case and surrounding spaces when that names one option, in the
+    field's set. Labels are stored today (85,083 values), and unambiguous within each set; 300 values are codes in
+    another case or with spaces (investigation §13, D5b, D5c);
   - a team, an org unit, an activity, a list entry: its id, whether stored by uid or by id;
   - a username: the user's id, by the creator's rule (exactly that login, else the one login matching it ignoring
     case). No login text is ever published: a value that names no user, of any shape, is kept apart as the marker

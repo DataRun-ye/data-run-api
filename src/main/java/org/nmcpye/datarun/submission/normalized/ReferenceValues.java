@@ -27,9 +27,9 @@ import java.util.function.Function;
  * <ul>
  *   <li>{@code SelectOne}: a code of the field's option set in the submission's pinned version, else of the field's
  *       sets in the form's other versions, newest first;</li>
- *   <li>{@code SelectMulti}: each element by code, else by translated label, in the field's set: the pinned version's,
- *       or the set of the version that resolved the value when the pinned version does not place the field
- *       ({@link OptionSetDefinition});</li>
+ *   <li>{@code SelectMulti}: each element by code, else by translated label, else by code ignoring case and
+ *       surrounding spaces, in the field's set: the pinned version's, or the set of the version that resolved the value
+ *       when the pinned version does not place the field ({@link OptionSetDefinition});</li>
  *   <li>{@code Team}, {@code OrganisationUnit}, {@code Activity}, and {@code Reference} (a list entry): a uid or an
  *       id, through the caller's {@link Lookup};</li>
  *   <li>{@code Username}: the user's id, by the creator's rule: exactly that login, else the one login matching it
@@ -228,6 +228,9 @@ public final class ReferenceValues {
                 id = set.idOfCode(element.textValue());
                 if (id == null) {
                     id = set.idOfLabel(element.textValue());
+                }
+                if (id == null) {
+                    id = set.idOfCodeIgnoringCase(element.textValue());
                 }
             }
             if (id == null) {

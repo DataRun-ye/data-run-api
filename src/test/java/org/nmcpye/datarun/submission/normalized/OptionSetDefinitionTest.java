@@ -7,8 +7,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * How a stored text names an option of a set: by code exactly, or by a translated label ignoring case and surrounding
- * spaces; a live option before a deleted one; and nothing when the text names several. Codes and labels are invented.
+ * How a stored text names an option of a set: by code exactly, by a translated label ignoring case and surrounding
+ * spaces, or by code ignoring case and surrounding spaces; a live option before a deleted one; and nothing when the
+ * text names several. Codes and labels are invented.
  */
 class OptionSetDefinitionTest {
 
@@ -41,6 +42,21 @@ class OptionSetDefinitionTest {
         assertThat(set.idOfLabel("Bed")).isNull();
         assertThat(set.idOfLabel("")).isNull();
         assertThat(set.idOfLabel(null)).isNull();
+    }
+
+    @Test
+    void aCodeIgnoringCaseAndSurroundingSpacesNamesItsOptionWhenUniqueInTheSet() {
+        OptionSetDefinition set = new OptionSetDefinition("s", List.of(
+            option("o1", "net", false), option("o2", "AB", false), option("o3", "ab", false),
+            option("o4", "Spray ", false), option("old", "YES", true), option("new", "yes", false)));
+
+        assertThat(set.idOfCodeIgnoringCase(" NET ")).isEqualTo("o1");
+        assertThat(set.idOfCodeIgnoringCase("spray")).as("the option's code has a space too").isEqualTo("o4");
+        assertThat(set.idOfCodeIgnoringCase("Ab")).as("two live options' codes differ only in case").isNull();
+        assertThat(set.idOfCodeIgnoringCase(" Yes")).as("a live option before a deleted one").isEqualTo("new");
+        assertThat(set.idOfCodeIgnoringCase("nets")).isNull();
+        assertThat(set.idOfCodeIgnoringCase(" ")).isNull();
+        assertThat(set.idOfCodeIgnoringCase(null)).isNull();
     }
 
     @Test
