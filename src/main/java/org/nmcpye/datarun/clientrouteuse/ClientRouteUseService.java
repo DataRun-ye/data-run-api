@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * count.</p>
  *
  * <p>Rows grow with the distinct (user, route family, user agent) seen: a user adds at most
- * {@value #MAX_NEW_KEYS_PER_USER} per flush window, and {@link ClientRouteUseRetention} deletes a row 400 days after
+ * {@value #MAX_NEW_KEYS_PER_USER} per flush window, and {@link ClientRouteUseRetention} deletes a row 800 days after
  * it was last seen. Nothing else bounds them: their number is not "tens of thousands at most", only usually so.</p>
  */
 @Service

@@ -24,7 +24,7 @@
       user_agent is '' when a request sent none, so it can sit in the key.
 
       Rows grow with the distinct (user, route family, user agent) seen. A user adds at most 100 new ones per flush
-      window, and the application deletes a row 400 days after it was last seen (ClientRouteUseRetention), daily;
+      window, and the application deletes a row 800 days after it was last seen (ClientRouteUseRetention), daily;
       nothing else bounds them. No foreign key, as for user_last_seen: the flush takes no lock on app_user, and an
       account deleted between a request and the flush cannot fail a batch.
 

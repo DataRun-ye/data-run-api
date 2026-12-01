@@ -15,8 +15,9 @@ import java.time.ZoneOffset;
 
 /**
  * Deletes the client route use rows not seen for {@value #KEPT_DAYS} days, once a day at 04:30. The period must exceed
- * the longest cycle in which a client calls a route: a seasonal campaign can call some routes once a year, and a row
- * deleted between two seasons would make a contract still in use look unused. A row seen again after its deletion is
+ * the longest cycle in which a client calls a route: a campaign can call some routes only once in two years (ITN ran
+ * in December 2024 and goes live again in December 2026), and a row deleted between two campaigns would make a
+ * contract still in use look unused. A row seen again after its deletion is
  * written anew, its first seen then.
  *
  * <p>Telemetry, like the flush: a purge that fails is one WARN line, and the next day's purge deletes what it left.
@@ -26,7 +27,7 @@ import java.time.ZoneOffset;
 public class ClientRouteUseRetention {
 
     /** How long a row is kept after it was last seen. */
-    static final int KEPT_DAYS = 400;
+    static final int KEPT_DAYS = 800;
 
     static final String PURGE = "DELETE FROM telemetry.client_route_use WHERE last_seen < ?";
 

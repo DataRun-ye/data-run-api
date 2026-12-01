@@ -53,9 +53,9 @@ class ClientRouteUseRetentionIT {
     }
 
     @Test
-    void deletesOnlyTheRowsNotSeenFor400Days() {
-        row("GET /api/v1/last-season #old", Duration.ofDays(401));
-        row("GET /api/v1/this-season #kept", Duration.ofDays(399));
+    void deletesOnlyTheRowsNotSeenFor800Days() {
+        row("GET /api/v1/last-season #old", Duration.ofDays(801));
+        row("GET /api/v1/this-season #kept", Duration.ofDays(799));
 
         assertThat(retention.purge(NOW)).isGreaterThanOrEqualTo(1);
 

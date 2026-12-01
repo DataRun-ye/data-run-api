@@ -19,7 +19,7 @@
 --     Dart SDK version, which maps to app releases; app_version comes from apps 6.1.0 and later.
 --   - request_count counts every request since first_seen, so a window tells which rows were last seen in it, never
 --     how many requests fell in it.
---   - A row not seen for 400 days is deleted, daily, so nothing here goes back further than 400 days.
+--   - A row not seen for 800 days is deleted, daily, so nothing here goes back further than 800 days.
 --
 -- What never shows here, so its absence proves nothing:
 --   - Requests without an account: the sign-in (POST /api/v1/authenticate), the token refresh (POST /api/v1/refresh)
@@ -85,13 +85,13 @@ ORDER BY route, handler, user_agent, app_version;
 SELECT user_agent,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '90 days') AS users_90d,
-       count(DISTINCT user_id) AS users_400d,
+       count(DISTINCT user_id) AS users_800d,
        count(DISTINCT split_part(route_family, ' #', 1)) AS routes,
        sum(request_count) AS requests_since_first_seen,
        max(last_seen) AS last_seen
 FROM telemetry.client_route_use
 GROUP BY user_agent
-ORDER BY users_30d DESC, users_400d DESC, user_agent;
+ORDER BY users_30d DESC, users_800d DESC, user_agent;
 
 \echo '4. Routes called with no user agent (the admin''s C# tool sends none)'
 SELECT user_id,

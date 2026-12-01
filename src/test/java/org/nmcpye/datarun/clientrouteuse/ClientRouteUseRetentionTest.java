@@ -25,7 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** The daily purge of the client route use rows not seen for 400 days. */
+/** The daily purge of the client route use rows not seen for 800 days. */
 class ClientRouteUseRetentionTest {
 
     private static final Instant NOW = Instant.parse("2026-11-30T04:30:00Z");
@@ -50,7 +50,7 @@ class ClientRouteUseRetentionTest {
     }
 
     @Test
-    void deletesTheRowsLastSeenMoreThan400DaysAgoInsideItsTimeouts() {
+    void deletesTheRowsLastSeenMoreThan800DaysAgoInsideItsTimeouts() {
         when(jdbc.update(eq(ClientRouteUseRetention.PURGE), any(Object[].class))).thenReturn(3);
 
         assertThat(retention.purge(NOW)).isEqualTo(3);
@@ -73,7 +73,7 @@ class ClientRouteUseRetentionTest {
         assertThat(logs.list).singleElement().satisfies(event -> {
             assertThat(event.getLevel()).isEqualTo(Level.WARN);
             assertThat(event.getFormattedMessage()).startsWith(
-                "Client route use: the purge of rows not seen for 400 days failed: QueryTimeoutException");
+                "Client route use: the purge of rows not seen for 800 days failed: QueryTimeoutException");
             assertThat(event.getThrowableProxy()).isNull();
         });
         verify(transactions).rollback(any());
