@@ -27,6 +27,9 @@ class SubmissionIntakeTest {
 
     private GoLiveRuleRepository rules;
     private DataSubmissionRepository submissions;
+    /** The uploader's durable id, which a held upload keeps beside the login. */
+    private static final String FIELD_USER_ID = "01JFIELDUSER00000000000001";
+
     private SubmissionIntake intake;
     private DataSubmission submission;
 
@@ -53,35 +56,35 @@ class SubmissionIntakeTest {
 
     @Test
     void anUploadStartedBeforeTheGoLiveIsHeldWithItsContext() {
-        IntakeDecision decision = intake.decide(IntakeMode.LIVE, submission, CHAIN, "field-user", AFTER);
+        IntakeDecision decision = decide(IntakeMode.LIVE);
 
         assertThat(decision.held()).isTrue();
         assertThat(decision.holdReason()).isEqualTo(HoldReason.BEFORE_GO_LIVE);
         assertThat(decision.rule().uid()).isEqualTo("ruleCampain");
         assertThat(decision.context()).isEqualTo(new HeldContext(
             "campaign001", "village00001", PATH, "household1", "version0001",
-            "team0000001", "assignment1", "field-user", BEFORE, AFTER));
+            "team0000001", "assignment1", "field-user", FIELD_USER_ID, BEFORE, AFTER));
     }
 
     @Test
     void anUploadStartedAfterTheGoLiveIsSaved() {
         submission.setStartEntryTime(AFTER);
 
-        assertThat(intake.decide(IntakeMode.LIVE, submission, CHAIN, "field-user", AFTER).held()).isFalse();
+        assertThat(decide(IntakeMode.LIVE).held()).isFalse();
     }
 
     @Test
     void anUpdateOfRealDataIsNeverHeld() {
         when(submissions.existsByUid("submission1")).thenReturn(true);
 
-        assertThat(intake.decide(IntakeMode.LIVE, submission, CHAIN, "field-user", AFTER).held()).isFalse();
+        assertThat(decide(IntakeMode.LIVE).held()).isFalse();
     }
 
     @Test
     void aCampaignWithoutRulesSavesEverything() {
         when(rules.findByActivity("campaign001")).thenReturn(List.of());
 
-        assertThat(intake.decide(IntakeMode.LIVE, submission, CHAIN, "field-user", AFTER).held()).isFalse();
+        assertThat(decide(IntakeMode.LIVE).held()).isFalse();
         verify(submissions, never()).existsByUid("submission1");
     }
 
@@ -89,12 +92,12 @@ class SubmissionIntakeTest {
     void practiceIsAlwaysHeldAndReleaseAlwaysSaved() {
         submission.setStartEntryTime(AFTER);
 
-        IntakeDecision practice = intake.decide(IntakeMode.PRACTICE, submission, CHAIN, "field-user", AFTER);
+        IntakeDecision practice = decide(IntakeMode.PRACTICE);
         assertThat(practice.holdReason()).isEqualTo(HoldReason.PRACTICE);
         assertThat(practice.rule()).isNull();
 
         submission.setStartEntryTime(BEFORE);
-        assertThat(intake.decide(IntakeMode.RELEASE, submission, CHAIN, "field-user", AFTER).held()).isFalse();
+        assertThat(decide(IntakeMode.RELEASE).held()).isFalse();
     }
 
     @Test
@@ -124,5 +127,10 @@ class SubmissionIntakeTest {
             .isEqualTo(PATH);
         assertThat(SubmissionIntake.areaChain("village00001", PATH))
             .containsExactly("village00001", "districtX01", "country0001");
+    }
+
+    /** The intake's decision on the submission, uploaded by field-user and received after the go-live. */
+    private IntakeDecision decide(IntakeMode mode) {
+        return intake.decide(mode, submission, CHAIN, "field-user", FIELD_USER_ID, AFTER);
     }
 }

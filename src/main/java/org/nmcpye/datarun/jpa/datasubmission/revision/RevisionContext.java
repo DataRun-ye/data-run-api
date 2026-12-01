@@ -25,6 +25,20 @@ public record RevisionContext(RevisionCommand command, String actorUserId, Strin
         }
     }
 
+    /**
+     * The uploader whose copy this command applies: the actor of an upload, the user a release or an accept acts for.
+     * A submission the command creates is credited to them ({@code data_submission.created_by_user_id}).
+     *
+     * @return the uploader's durable id, or null for a command that applies no uploader's copy
+     */
+    public String uploaderUserId() {
+        return switch (command) {
+            case UPLOAD, LEGACY_UPLOAD -> actorUserId;
+            case HELD_RELEASE, CONFLICT_ACCEPT -> onBehalfOfUserId;
+            default -> null;
+        };
+    }
+
     /** A phone upload on the versioned route, by its uploader. */
     public static RevisionContext upload(String uploaderId) {
         return new RevisionContext(RevisionCommand.UPLOAD, uploaderId, null, null);

@@ -45,4 +45,18 @@ public class DomainUserDetailsService implements UserDetailsService {
         return userLogin.map(currentUserDetailsService::createUserDetails)
             .orElseThrow(() -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database"));
     }
+
+    /**
+     * The user with this durable id ({@code app_user.id}), built as {@link #loadUserByUsername} builds a user: with
+     * their authorities and access, and refused when not activated. A held release replays an upload as its uploader,
+     * found so.
+     *
+     * @throws UsernameNotFoundException when no user has the id
+     */
+    @Transactional(readOnly = true)
+    public UserDetails loadUserById(final String id) {
+        return userRepository.findOneWithAuthoritiesById(id)
+            .map(currentUserDetailsService::createUserDetails)
+            .orElseThrow(() -> new UsernameNotFoundException("User with id " + id + " was not found in the database"));
+    }
 }

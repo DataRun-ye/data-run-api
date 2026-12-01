@@ -7,7 +7,8 @@ Status: LIVING
 [`NewCodeSeamsTest`](../../src/test/java/org/nmcpye/datarun/NewCodeSeamsTest.java) holds the same lists and
 enforces them; change both together. Facts and line numbers were read from `develop` at `844d91b9` on 2026-11-26,
 except the client route use rows (`clientrouteuse` under New Code, and the app version row under Client Contracts),
-read from `feat/client-route-use` on 2026-12-01.
+read from `feat/client-route-use` on 2026-12-01, and the login-as-identity row, read from `feat/submission-actor-ids`
+on 2026-12-01.
 Package names are relative to `org.nmcpye.datarun`.
 
 ## Kinds
@@ -104,7 +105,7 @@ Where today's seams serve new code poorly:
 | The app version, the account's last visit, and client route use | [`LastSeenFilter`](../../src/main/java/org/nmcpye/datarun/web/filter/LastSeenFilter.java) reads the phones' `X-App-Version` header ([`:41`](../../src/main/java/org/nmcpye/datarun/web/filter/LastSeenFilter.java#L41)), and after the chain each request's route pattern, handler method and `User-Agent` for `telemetry.client_route_use` ([`:114`](../../src/main/java/org/nmcpye/datarun/web/filter/LastSeenFilter.java#L114)): which client signature calls which route, read with SQL before a client contract is retired | it writes account data from it ([`:95`](../../src/main/java/org/nmcpye/datarun/web/filter/LastSeenFilter.java#L95)) |
 | v1 errors | [`ExceptionTranslator`](../../src/main/java/org/nmcpye/datarun/web/rest/errors/ExceptionTranslator.java); codes in [`common/feedback`](../../src/main/java/org/nmcpye/datarun/common/feedback/), thrown as `ErrorCodeException` | codes are raised deep in old domain code |
 | uids | every configuration table's `uid`; phones name records by uid | stored references and the access snapshot, above |
-| Login as identity | `created_by`, `last_modified_by` ([`SpringSecurityAuditorAware.java:16`](../../src/main/java/org/nmcpye/datarun/security/SpringSecurityAuditorAware.java#L16)), `held_submission.submitted_by` and `decided_by` | `SubmissionActor.login`; a submission's creator is compared by login ([`StoredSubmissionGuard.java:71`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/validation/StoredSubmissionGuard.java#L71)) |
+| Login as identity | `created_by`, `last_modified_by` ([`SpringSecurityAuditorAware.java:16`](../../src/main/java/org/nmcpye/datarun/security/SpringSecurityAuditorAware.java#L16)), `held_submission.submitted_by` and `decided_by`. Ids are stored beside three of them: `data_submission.created_by_user_id`, written at creation ([`DefaultDataSubmissionService.java:112`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/DefaultDataSubmissionService.java#L112)), and `held_submission.submitted_by_user_id` and `decided_by_user_id`; a release finds its uploader by id, by login only where the id is NULL ([`HeldSubmissionDecisions.java:217-219`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/command/HeldSubmissionDecisions.java#L217-L219)) | `SubmissionActor.login`; a submission's creator is compared by id, and by login only where it has no creator id ([`StoredSubmissionGuard.java:75`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/validation/StoredSubmissionGuard.java#L75)) |
 
 ## Neutral Infrastructure
 

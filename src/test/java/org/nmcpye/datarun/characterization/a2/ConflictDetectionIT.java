@@ -701,6 +701,38 @@ class ConflictDetectionIT extends A2GoldenSupport {
     }
 
     /**
+     * The creator is known by id, and by login only where a submission has no creator id (the test above). Two
+     * submissions older than the journal, made by field2: one under a login no one has now, as after a rename, still
+     * gives field2 its baseline; the other, whose stored login is field1's, is still another user's to field1.
+     */
+    @Test
+    void theCreatorIsKnownByIdWhateverTheStoredLoginSays() throws Exception {
+        String renamed = uid("cdRenamed");
+        String misnamed = uid("cdMisnamed");
+        for (String uid : List.of(renamed, misnamed)) {
+            seed.storedBeforeTheJournal(uid, FIELD_2, ASSIGN_T1_V1, version("FORM_A.v1"),
+                formA(G3, uid, "first").node.get("formData").toString());
+            seed.edit(uid, ADMIN, "edited on the server");
+        }
+        inTransaction(() -> {
+            jdbc.update("UPDATE data_submission SET created_by = 'a2-renamed-away', created_by_user_id = :id"
+                + " WHERE uid = :uid", Map.of("id", seed.userId(FIELD_2), "uid", renamed));
+            jdbc.update("UPDATE data_submission SET created_by = :login, created_by_user_id = :id WHERE uid = :uid",
+                Map.of("login", FIELD_1, "id", seed.userId(FIELD_2), "uid", misnamed));
+        });
+
+        assertThat(answer(upload(G3, FIELD_2, formA(G3, renamed, "changed by the creator"))))
+            .isEqualTo(updated(renamed));
+        assertThat(conflicts(renamed)).as("kept aside against the creator's baseline").singleElement()
+            .satisfies(conflict -> assertThat(conflict)
+                .containsEntry("uploader_user_id", seed.userId(FIELD_2)).containsEntry("base_version", 3L));
+
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, misnamed, "changed by another user"))))
+            .startsWith("200 created=[] updated=[] failed={\"" + misnamed + "\":\"E4126: ");
+        assertThat(conflicts(misnamed)).isEmpty();
+    }
+
+    /**
      * The editor may change team one's submissions: authorized, with no base of their own, their base is the first
      * revision.
      */

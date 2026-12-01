@@ -84,10 +84,11 @@ public class DefaultDataSubmissionService
     }
 
     /**
-     * A new submission is persisted at version 0. A stored one, which the caller holds under the submission lock, is
-     * updated in place: a first {@code deleted=true} marks it deleted and keeps its values; any other copy whose
-     * persisted fields differ replaces them; anything else writes nothing. The flush raises the version of a change,
-     * and that change is recorded.
+     * A new submission is persisted at version 0, credited to the uploader its revision names
+     * ({@link RevisionContext#uploaderUserId()}): the phone's user, or for a held release the original uploader. A
+     * stored one, which the caller holds under the submission lock, is updated in place: a first {@code deleted=true}
+     * marks it deleted and keeps its values; any other copy whose persisted fields differ replaces them; anything else
+     * writes nothing. The flush raises the version of a change, and that change is recorded.
      */
     @Transactional
     @Override
@@ -108,6 +109,8 @@ public class DefaultDataSubmissionService
             if (incoming.getId() == null) {
                 incoming.setId(CodeGenerator.nextUlid());
             }
+            incoming.setCreatedByUserId(Objects.requireNonNull(revision.uploaderUserId(),
+                "A command that creates a submission names the uploader it credits"));
             List<DataSubmission> persisted = jpaAuditableObjectRepository.persistAllAndFlush(List.of(incoming));
             summary.getCreated().addAll(persisted.stream().map(DataSubmission::getUid).toList());
             persisted.forEach(created -> record(created, null, revision));

@@ -30,6 +30,9 @@ class StoredSubmissionGuardTest {
     private static final String FORM = "form0000001";
     private static final String OTHER_FORM = "form0000002";
     private static final String SUBMISSION = "submit00001";
+    /** The worker's durable id, and a teammate's. */
+    private static final String WORKER_ID = "01JWORKER00000000000000001";
+    private static final String TEAMMATE_ID = "01JTEAMMATE0000000000000001";
 
     private final AssignmentRepository assignments = mock(AssignmentRepository.class);
     private final StoredSubmissionGuard guard =
@@ -136,9 +139,12 @@ class StoredSubmissionGuardTest {
             .doesNotThrowAnyException();
     }
 
-    /** The creator test the guard and conflict detection share: the login, whatever its case; unknown is no one. */
+    /**
+     * The creator test the guard and conflict detection share, for a record without a creator id: the login, whatever
+     * its case; unknown is no one.
+     */
     @Test
-    void theCreatorIsTheLoginThatFirstSentIt() {
+    void withoutACreatorIdTheCreatorIsTheLoginThatFirstSentIt() {
         CurrentUserDetails worker = user(FormPermission.ADD_SUBMISSIONS);
         DataSubmission record = new DataSubmission();
 
@@ -148,6 +154,41 @@ class StoredSubmissionGuardTest {
         assertThat(StoredSubmissionGuard.madeBy(record, worker)).isFalse();
         record.setCreatedBy(null);
         assertThat(StoredSubmissionGuard.madeBy(record, worker)).isFalse();
+    }
+
+    /** By id: a renamed login is still the creator, and another user is never, whatever the stored login says. */
+    @Test
+    void theCreatorIsTheUserWithTheStoredIdWhateverTheirLoginIsNow() {
+        CurrentUserDetails worker = user(FormPermission.ADD_SUBMISSIONS);
+        DataSubmission record = new DataSubmission();
+        record.setCreatedByUserId(WORKER_ID);
+
+        record.setCreatedBy("worker-before-the-rename");
+        assertThat(StoredSubmissionGuard.madeBy(record, worker)).as("the worker, renamed since").isTrue();
+
+        record.setCreatedByUserId(TEAMMATE_ID);
+        record.setCreatedBy("worker");
+        assertThat(StoredSubmissionGuard.madeBy(record, worker))
+            .as("a teammate's record, though its login is the worker's now").isFalse();
+    }
+
+    @Test
+    void aRenamedCreatorEditsTheirOwnRecordWithoutTheOthersPermission() {
+        stored(FORM, assignment("assignOwn01", OWN_TEAM), "worker-before-the-rename");
+        stored.setCreatedByUserId(WORKER_ID);
+
+        assertThatCode(() -> guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
+    void anotherUsersRecordNeedsTheOthersPermissionEvenUnderTheWorkersLogin() {
+        stored(FORM, assignment("assignOwn01", OWN_TEAM), "worker");
+        stored.setCreatedByUserId(TEAMMATE_ID);
+
+        assertThatThrownBy(() -> guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
+            .isInstanceOf(IllegalQueryException.class)
+            .extracting("errorCode").isEqualTo(ErrorCode.E4126);
     }
 
     @Test
@@ -194,6 +235,7 @@ class StoredSubmissionGuardTest {
     private CurrentUserDetails user(FormPermission... permissions) {
         CurrentUserDetails user = mock(CurrentUserDetails.class);
         when(user.getUsername()).thenReturn("worker");
+        when(user.getId()).thenReturn(WORKER_ID);
         when(user.getUserTeamsUIDs()).thenReturn(Set.of(OWN_TEAM));
         when(user.getFormAccess()).thenReturn(List.of(access(FORM, permissions)));
         return user;

@@ -122,6 +122,8 @@
     <include file="/config/liquibase/changelog/feed/20261126-feed-first-publication.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/submission_review/20261127-conflict-cause-submission-deleted.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/app-user-constraints/20261127-add-client-route-use.xml" relativeToChangelogFile="false"/>
+    <include file="/config/liquibase/changelog/data_submission/20261201-submission-created-by-user-id.xml" relativeToChangelogFile="false"/>
+    <include file="/config/liquibase/changelog/intake/20261201-held-submission-user-ids.xml" relativeToChangelogFile="false"/>
 
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
 </databaseChangeLog>

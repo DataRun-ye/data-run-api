@@ -109,6 +109,17 @@ public class DataSubmission extends JpaSoftDeleteObject {
     private Instant finishedEntryTime;
 
     /**
+     * The creator's durable id ({@code app_user.id}): the uploader, or for a held release the original uploader. The
+     * persistence layer writes it once, when it creates the submission. An older submission was filled from its
+     * journal's CREATE revision, else from its stored login ({@code created_by}); null where neither named a single
+     * user. Never part of a v1 payload, either way: v1 serializes this entity, and the legacy upload reads it from the
+     * request body.
+     */
+    @JsonIgnore
+    @Column(name = "created_by_user_id", length = 26, updatable = false)
+    private String createdByUserId;
+
+    /**
      * Optimistic lock field — use this for reliable commitVersion in audit/history.
      */
     @Version

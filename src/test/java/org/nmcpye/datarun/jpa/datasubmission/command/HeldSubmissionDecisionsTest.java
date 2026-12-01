@@ -73,8 +73,8 @@ class HeldSubmissionDecisionsTest {
         admin = SubmissionActor.of(user("admin", "ROLE_ADMIN"));
         SecurityContextHolder.getContext().setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
             admin.access(), null, admin.access().getAuthorities()));
-        when(users.loadUserByUsername("field-user")).thenReturn(user("field-user", "ROLE_USER"));
-        when(held.markDecided(anyString(), any(), any(), any(), any(), any())).thenReturn(true);
+        when(users.loadUserById(idOf("field-user"))).thenReturn(user("field-user", "ROLE_USER"));
+        when(held.markDecided(anyString(), any(), any(), any(), any(), any(), any())).thenReturn(true);
         // By uid, every uid asked for is still held and untried unless a test says otherwise.
         when(held.findByUids(any(), any())).thenAnswer(invocation -> invocation.<java.util.Collection<String>>getArgument(0)
             .stream().map(uid -> row(uid, HoldReason.BEFORE_GO_LIVE)).toList());
@@ -114,7 +114,51 @@ class HeldSubmissionDecisionsTest {
         assertThat(result.released()).containsExactly("heldSub0001");
         assertThat(result.runAgain()).as("nothing changed meanwhile and nothing remains").isFalse();
         verify(held).markDecided("heldSub0001", HeldState.RELEASED, HELD_OR_DISCARDED, SEEN,
-            "admin", "district started early");
+            "admin", idOf("admin"), "district started early");
+    }
+
+    /** The uploader is the user with the stored id, whatever their login is now: a renamed login changes nothing. */
+    @Test
+    void aReleaseFindsItsUploaderByIdWhateverTheirLoginIsNow() {
+        HeldSubmissionRow stored = row("heldSub0001", HoldReason.BEFORE_GO_LIVE, "old-login");
+        when(held.findWithPayload(List.of("heldSub0001"), HELD_OR_DISCARDED)).thenReturn(List.of(withUploaderId(
+            stored, idOf("field-user"))));
+        AtomicReference<SubmissionActor> replayedAs = new AtomicReference<>();
+        AtomicReference<RevisionContext> revision = new AtomicReference<>();
+        when(uploads.saveReleased(any(), any(), any(), any())).thenAnswer(invocation -> {
+            replayedAs.set(invocation.getArgument(1));
+            revision.set(invocation.getArgument(2));
+            return saved(invocation);
+        });
+
+        HeldDecisionResult result =
+            decisions.release(admin, new HeldDecisionRequest(List.of("heldSub0001"), null, null, null));
+
+        assertThat(result.released()).containsExactly("heldSub0001");
+        assertThat(replayedAs.get().userId()).isEqualTo(idOf("field-user"));
+        assertThat(replayedAs.get().login()).as("the user's login now").isEqualTo("field-user");
+        assertThat(revision.get().uploaderUserId()).isEqualTo(idOf("field-user"));
+        verify(users, never()).loadUserByUsername(anyString());
+    }
+
+    /** An upload stored without the uploader's id (its login resolved to no single user): found by login. */
+    @Test
+    void aReleaseFindsItsUploaderByLoginOnlyWhereTheIdIsMissing() {
+        when(held.findWithPayload(List.of("heldSub0001"), HELD_OR_DISCARDED)).thenReturn(List.of(withUploaderId(
+            row("heldSub0001", HoldReason.BEFORE_GO_LIVE), null)));
+        when(users.loadUserByUsername("field-user")).thenReturn(user("field-user", "ROLE_USER"));
+        AtomicReference<RevisionContext> revision = new AtomicReference<>();
+        when(uploads.saveReleased(any(), any(), any(), any())).thenAnswer(invocation -> {
+            revision.set(invocation.getArgument(2));
+            return saved(invocation);
+        });
+
+        HeldDecisionResult result =
+            decisions.release(admin, new HeldDecisionRequest(List.of("heldSub0001"), null, null, null));
+
+        assertThat(result.released()).containsExactly("heldSub0001");
+        assertThat(revision.get().uploaderUserId()).isEqualTo(idOf("field-user"));
+        verify(users, never()).loadUserById(anyString());
     }
 
     @Test
@@ -122,7 +166,7 @@ class HeldSubmissionDecisionsTest {
         when(held.findWithPayload(List.of("heldSub0001"), HELD_OR_DISCARDED))
             .thenReturn(List.of(row("heldSub0001", HoldReason.BEFORE_GO_LIVE)));
         when(submissions.existsByUid("heldSub0001")).thenReturn(true);
-        when(held.markDecided(eq("heldSub0001"), eq(HeldState.SUPERSEDED), any(), any(), any(), any()))
+        when(held.markDecided(eq("heldSub0001"), eq(HeldState.SUPERSEDED), any(), any(), any(), any(), any()))
             .thenReturn(false);
 
         HeldDecisionResult result =
@@ -138,7 +182,8 @@ class HeldSubmissionDecisionsTest {
     void aReleaseWhoseHeldUploadChangedMeanwhileIsReportedAsChanged() {
         when(held.findWithPayload(List.of("heldSub0001"), HELD_OR_DISCARDED))
             .thenReturn(List.of(row("heldSub0001", HoldReason.BEFORE_GO_LIVE)));
-        when(held.markDecided(eq("heldSub0001"), eq(HeldState.RELEASED), any(), any(), any(), any())).thenReturn(false);
+        when(held.markDecided(eq("heldSub0001"), eq(HeldState.RELEASED), any(), any(), any(), any(), any()))
+            .thenReturn(false);
         when(uploads.saveReleased(any(), any(), any(), any())).thenAnswer(HeldSubmissionDecisionsTest::saved);
 
         HeldDecisionResult result =
@@ -165,7 +210,7 @@ class HeldSubmissionDecisionsTest {
         assertThat(result.superseded()).containsExactly("heldSub0001");
         assertThat(result.released()).isEmpty();
         verify(held).markDecided("heldSub0001", HeldState.SUPERSEDED, HELD_OR_DISCARDED, SEEN, "admin",
-            "real work started");
+            idOf("admin"), "real work started");
     }
 
     @Test
@@ -181,14 +226,14 @@ class HeldSubmissionDecisionsTest {
         String recorded = "E4114 (uploader " + idOf("field-user") + ")";
         assertThat(result.failed()).isEqualTo(Map.of("heldSub0001", recorded));
         verify(held).recordReleaseError("heldSub0001", recorded);
-        verify(held, never()).markDecided(anyString(), any(), any(), any(), any(), any());
+        verify(held, never()).markDecided(anyString(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void aSubmitterWhoCannotLogInAnymoreFailsTheReleaseCleanly() {
         when(held.findWithPayload(List.of("heldSub0001"), HELD_OR_DISCARDED))
             .thenReturn(List.of(row("heldSub0001", HoldReason.BEFORE_GO_LIVE)));
-        when(users.loadUserByUsername("field-user")).thenThrow(new UsernameNotFoundException("gone"));
+        when(users.loadUserById(idOf("field-user"))).thenThrow(new UsernameNotFoundException("gone"));
 
         HeldDecisionResult result =
             decisions.release(admin, new HeldDecisionRequest(List.of("heldSub0001"), null, null, null));
@@ -209,8 +254,8 @@ class HeldSubmissionDecisionsTest {
         when(held.findWithPayload(List.of("heldSub0001", "heldSub0002"), HELD_OR_DISCARDED))
             .thenReturn(List.of(row("heldSub0001", HoldReason.BEFORE_GO_LIVE),
                 row("heldSub0002", HoldReason.BEFORE_GO_LIVE, "gone-user")));
-        when(users.loadUserByUsername("gone-user"))
-            .thenThrow(new UsernameNotFoundException("User gone-user was not found in the database"));
+        when(users.loadUserById(idOf("gone-user")))
+            .thenThrow(new UsernameNotFoundException("User with id " + idOf("gone-user") + " was not found"));
         when(uploads.saveReleased(any(), any(), any(), any()))
             .thenReturn(new SubmissionUploads.Released(SubmissionUploads.ReleaseOutcome.FAILED, "E4122"));
 
@@ -331,7 +376,8 @@ class HeldSubmissionDecisionsTest {
             "training day", null));
 
         assertThat(result.discarded()).containsExactly("heldSub0002");
-        verify(held).markDecided("heldSub0002", HeldState.DISCARDED, HELD_OR_DISCARDED, SEEN, "admin", "training day");
+        verify(held).markDecided("heldSub0002", HeldState.DISCARDED, HELD_OR_DISCARDED, SEEN, "admin",
+            idOf("admin"), "training day");
     }
 
     @Test
@@ -372,13 +418,22 @@ class HeldSubmissionDecisionsTest {
         return row(uid, reason, "field-user");
     }
 
+    private static HeldSubmissionRow withUploaderId(HeldSubmissionRow row, String submittedByUserId) {
+        return new HeldSubmissionRow(row.uid(), row.reason(), row.state(), row.activity(), row.orgUnit(),
+            row.orgUnitPath(), row.form(), row.formVersion(), row.team(), row.assignment(), row.submittedBy(),
+            submittedByUserId, row.startedAt(), row.receivedAt(), row.goLiveRule(), row.liveFrom(),
+            row.decidedBy(), row.decidedByUserId(), row.decidedAt(), row.note(), row.lastReleaseError(),
+            row.lastModifiedDate(), row.payload());
+    }
+
     /** A held upload a release already tried, and failed. */
     private HeldSubmissionRow failedRow(String uid) {
         HeldSubmissionRow row = row(uid, HoldReason.BEFORE_GO_LIVE);
         return new HeldSubmissionRow(row.uid(), row.reason(), row.state(), row.activity(), row.orgUnit(),
             row.orgUnitPath(), row.form(), row.formVersion(), row.team(), row.assignment(), row.submittedBy(),
-            row.startedAt(), row.receivedAt(), row.goLiveRule(), row.liveFrom(), row.decidedBy(), row.decidedAt(),
-            row.note(), "E4122 (uploader 01JTEST)", row.lastModifiedDate(), row.payload());
+            row.submittedByUserId(), row.startedAt(), row.receivedAt(), row.goLiveRule(), row.liveFrom(),
+            row.decidedBy(), row.decidedByUserId(), row.decidedAt(), row.note(), "E4122 (uploader 01JTEST)",
+            row.lastModifiedDate(), row.payload());
     }
 
     private HeldSubmissionRow row(String uid, HoldReason reason, String submittedBy) {
@@ -386,7 +441,7 @@ class HeldSubmissionDecisionsTest {
         Instant received = Instant.parse("2026-11-20T08:00:00Z");
         return new HeldSubmissionRow(uid, reason, HeldState.HELD, "campaign001", "village00001",
             ",country0001,village00001", "household1", "version0001", "team0000001", "assignment1",
-            submittedBy, received, received, "goLiveRule1", Instant.parse("2026-11-21T00:00:00Z"),
-            null, null, null, null, SEEN, payload);
+            submittedBy, idOf(submittedBy), received, received, "goLiveRule1", Instant.parse("2026-11-21T00:00:00Z"),
+            null, null, null, null, null, SEEN, payload);
     }
 }

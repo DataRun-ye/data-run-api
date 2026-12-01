@@ -73,5 +73,9 @@ public interface UserRepository
     @Cacheable(cacheNames = USERS_BY_EMAIL_CACHE)
     Optional<User> findOneWithAuthoritiesByEmailIgnoreCase(String email);
 
+    /** By durable id, for a held release's uploader; not cached, so no cache has a key to clear. */
+    @EntityGraph(attributePaths = "authorities")
+    Optional<User> findOneWithAuthoritiesById(String id);
+
     Page<User> findAllByIdNotNullAndActivatedIsTrue(Pageable pageable);
 }

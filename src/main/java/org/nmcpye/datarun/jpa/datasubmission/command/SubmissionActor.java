@@ -8,10 +8,11 @@ import java.util.Objects;
 /**
  * The user a submission command acts as.
  *
- * <p>Today's columns store logins, not ids: {@code data_submission.created_by} and {@code last_modified_by},
+ * <p>Login columns: {@code data_submission.created_by} and {@code last_modified_by},
  * {@code reference_entry.created_by}, {@code held_submission.submitted_by} and {@code decided_by}. JPA auditing
  * writes the first three from the security context, so a command runs in the security context of the user its
- * records name: the requester, or for a held release, the upload's original submitter.</p>
+ * records name: the requester, or for a held release, the upload's original submitter. A submission's creator is
+ * also stored by id ({@code data_submission.created_by_user_id}), from the command's revision context.</p>
  *
  * @param userId the durable user id ({@code app_user.id})
  * @param login  the login, for the columns above
