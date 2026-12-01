@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.characterization.a2.A2Payloads.Item;
 import org.nmcpye.datarun.jpa.datasubmission.command.HeldSubmissionDecisions;
 import org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionActor;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand;
@@ -24,6 +25,7 @@ import org.nmcpye.datarun.jpa.intake.GoLiveRuleService;
 import org.nmcpye.datarun.jpa.intake.HeldState;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRow;
+import org.nmcpye.datarun.jpa.intake.HoldOutcome;
 import org.nmcpye.datarun.jpa.intake.IntakeDecision;
 import org.nmcpye.datarun.jpa.intake.IntakeMode;
 import org.nmcpye.datarun.jpa.intake.SubmissionIntake;
@@ -39,6 +41,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -108,6 +112,9 @@ class A2SequencesTier2IT extends A2GoldenSupport {
 
     @Autowired
     private SubmissionLock submissionLock;
+
+    @Autowired
+    private AssignmentLock assignmentLock;
 
     @Autowired
     private ConflictDetection conflictDetection;
@@ -200,18 +207,25 @@ class A2SequencesTier2IT extends A2GoldenSupport {
             + "release of that copy: saved as an update of the released record");
         SubmissionActor admin = SubmissionActor.of((CurrentUserDetails) users.loadUserByUsername(ADMIN));
         SubmissionActor field1 = SubmissionActor.of((CurrentUserDetails) users.loadUserByUsername(FIELD_1));
-        SubmissionIntake releasedMeanwhile = new SubmissionIntake(goLiveRules, held, submissions) {
+        SubmissionIntake releasedMeanwhile = new SubmissionIntake(goLiveRules, held, submissions, assignmentLock) {
             @Override
-            public boolean hold(String heldUid, JsonNode payload, IntakeDecision decision) {
+            public HoldOutcome hold(String heldUid, JsonNode payload, IntakeDecision decision) {
                 scenario.action("meanwhile the admin releases the held copy (service call)", () ->
                     commands.releaseHeld(new SubmissionCommand.ReleaseHeld(admin,
                         new HeldDecisionRequest(List.of(uid), null, null, null))));
+                // Not a Spring bean, so its @Transactional opens nothing: the transaction of its own a hold runs in.
+                TransactionTemplate own = new TransactionTemplate(transactionManager);
+                own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                return own.execute(status -> realHold(heldUid, payload, decision));
+            }
+
+            private HoldOutcome realHold(String heldUid, JsonNode payload, IntakeDecision decision) {
                 return super.hold(heldUid, payload, decision);
             }
         };
         SubmissionUploads hookedUploads = new SubmissionUploads(submissionService, uploadMapper, objectMapper,
             assignments, formAccess, templateVersions, references, transactionManager, releasedMeanwhile,
-            storedSubmissionGuard, submissionLock, conflictDetection);
+            storedSubmissionGuard, submissionLock, assignmentLock, conflictDetection);
 
         scenario
             .goLive("campaign", null, null, FUTURE)

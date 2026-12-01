@@ -13,6 +13,7 @@ import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictDetection;
@@ -74,6 +75,9 @@ class SubmissionUploadsTest {
     private static final String USER_ID = "01JUSER0000000000000000001";
     private static final RevisionContext RELEASE =
         RevisionContext.heldRelease("01JADMIN000000000000000001", USER_ID, "area went live");
+    /** The test assignment's team, org unit and activity, as an upload copies them. */
+    private static final AssignmentLock.CopiedPlacement PLACEMENT =
+        new AssignmentLock.CopiedPlacement("team0000001", "orgUnit0001", "activity001");
 
     private DataSubmissionService submissionService;
     private DataSubmissionUploadV1Mapper mapper;
@@ -88,6 +92,7 @@ class SubmissionUploadsTest {
     private HeldSubmissionRepository heldSubmissions;
     private DataSubmissionRepository submissionRepository;
     private SubmissionLock submissionLock;
+    private AssignmentLock assignmentLock;
     private ConflictDetection conflictDetection;
     private SubmissionUploads service;
     private TemplateVersionContext templateContext;
@@ -112,6 +117,9 @@ class SubmissionUploadsTest {
         when(heldSubmissions.hold(any(), any(), any(), any(), any())).thenReturn(true);
         submissionRepository = mock(DataSubmissionRepository.class);
         submissionLock = mock(SubmissionLock.class);
+        assignmentLock = mock(AssignmentLock.class);
+        // As the database answers while nothing moves the assignment: the placement every item was checked against.
+        when(assignmentLock.sharedPlacement("assignment1")).thenReturn(Optional.of(PLACEMENT));
         conflictDetection = mock(ConflictDetection.class);
         when(conflictDetection.isOn()).thenReturn(false);
         when(transactionManager.getTransaction(any(TransactionDefinition.class)))
@@ -125,9 +133,10 @@ class SubmissionUploadsTest {
             templateVersionResolver,
             resolver,
             transactionManager,
-            new SubmissionIntake(goLiveRules, heldSubmissions, submissionRepository),
+            new SubmissionIntake(goLiveRules, heldSubmissions, submissionRepository, assignmentLock),
             storedSubmissionGuard,
             submissionLock,
+            assignmentLock,
             conflictDetection);
 
         templateContext = mock(TemplateVersionContext.class);
@@ -275,6 +284,59 @@ class SubmissionUploadsTest {
             assertTrue(logs.lines().stream().anyMatch(line -> line.contains("firstSub01") && line.contains("not kept")),
                 logs.lines()::toString);
         }
+    }
+
+    /**
+     * The versioned route shares the item's assignment right after the submission lock, before it reads the
+     * assignment ({@link AssignmentLock}): an admin save that moves the assignment waits for the item, or the item
+     * waits for the save and reads the assignment as it left it.
+     */
+    @Test
+    void anUploadSharesItsAssignmentAfterTheSubmissionLockAndBeforeReadingIt() {
+        upload(List.of(stubbedRequest("firstSub01")));
+
+        var ordered = inOrder(submissionLock, assignmentLock, assignmentRepository, submissionService);
+        ordered.verify(submissionLock).take("firstSub01");
+        ordered.verify(assignmentLock).share("assignment1");
+        ordered.verify(assignmentRepository).findByUid("assignment1");
+        ordered.verify(submissionService).upsert(submissionWithUid("firstSub01"), any(), any(EntitySaveSummaryVM.class),
+            any(RevisionContext.class));
+    }
+
+    /**
+     * An admin save moved the assignment between the checked save and the hold: nothing is kept with the old team,
+     * and the item is checked again, against the assignment as it is now, and held so.
+     */
+    @Test
+    void aHeldUploadWhoseAssignmentMovedBeforeItsHoldIsCheckedAgain() {
+        goLiveIn(Duration.ofDays(1));
+        when(assignmentLock.sharedPlacement("assignment1")).thenReturn(
+            Optional.of(new AssignmentLock.CopiedPlacement("team0000002", "orgUnit0001", "activity001")),
+            Optional.of(PLACEMENT));
+
+        EntitySaveSummaryVM summary = upload(List.of(stubbedRequest("firstSub01")));
+
+        verify(transactionManager, times(2)).getTransaction(any(TransactionDefinition.class));
+        verify(transactionStatus, times(2)).setRollbackOnly();
+        verify(assignmentLock, times(2)).share("assignment1");
+        verify(heldSubmissions, times(1)).hold(eq("firstSub01"), eq(HoldReason.BEFORE_GO_LIVE), any(), any(), any());
+        assertEquals(List.of("firstSub01"), summary.getCreated(), "the outcome of the second check");
+        assertTrue(summary.getFailed().isEmpty());
+    }
+
+    /** Moved again before the second hold: the item fails, keeps nothing, and the phone sends it again. */
+    @Test
+    void aHeldUploadWhoseAssignmentMovedTwiceFails() {
+        goLiveIn(Duration.ofDays(1));
+        when(assignmentLock.sharedPlacement("assignment1")).thenReturn(
+            Optional.of(new AssignmentLock.CopiedPlacement("team0000002", "orgUnit0001", "activity001")));
+
+        EntitySaveSummaryVM summary = upload(List.of(stubbedRequest("firstSub01")));
+
+        verify(transactionManager, times(2)).getTransaction(any(TransactionDefinition.class));
+        verify(heldSubmissions, never()).hold(any(), any(), any(), any(), any());
+        assertEquals(SubmissionUploads.UNEXPECTED_FAILURE, summary.getFailed().get("firstSub01"));
+        assertTrue(summary.getCreated().isEmpty());
     }
 
     @Test
@@ -430,8 +492,10 @@ class SubmissionUploadsTest {
 
         EntitySaveSummaryVM summary = service.saveLegacy(List.of(incoming), SubmissionActor.of(user));
 
-        var ordered = inOrder(submissionLock, templateVersionResolver, storedSubmissionGuard, submissionService);
+        var ordered = inOrder(submissionLock, assignmentLock, templateVersionResolver, storedSubmissionGuard,
+            submissionService);
         ordered.verify(submissionLock).take("firstSub01");
+        ordered.verify(assignmentLock).share("assignment1");
         ordered.verify(templateVersionResolver).resolveByUid("formUid0001", "version0001");
         ordered.verify(storedSubmissionGuard).check(same(incoming), same(stored), eq(user));
         ordered.verify(submissionService).upsert(same(incoming), same(stored), any(EntitySaveSummaryVM.class),

@@ -2,13 +2,13 @@ package org.nmcpye.datarun.jpa.assignment.service;
 
 import jakarta.el.PropertyNotFoundException;
 import org.nmcpye.datarun.datatemplateprocessor.ReferenceAssignmentFormGate;
-import org.nmcpye.datarun.datatemplateprocessor.ReferenceAssignmentScopeGuard;
 import org.nmcpye.datarun.jpa.accessfilter.UserAccessService;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.activity.repository.ActivityRepository;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.dto.AssignmentWithAccessDto;
 import org.nmcpye.datarun.jpa.assignment.mapper.AssignmentWithAccessMapper;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
 import org.nmcpye.datarun.jpa.common.DefaultJpaSoftDeleteService;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
@@ -41,7 +41,8 @@ public class DefaultAssignmentService
     private final AssignmentMaintenanceService maintenanceService;
     private final AssignmentWithAccessMapper assignmentMapper;
     private final ReferenceAssignmentFormGate referenceAssignmentFormGate;
-    private final ReferenceAssignmentScopeGuard referenceAssignmentScopeGuard;
+    private final AssignmentScopeGuard assignmentScopeGuard;
+    private final AssignmentLock assignmentLock;
 
     public DefaultAssignmentService(AssignmentRepository repository,
                                     TeamRepository teamRepository,
@@ -52,7 +53,8 @@ public class DefaultAssignmentService
                                     AssignmentWithAccessMapper assignmentMapper,
                                     ActivityRepository activityRepository,
                                     ReferenceAssignmentFormGate referenceAssignmentFormGate,
-                                    ReferenceAssignmentScopeGuard referenceAssignmentScopeGuard) {
+                                    AssignmentScopeGuard assignmentScopeGuard,
+                                    AssignmentLock assignmentLock) {
         super(repository, cacheManager, userAccessService);
         this.repository = repository;
         this.teamRepository = teamRepository;
@@ -61,7 +63,20 @@ public class DefaultAssignmentService
         this.assignmentMapper = assignmentMapper;
         this.activityRepository = activityRepository;
         this.referenceAssignmentFormGate = referenceAssignmentFormGate;
-        this.referenceAssignmentScopeGuard = referenceAssignmentScopeGuard;
+        this.assignmentScopeGuard = assignmentScopeGuard;
+        this.assignmentLock = assignmentLock;
+    }
+
+    /**
+     * Updates an existing assignment in one transaction whose first statement locks the assignment's row for change
+     * ({@link AssignmentLock}), before anything reads it: the scope guard's question whether it has been used, and
+     * the save, then see every upload that copied it before, and no upload reads it again until the save commits.
+     */
+    @Override
+    @Transactional
+    public Assignment update(Assignment object) {
+        assignmentLock.lockForChange(object.getId(), object.getUid());
+        return super.update(object);
     }
 
     @Override
@@ -84,8 +99,9 @@ public class DefaultAssignmentService
             orgUnit = findOrgUnit(object.getOrgUnit());
         }
 
-        referenceAssignmentScopeGuard.validateScopeUpdate(
+        assignmentScopeGuard.validateScopeUpdate(
             existing,
+            team,
             activity,
             orgUnit,
             object.getForms());

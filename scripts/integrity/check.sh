@@ -45,6 +45,7 @@ expected_keys=(
     10a 10b 10c 10d
     11a 11b 11c 11d 11e 11f 11g 11h
     12a 12b 12c 12d 12e 12f 12g 12h 12i 12j 12k
+    13a 13b 13c 13d 13e
 )
 
 usage() {

@@ -11,6 +11,7 @@ import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
 import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.AccessRefusal;
@@ -28,6 +29,7 @@ import org.nmcpye.datarun.jpa.datasubmissionbatching.job.MigrationRepeatIdGenera
 import org.nmcpye.datarun.jpa.datatemplate.TemplateVersionContext;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 import org.nmcpye.datarun.jpa.datatemplate.service.TemplateVersionResolver;
+import org.nmcpye.datarun.jpa.intake.HoldOutcome;
 import org.nmcpye.datarun.jpa.intake.HoldReason;
 import org.nmcpye.datarun.jpa.intake.IntakeDecision;
 import org.nmcpye.datarun.jpa.intake.IntakeMode;
@@ -64,6 +66,14 @@ import java.util.function.Function;
  * as any unexpected failure does. A new submission has nothing to lock; a second save of its uid fails on the uid's
  * unique constraint.</p>
  *
+ * <p>Then it shares the row of the assignment the item names ({@link AssignmentLock}), before anything reads the
+ * assignment, and keeps the share until it ends. An admin save that changes the assignment waits until the item
+ * commits, and only then asks whether the assignment has been used; an item that comes while such a save holds the
+ * assignment waits until the save commits, and copies the assignment as the save left it. Items under one assignment
+ * do not wait for each other. A held item's checked save lets go of its share when it is rolled back, so its hold
+ * shares the assignment again and keeps the item only with the team, org unit and activity it was checked against;
+ * when the assignment moved in between, the item is checked again, once.</p>
+ *
  * <p>Conflict detection ({@link ConflictDetection}, behind its switch) reads each live upload item of a stored
  * submission right after the lock, before the upload checks and before any row id is minted: a copy that changes
  * nothing, or that a server-side change keeps aside, is answered {@code updated} and nothing is written. After a
@@ -97,6 +107,7 @@ public class SubmissionUploads {
     private final SubmissionIntake intake;
     private final StoredSubmissionGuard storedSubmissionGuard;
     private final SubmissionLock submissionLock;
+    private final AssignmentLock assignmentLock;
     private final ConflictDetection conflictDetection;
 
     /**
@@ -233,6 +244,7 @@ public class SubmissionUploads {
             DataSubmission::getForm,
             (submission, summary, transaction) -> {
                 DataSubmission stored = submissionLock.take(submission.getUid());
+                assignmentLock.share(submission.getAssignment());
                 TemplateVersionContext template = templateVersionResolver.resolveByUid(
                     submission.getForm(),
                     submission.getFormVersion());
@@ -274,6 +286,7 @@ public class SubmissionUploads {
         RevisionContext revision) {
         DataSubmission submission = mapper.toEntity(request);
         DataSubmission stored = submissionLock.take(submission.getUid());
+        assignmentLock.share(submission.getAssignment());
         Assignment assignment = assignmentFor(submission);
         TemplateVersionContext template = templateFor(submission);
         canonicalizeContext(
@@ -487,7 +500,9 @@ public class SubmissionUploads {
      * when the held copy was released or superseded after this upload was checked, its uid is real data by now. A
      * live upload is then saved again, in a second transaction, as the update of real data it has become (never held);
      * the phone is told the outcome of that save. A practice upload is never saved: it keeps the outcome it was checked
-     * with, and its copy is not kept.
+     * with, and its copy is not kept. When its assignment's team, org unit or activity changed between the checked
+     * save and the hold, the item is checked again, against the assignment as it is, once: a second move fails it, and
+     * the phone sends it again.
      */
     private <T> EntitySaveSummaryVM saveItem(
         TransactionTemplate perSubmission,
@@ -499,7 +514,16 @@ public class SubmissionUploads {
         Function<T, JsonNode> payloadOf) {
         EntitySaveSummaryVM checked = new EntitySaveSummaryVM();
         IntakeDecision decision = saveInTransaction(perSubmission, item, checked, save);
-        if (decision == null || !decision.held() || intake.hold(uidOf.apply(item), payloadOf.apply(item), decision)) {
+        HoldOutcome kept = holdIfHeld(item, decision, uidOf, payloadOf);
+        if (kept == HoldOutcome.MOVED) {
+            checked = new EntitySaveSummaryVM();
+            decision = saveInTransaction(perSubmission, item, checked, save);
+            kept = holdIfHeld(item, decision, uidOf, payloadOf);
+            if (kept == HoldOutcome.MOVED) {
+                throw new IllegalStateException("Its assignment moved twice while the upload was checked");
+            }
+        }
+        if (kept != HoldOutcome.FINAL) {
             return checked;
         }
         if (decision.holdReason() == HoldReason.PRACTICE) {
@@ -513,6 +537,13 @@ public class SubmissionUploads {
             throw new IllegalStateException("Held again after its held copy was decided");
         }
         return saved;
+    }
+
+    /** Keeps a held item ({@link SubmissionIntake#hold}); null when its checked save did not hold it. */
+    private <T> HoldOutcome holdIfHeld(
+        T item, IntakeDecision decision, Function<T, String> uidOf, Function<T, JsonNode> payloadOf) {
+        return decision == null || !decision.held()
+            ? null : intake.hold(uidOf.apply(item), payloadOf.apply(item), decision);
     }
 
     private static <T> IntakeDecision saveInTransaction(

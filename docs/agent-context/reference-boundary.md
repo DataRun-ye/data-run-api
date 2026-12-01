@@ -67,7 +67,9 @@ The legacy route is never held.
 - Reference definitions are request-only data. A selected field value remains
   one UID in submission `formData`.
 - Assignment activity and organization-unit mutation is rejected when it
-  would invalidate a Reference-enabled assignment scope.
+  would invalidate a Reference-enabled assignment scope (`E1123`,
+  `AssignmentScopeGuard`); an assignment with submissions keeps its team, org
+  unit and activity in any case (`E1124`).
 
 Production state, measured on the 2026-11-16 production clone: activity
 `xuWrotiHywD` (ITN 2026) has 13,861 village assignments created 2026-11-10/11,

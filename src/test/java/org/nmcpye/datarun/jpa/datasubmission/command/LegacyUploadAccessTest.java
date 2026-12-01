@@ -8,6 +8,7 @@ import org.nmcpye.datarun.common.enumeration.FormPermission;
 import org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
+import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictDetection;
@@ -95,6 +96,7 @@ class LegacyUploadAccessTest {
             mock(SubmissionIntake.class),
             new StoredSubmissionGuard(assignments, formAccess),
             mock(SubmissionLock.class),
+            mock(AssignmentLock.class),
             conflictDetectionOff());
     }
 
