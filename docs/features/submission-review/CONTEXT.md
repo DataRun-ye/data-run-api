@@ -189,8 +189,9 @@ One submission in a phone's upload, answered on its own: `updated`, or a refusal
 _Avoid_: phone row (a row is a repetition of a repeating section)
 
 **Uploader** (المُرسِل):
-The user whose phone sent a submission or a phone copy. A submission's creator is its stored `created_by`: the
-user who first sent it, or for a split-off the source's creator.
+The user whose phone sent a submission or a phone copy. A submission's creator is its stored creator, by user id
+(`created_by_user_id`; the `created_by` login only where that is empty): the user who first sent it, or for a
+split-off the source's creator.
 
 **Phone copy** (نسخة الهاتف):
 The whole document a phone sends again for a submission the server already holds. A conflict keeps it unapplied, as

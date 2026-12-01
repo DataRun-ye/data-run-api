@@ -326,7 +326,8 @@ the body names the source's new version.
 
 1. the key claim, the source's submission lock, `If-Match`;
 2. the new submission: a new id and a server-made uid (the v1 alias, known to no phone); the source's form, pinned
-   form version, entered times and creator (its stored `created_by`, the person who entered the rows); the
+   form version, entered times and creator (its stored `created_by_user_id` and `created_by`, the person who entered
+   the rows); the
    destination's placement; exactly the named top-level values, and the selected rows with their ids and nested
    rows; version 0, recorded as `CREATE`, command `SPLIT`, with detail `{splitFrom: {submission, version}, rows,
    topLevel, entriesOutsidePlacement}`; an outbox `SAVE` row;
@@ -403,8 +404,9 @@ proves that no upload item fails when a change commits between two reads.
 Phones send no version and must be answered `updated`; most re-sends are quick retries, and most later ones are
 identical. **The base version** of an uploader's copy is the newest revision whose state equals what they last sent:
 their `UPLOAD` or `LEGACY_UPLOAD` revisions; a `HELD_RELEASE` on their behalf; a plain `CONFLICT_ACCEPT` of their
-copy; or a live baseline, only when the uploader is the submission's creator: its stored `created_by`, compared as
-`StoredSubmissionGuard` compares it (engineering, 2026-11-25). Any other uploader has no base version of their own:
+copy; or a live baseline, only when the uploader is the submission's creator: its stored creator, compared as
+`StoredSubmissionGuard` compares it, by user id (`created_by_user_id`), and by the `created_by` login only where the
+submission has no creator id (engineering, 2026-11-25; by id since 2026-12-01). Any other uploader has no base version of their own:
 they never uploaded the submission, and it is older than the journal or someone else made it.
 
 **First,** a copy is tagged if any of its rows lacks an id, before any id is minted, on both upload routes.

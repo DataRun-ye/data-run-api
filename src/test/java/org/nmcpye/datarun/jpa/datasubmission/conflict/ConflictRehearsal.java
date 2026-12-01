@@ -641,7 +641,7 @@ public final class ConflictRehearsal implements AutoCloseable {
             "SELECT id FROM assignment WHERE uid = :assignment", Map.of("assignment", head.assignment()),
             String.class).stream().findFirst().orElse(null);
         return new StoredState(head.id(), head.version(), head.document(), head.deleted(), assignmentId,
-            head.status(), StoredSubmissionGuard.madeBy(head.asStored(), user(holder.login())));
+            head.status(), StoredSubmissionGuard.madeBy(head.asStored(), user(holder.userId(), holder.login())));
     }
 
     /** What the holder's phone sent with their revision, as phones name it: the assignment and the form version. */
@@ -659,8 +659,9 @@ public final class ConflictRehearsal implements AutoCloseable {
     // ------------------------------------------------------------------------------------------ reading
 
     /** A submission as the passes read it. */
-    private record Head(String id, String uid, String form, String createdBy, String lastModifiedBy,
-                        boolean deleted, String assignment, String document, long version, String status) {
+    private record Head(String id, String uid, String form, String createdBy, String createdByUserId,
+                        String lastModifiedBy, boolean deleted, String assignment, String document, long version,
+                        String status) {
 
         DataSubmission asStored() {
             DataSubmission stored = new DataSubmission();
@@ -668,6 +669,7 @@ public final class ConflictRehearsal implements AutoCloseable {
             stored.setUid(uid);
             stored.setForm(form);
             stored.setCreatedBy(createdBy);
+            stored.setCreatedByUserId(createdByUserId);
             return stored;
         }
     }
@@ -688,12 +690,14 @@ public final class ConflictRehearsal implements AutoCloseable {
 
     private Optional<Head> head(String id, boolean lock) {
         return jdbc.query("""
-                SELECT id, uid, template_uid, created_by, last_modified_by, coalesce(deleted, false) AS deleted,
+                SELECT id, uid, template_uid, created_by, created_by_user_id, last_modified_by,
+                       coalesce(deleted, false) AS deleted,
                        assignment_uid, form_data::text AS document, lock_version, status
                 FROM data_submission WHERE id = :id""" + (lock ? " FOR NO KEY UPDATE" : ""),
             Map.of("id", id),
             (row, n) -> new Head(row.getString("id"), row.getString("uid"), row.getString("template_uid"),
-                row.getString("created_by"), row.getString("last_modified_by"), row.getBoolean("deleted"),
+                row.getString("created_by"), row.getString("created_by_user_id"), row.getString("last_modified_by"),
+                row.getBoolean("deleted"),
                 row.getString("assignment_uid"), row.getString("document"), row.getLong("lock_version"),
                 row.getString("status"))).stream().findFirst();
     }
@@ -1018,14 +1022,17 @@ public final class ConflictRehearsal implements AutoCloseable {
         return switches;
     }
 
-    /** The uploader as detection sees them: only their login, by which it knows a creator. */
-    private static CurrentUserDetails user(String login) {
+    /** The uploader as detection sees them: their id and login, by which it knows a creator. */
+    private static CurrentUserDetails user(String userId, String login) {
         return (CurrentUserDetails) Proxy.newProxyInstance(CurrentUserDetails.class.getClassLoader(),
             new Class<?>[]{CurrentUserDetails.class}, (proxy, method, arguments) -> {
+                if (method.getName().equals("getId")) {
+                    return userId;
+                }
                 if (method.getName().equals("getUsername")) {
                     return login;
                 }
-                throw new UnsupportedOperationException("The rehearsal knows only the uploader's login");
+                throw new UnsupportedOperationException("The rehearsal knows only the uploader's id and login");
             });
     }
 
