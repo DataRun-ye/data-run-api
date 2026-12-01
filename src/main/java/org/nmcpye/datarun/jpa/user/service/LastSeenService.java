@@ -35,6 +35,8 @@ public class LastSeenService {
             app_version = COALESCE(EXCLUDED.app_version, public.user_last_seen.app_version),
             reference_version = COALESCE(EXCLUDED.reference_version, public.user_last_seen.reference_version)
         """;
+    static final String STATEMENT_TIMEOUT = "SET LOCAL statement_timeout = '30s'";
+    static final String LOCK_TIMEOUT = "SET LOCAL lock_timeout = '5s'";
     private static final int[] UPSERT_TYPES = {Types.VARCHAR, Types.TIMESTAMP, Types.VARCHAR, Types.INTEGER};
 
     private final JdbcTemplate jdbc;
@@ -58,7 +60,10 @@ public class LastSeenService {
         pendingUpdates.merge(userId, new Seen(when, appVersion, referenceVersion), Seen::merge);
     }
 
-    /** Runs every 2 minutes by default and flushes all pending updates in one batch. */
+    /**
+     * Runs every 2 minutes by default and flushes all pending updates in one batch, in its own transaction bounded by
+     * a 30 s statement timeout and a 5 s lock timeout, so a slow or locked table costs a scheduler thread seconds.
+     */
     @Scheduled(fixedRateString = "${application.last-seen.flush-interval:120000}")
     @Transactional
     public void flushBuffer() {
@@ -83,6 +88,8 @@ public class LastSeenService {
         }
 
         try {
+            jdbc.execute(STATEMENT_TIMEOUT);
+            jdbc.execute(LOCK_TIMEOUT);
             int[] results = jdbc.batchUpdate(UPSERT, batchArgs, UPSERT_TYPES);
             log.info("Batch updated last_seen for {} users.", results.length);
         } catch (Exception e) {
