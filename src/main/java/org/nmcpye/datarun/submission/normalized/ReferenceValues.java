@@ -49,7 +49,12 @@ import java.util.function.Function;
  */
 public final class ReferenceValues {
 
-    /** The ids that stored texts name, by kind; each map has an entry only for a text that names one row. */
+    /**
+     * The ids that stored texts name, by kind: an entry for each text that names a row, none for a text that names
+     * nothing. A uid and an id are each unique in their table, so a text names at most one row each way; a text that
+     * were one row's uid and another row's id would map to either, unchecked. A login names a user by the creator's
+     * rule, which finds one or none.
+     */
     public interface Lookup {
 
         /** The teams these texts name, by uid or by id. */

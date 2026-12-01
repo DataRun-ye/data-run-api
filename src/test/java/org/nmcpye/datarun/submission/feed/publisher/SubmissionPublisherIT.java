@@ -218,10 +218,6 @@ class SubmissionPublisherIT {
     }
 
     /**
-     * Outbox rows processed out of order: the newest change's row first, then the older ones, which find the head
-     * already held and write nothing.
-     */
-    /**
      * Placement after decision A3: a submission whose assignment names nothing is published without an assignment or a
      * team, and one whose org unit names nothing without a subject; only the activity is required.
      */
@@ -261,6 +257,10 @@ class SubmissionPublisherIT {
         assertThat(fixture.pending(migrated)).isEmpty();
     }
 
+    /**
+     * Outbox rows processed out of order: the newest change's row first, then the older ones, which find the head
+     * already held and write nothing.
+     */
     @Test
     void versionsNeverGoBackwards() {
         Ids submission = fixture.create(document("v0", 0));
