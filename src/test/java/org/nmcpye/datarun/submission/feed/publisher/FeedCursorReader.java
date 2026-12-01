@@ -66,8 +66,4 @@ final class FeedCursorReader {
         }
         return missed;
     }
-
-    long cursor() {
-        return Math.max(submissionCursor, rowCursor);
-    }
 }
