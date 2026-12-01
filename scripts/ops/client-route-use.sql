@@ -9,7 +9,9 @@
 --     POST /api/v1/dataSubmission/bulk #saveVersionedUpload (the upload with referenceVersion=1): two handlers on one
 --     path are two contracts. A request no route matched shows as its method, its first two path segments and, only
 --     after a version, custom or admin, its third, ids replaced by {id}, then "(no route matched)", with no handler:
---     an old client calling a removed route.
+--     an old client calling a removed route. It also covers requests on live routes that MVC refuses before any
+--     handler, with no pattern recorded: a method the route does not take (405), an Accept it cannot produce (406), a
+--     Content-Type it cannot read (415), and the OPTIONS MVC answers itself for a live route.
 --   - This report splits a route family into its route (method and pattern) and its handler, and groups by route,
 --     summing the route's handlers; query 2 shows them apart. A renamed handler method starts a new row in the table,
 --     and its route sums the old row and the new one.
@@ -17,8 +19,17 @@
 --     Dart SDK version, which maps to app releases; app_version comes from apps 6.1.0 and later.
 --   - request_count counts every request since first_seen, so a window tells which rows were last seen in it, never
 --     how many requests fell in it.
---   - Only requests with an account are recorded, and never the routes under /management.
 --   - A row not seen for 400 days is deleted, daily, so nothing here goes back further than 400 days.
+--
+-- What never shows here, so its absence proves nothing:
+--   - Requests without an account: the sign-in (POST /api/v1/authenticate), the token refresh (POST /api/v1/refresh)
+--     and the sign-in status (GET /api/v1/authenticate). Before either the sign-in or the refresh is retired, their
+--     callers need another source, such as the proxy's logs.
+--   - Requests the security chain refuses before the application (a bad or missing token, a URL rule's 401 or 403, a
+--     path outside the API), and the routes under /management.
+--   - Up to one flush window, 2 minutes by default, of requests at each restart: the buffer is in memory.
+--   - Requests past the buffer's limits (10,000 keys, 100 new keys per user per window) and those whose recording
+--     failed in the filter: each flush counts them in one WARN line of the application's log, not here.
 --
 -- Run it alone with psql, for example: psql -X -v ON_ERROR_STOP=1 -f scripts/ops/client-route-use.sql <database>
 -- One read-only transaction with small limits, ended by ROLLBACK. Each query is one or two scans of the table.
