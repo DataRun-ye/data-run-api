@@ -59,7 +59,7 @@ class ClientRouteUseRetentionTest {
         order.verify(jdbc).execute("SET LOCAL statement_timeout = '60s'");
         order.verify(jdbc).execute("SET LOCAL lock_timeout = '5s'");
         order.verify(jdbc).update(ClientRouteUseRetention.PURGE,
-            Instant.parse("2025-10-26T04:30:00Z").atOffset(ZoneOffset.UTC));
+            Instant.parse("2024-09-21T04:30:00Z").atOffset(ZoneOffset.UTC));
         verify(transactions).commit(any());
     }
 
