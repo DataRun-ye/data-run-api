@@ -21,9 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Reference values published as ids (contract 4, revised 2026-11-27), through the live publication: a single-select by
  * code, from another version's option set when the pinned version's lacks it; a multi-select stored as translated
- * labels and codes; a team stored by uid, an org unit by id, a list entry by uid, an activity by uid, a user by login
- * in other case; an entity, always kept apart; and what names nothing, kept whole in the container's unresolved values
- * and counted as a normalization flag. A form of its own, with option sets, created once; ids, codes, labels and
+ * labels and codes; a team, an org unit and a list entry each stored by uid and by id, an activity by uid, a user by
+ * login in other case; an entity, always kept apart; and what names nothing, kept whole in the container's unresolved
+ * values and counted as a normalization flag. A form of its own, with option sets, created once; ids, codes, labels and
  * values are invented.
  */
 @FeedPublisherIntegrationTest
@@ -244,6 +244,27 @@ class FeedReferencesIT {
         assertThat(String.valueOf(unresolved.get("field_values")) + unresolved.get("unresolved_values"))
             .as("no column holds the login").doesNotContain("nobody-here");
         assertThat(flagged(unknown)).isEqualTo(1);
+    }
+
+    /**
+     * The other stored form of each: a team by id, an org unit by uid, a list entry by id. Each resolver reads a row by
+     * its uid or its id, and both paths carry production's values (D4: 1,136 of the 1,801 team values by id).
+     */
+    @Test
+    void aTeamByIdAnOrgUnitByUidAndAListEntryByIdArePublishedAsIds() {
+        Ids submission = FeedFixture.nextIds();
+        fixture.createOfForm(submission, FORM_UID, VERSION_2_UID, """
+            {"main": {"fp_ref_team": "%s", "fp_ref_place": "%s", "fp_ref_entry": "fp-entry-1"}}"""
+            .formatted(FeedFixture.TEAM_ID, FeedFixture.ORG_UNIT_UID));
+
+        drain();
+
+        Map<String, Object> record = fixture.record(submission);
+        assertThat(parse(record.get("field_values"))).isEqualTo(parse("""
+            {"%s": "%s", "%s": "%s", "%s": "fp-entry-1"}""".formatted(TEAM, FeedFixture.TEAM_ID, PLACE,
+            FeedFixture.ORG_UNIT_ID, ENTRY)));
+        assertThat(record.get("unresolved_values")).isNull();
+        assertThat(flagged(submission)).isZero();
     }
 
     /** An empty text is no answer: published as no value, neither kept apart nor counted. */
