@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -223,12 +224,13 @@ class ClientRouteUseServiceTest {
     /** A client that varies its user agent or path cannot grow the buffer without bound; known keys still count. */
     @Test
     void aFullBufferStillCountsItsKeysAndReportsTheRequestsItCouldNotRecord() {
+        int perUser = ClientRouteUseService.MAX_NEW_KEYS_PER_USER;
         for (int i = 0; i < ClientRouteUseService.MAX_PENDING; i++) {
-            service.record(USER, MY_DETAILS, "agent " + i, null, T0);
+            service.record("user " + i / perUser, MY_DETAILS, "agent " + i, null, T0);
         }
-        service.record(USER, MY_DETAILS, "one agent too many", null, T0);
-        service.record(USER, MY_DETAILS, "one more", null, T0);
-        service.record(USER, MY_DETAILS, "agent 0", null, T0.plusSeconds(1));
+        service.record("a new user", MY_DETAILS, "one agent too many", null, T0);
+        service.record("a new user", MY_DETAILS, "one more", null, T0);
+        service.record("user 0", MY_DETAILS, "agent 0", null, T0.plusSeconds(1));
 
         List<Object[]> rows = flushedRows();
 
@@ -238,11 +240,41 @@ class ClientRouteUseServiceTest {
             .satisfies(row -> assertThat(row[6]).isEqualTo(2L));
         assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
             .extracting(ILoggingEvent::getFormattedMessage)
-            .containsExactly("Client route use: 2 requests were not recorded, the buffer was full (10000 entries)");
+            .containsExactly("Client route use: requests not recorded since the last flush: 2 with the buffer full "
+                + "(10000 keys), 0 past a user's 100 new keys");
 
-        service.record(USER, MY_DETAILS, "one agent too many", null, T0);
+        service.record("a new user", MY_DETAILS, "one agent too many", null, T0);
         service.flush();
         assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
             .as("after a flush the buffer takes new keys again").hasSize(1);
+    }
+
+    /**
+     * One user's client that varies its user agent or path adds at most 100 keys between two flushes, so it cannot
+     * crowd out the others; its keys already held still count, and after a flush it may add new ones again.
+     */
+    @Test
+    void aUserAddsAtMost100NewKeysBetweenTwoFlushes() {
+        int limit = ClientRouteUseService.MAX_NEW_KEYS_PER_USER;
+        for (int i = 0; i <= limit + 4; i++) {
+            service.record(USER, MY_DETAILS, "agent " + i, null, T0);
+        }
+        service.record(USER, MY_DETAILS, "agent 0", null, T0.plusSeconds(1));
+        service.record("01CLIENTROUTEUSE0000000002", MY_DETAILS, DART, null, T0);
+
+        List<Object[]> rows = flushedRows();
+
+        assertThat(rows).filteredOn(row -> row[0].equals(USER)).hasSize(limit);
+        assertThat(rows).filteredOn(row -> row[0].equals(USER) && row[2].equals("agent 0")).singleElement()
+            .satisfies(row -> assertThat(row[6]).isEqualTo(2L));
+        assertThat(rows).filteredOn(row -> row[0].equals("01CLIENTROUTEUSE0000000002")).hasSize(1);
+        assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
+            .extracting(ILoggingEvent::getFormattedMessage)
+            .containsExactly("Client route use: requests not recorded since the last flush: 0 with the buffer full "
+                + "(10000 keys), 5 past a user's 100 new keys");
+
+        service.record(USER, MY_DETAILS, "agent 104", null, T0);
+        service.flush();
+        verify(jdbc, times(2)).batchUpdate(anyString(), anyList(), any(int[].class));
     }
 }

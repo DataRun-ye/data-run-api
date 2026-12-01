@@ -40,10 +40,14 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>It is telemetry. Nothing here can fail a request. A flush that fails is logged at WARN and its batch is dropped,
  * never retried, and a restart loses what the buffer held. Between two flushes the buffer holds at most
- * {@value #MAX_PENDING} entries, so a client that varies its user agent or its path cannot exhaust memory: a request
- * that would add one more is counted, reported at the next flush, and not recorded. Rows grow with the distinct (user,
- * route family, user agent) seen, and {@link ClientRouteUseRetention} deletes a row 400 days after it was last
- * seen.</p>
+ * {@value #MAX_PENDING} keys, and a user adds at most {@value #MAX_NEW_KEYS_PER_USER} new ones, so a client that
+ * varies its user agent or its path can neither exhaust memory nor crowd out the others. A request beyond either
+ * limit is not recorded; it is counted and reported at the next flush, while requests on keys already held still
+ * count.</p>
+ *
+ * <p>Rows grow with the distinct (user, route family, user agent) seen: a user adds at most
+ * {@value #MAX_NEW_KEYS_PER_USER} per flush window, and {@link ClientRouteUseRetention} deletes a row 400 days after
+ * it was last seen. Nothing else bounds them: their number is not "tens of thousands at most", only usually so.</p>
  */
 @Service
 public class ClientRouteUseService {
@@ -52,8 +56,10 @@ public class ClientRouteUseService {
     public static final int ROUTE_FAMILY_LENGTH = 256;
     /** The longest user agent the table holds. */
     public static final int USER_AGENT_LENGTH = 256;
-    /** The most entries the buffer holds between two flushes. */
+    /** The most keys the buffer holds between two flushes. */
     static final int MAX_PENDING = 10_000;
+    /** The most keys one user adds to the buffer between two flushes. */
+    static final int MAX_NEW_KEYS_PER_USER = 100;
 
     private static final Logger log = LoggerFactory.getLogger(ClientRouteUseService.class);
 
@@ -77,7 +83,10 @@ public class ClientRouteUseService {
     private final TransactionTemplate transactions;
 
     private final Map<Key, Use> pending = new ConcurrentHashMap<>();
-    private final AtomicLong notRecorded = new AtomicLong();
+    /** The keys each user added since the last flush; a soft count, as two racing requests may both add one. */
+    private final Map<String, Integer> newKeys = new ConcurrentHashMap<>();
+    private final AtomicLong bufferFull = new AtomicLong();
+    private final AtomicLong pastUserLimit = new AtomicLong();
 
     /**
      * The transaction manager is resolved at the first flush: the filter that records here is created with the
@@ -98,21 +107,26 @@ public class ClientRouteUseService {
             return;
         }
         Key key = new Key(userId, routeFamily, userAgent == null ? "" : userAgent);
-        if (pending.size() >= MAX_PENDING && !pending.containsKey(key)) {
-            notRecorded.incrementAndGet();
+        Use use = new Use(at, at, 1, appVersion);
+        if (pending.computeIfPresent(key, (held, recorded) -> recorded.merge(use)) != null) {
             return;
         }
-        pending.merge(key, new Use(at, at, 1, appVersion), Use::merge);
+        if (pending.size() >= MAX_PENDING) {
+            bufferFull.incrementAndGet();
+            return;
+        }
+        if (newKeys.merge(userId, 1, Integer::sum) > MAX_NEW_KEYS_PER_USER) {
+            pastUserLimit.incrementAndGet();
+            return;
+        }
+        pending.merge(key, use, Use::merge);
     }
 
     /** Writes everything recorded since the last flush in one batch upsert, every 2 minutes by default. */
     @Scheduled(fixedRateString = "${application.client-route-use.flush-interval:120000}")
     public void flush() {
-        long skipped = notRecorded.getAndSet(0);
-        if (skipped > 0) {
-            log.warn("Client route use: {} requests were not recorded, the buffer was full ({} entries)", skipped,
-                MAX_PENDING);
-        }
+        newKeys.clear();
+        reportNotRecorded();
         Map<Key, Use> drained = new HashMap<>();
         for (Key key : pending.keySet()) {
             Use use = pending.remove(key);
@@ -132,6 +146,16 @@ public class ClientRouteUseService {
             log.debug("Client route use: flushed {} rows", rows.size());
         } catch (RuntimeException e) {
             log.warn("Client route use: dropped a batch of {} rows: {}", rows.size(), FailureShape.of(e));
+        }
+    }
+
+    /** One WARN line when requests since the last flush were not recorded, with how many and why. */
+    private void reportNotRecorded() {
+        long full = bufferFull.getAndSet(0);
+        long pastLimit = pastUserLimit.getAndSet(0);
+        if (full + pastLimit > 0) {
+            log.warn("Client route use: requests not recorded since the last flush: {} with the buffer full ({} keys), "
+                + "{} past a user's {} new keys", full, MAX_PENDING, pastLimit, MAX_NEW_KEYS_PER_USER);
         }
     }
 
