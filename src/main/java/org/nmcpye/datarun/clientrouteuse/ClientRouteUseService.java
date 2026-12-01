@@ -36,7 +36,8 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <p>A request pays only an in-memory merge. Every two minutes the buffer is flushed in one batch upsert, which sums
  * the counts, keeps the earliest first seen and the latest last seen, and keeps the stored app version when the batch
- * has none.</p>
+ * has none. It runs in its own transaction, which no autocommit pool would give it, bounded by a 30 s statement
+ * timeout and a 5 s lock timeout, so a slow or locked table costs a scheduler thread seconds, not minutes.</p>
  *
  * <p>It is telemetry. Nothing here can fail a request. A flush that fails is logged at WARN and its batch is dropped,
  * never retried, and a restart loses what the buffer held. Between two flushes the buffer holds at most
@@ -73,6 +74,9 @@ public class ClientRouteUseService {
             last_seen = GREATEST(EXCLUDED.last_seen, client_route_use.last_seen),
             request_count = client_route_use.request_count + EXCLUDED.request_count
         """;
+    /** A flush's bounds, set in its own transaction: no scheduler thread waits on a slow or locked database. */
+    static final String STATEMENT_TIMEOUT = "SET LOCAL statement_timeout = '30s'";
+    static final String LOCK_TIMEOUT = "SET LOCAL lock_timeout = '5s'";
     private static final int[] UPSERT_TYPES = {Types.VARCHAR, Types.VARCHAR, Types.VARCHAR, Types.VARCHAR,
         Types.TIMESTAMP_WITH_TIMEZONE, Types.TIMESTAMP_WITH_TIMEZONE, Types.BIGINT};
 
@@ -151,7 +155,11 @@ public class ClientRouteUseService {
         List<Object[]> rows = drained.entrySet().stream().sorted(Map.Entry.comparingByKey(KEY_ORDER))
             .map(ClientRouteUseService::row).toList();
         try {
-            transactions.executeWithoutResult(status -> jdbc.batchUpdate(UPSERT, rows, UPSERT_TYPES));
+            transactions.executeWithoutResult(status -> {
+                jdbc.execute(STATEMENT_TIMEOUT);
+                jdbc.execute(LOCK_TIMEOUT);
+                jdbc.batchUpdate(UPSERT, rows, UPSERT_TYPES);
+            });
             log.debug("Client route use: flushed {} rows", rows.size());
         } catch (RuntimeException e) {
             log.warn("Client route use: dropped a batch of {} rows: {}", rows.size(), FailureShape.of(e));

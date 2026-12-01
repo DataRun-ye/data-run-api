@@ -3,15 +3,22 @@ package org.nmcpye.datarun.clientrouteuse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.nmcpye.datarun.IntegrationTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,6 +39,15 @@ class ClientRouteUseServiceIT {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Value("${spring.datasource.url}")
+    private String url;
+
+    @Value("${spring.datasource.username}")
+    private String username;
+
+    @Value("${spring.datasource.password}")
+    private String password;
 
     /** Its own buffer, so no request another test made is flushed with these. */
     private ClientRouteUseService service;
@@ -101,5 +117,32 @@ class ClientRouteUseServiceIT {
         service.flush();
 
         assertThat(rows()).singleElement().satisfies(row -> assertThat(row).startsWith(family + " | " + agent + " | "));
+    }
+
+    /**
+     * A row another transaction holds: the flush gives up at its 5 s lock timeout instead of waiting, and drops its
+     * batch; the row keeps what it had. The holder connects outside the test pool, which has one connection.
+     */
+    @Test
+    @Timeout(value = 60, unit = TimeUnit.SECONDS)
+    void aFlushThatMeetsALockedRowGivesUpAtItsLockTimeout() throws Exception {
+        service.record(USER, MY_DETAILS, DART, null, T0);
+        service.flush();
+
+        try (Connection holder = DriverManager.getConnection(url, username, password)) {
+            holder.setAutoCommit(false);
+            try (Statement statement = holder.createStatement()) {
+                statement.execute("SELECT 1 FROM telemetry.client_route_use WHERE user_id = '" + USER + "' FOR UPDATE");
+            }
+            service.record(USER, MY_DETAILS, DART, null, T0.plusSeconds(60));
+            long start = System.nanoTime();
+            service.flush();
+            Duration waited = Duration.ofNanos(System.nanoTime() - start);
+            holder.rollback();
+
+            assertThat(waited).isBetween(Duration.ofSeconds(4), Duration.ofSeconds(30));
+        }
+        assertThat(rows()).containsExactly(
+            MY_DETAILS + " | " + DART + " | null | 2026-11-27T08:00:00Z | 2026-11-27T08:00:00Z | 1");
     }
 }

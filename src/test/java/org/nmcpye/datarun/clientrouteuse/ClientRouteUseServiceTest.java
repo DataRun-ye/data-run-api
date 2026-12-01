@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -89,6 +91,18 @@ class ClientRouteUseServiceTest {
         assertThat(rows.get(0)).containsExactly(USER, MY_DETAILS, DART, "6.1.2+60", utc(T0), utc(T0.plusSeconds(120)),
             3L);
         verify(transactions).commit(any());
+    }
+
+    @Test
+    void aFlushSetsItsStatementAndLockTimeoutsBeforeItsBatch() {
+        service.record(USER, MY_DETAILS, DART, null, T0);
+
+        flushedRows();
+
+        InOrder order = inOrder(jdbc);
+        order.verify(jdbc).execute("SET LOCAL statement_timeout = '30s'");
+        order.verify(jdbc).execute("SET LOCAL lock_timeout = '5s'");
+        order.verify(jdbc).batchUpdate(eq(ClientRouteUseService.UPSERT), anyList(), any(int[].class));
     }
 
     @Test
