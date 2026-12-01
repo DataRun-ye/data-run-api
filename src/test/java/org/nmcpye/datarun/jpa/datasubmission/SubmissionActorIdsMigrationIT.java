@@ -35,8 +35,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The actor-id changesets against PostgreSQL, as production meets them: a fresh database is migrated up to just before
  * the first of them, given users, submissions with their revisions and outbox rows, and held uploads the way the
- * application leaves them, then migrated the rest of the way. The tests read which user each stored login resolved to, and compare every
- * table, the new columns left out, before and after: the backfill changes nothing else and writes no change row.
+ * application leaves them, then migrated the rest of the way. The tests read which user each submission is credited to
+ * (the uploader its journal's CREATE revision names, else its stored login's user) and which user each held upload's
+ * logins resolved to, and compare every table, the new columns left out, before and after: the backfill changes nothing
+ * else and writes no change row.
  */
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class SubmissionActorIdsMigrationIT {
@@ -66,6 +68,11 @@ class SubmissionActorIdsMigrationIT {
     private static String twinLower;
     private static String twinUpper;
     private static String admin;
+    /** Renamed after their upload: the stored login is the one they had then. */
+    private static String renamedCreator;
+    /** Uploaded under a login they gave up; {@link #newHolder} has it now. */
+    private static String formerHolder;
+    private static String newHolder;
 
     private static String exact;
     private static String caseOnly;
@@ -73,6 +80,9 @@ class SubmissionActorIdsMigrationIT {
     private static String ambiguous;
     private static String noUser;
     private static String released;
+    private static String renamedBeforeDeploy;
+    private static String reusedLogin;
+    private static String splitOff;
     private static List<String> seeded;
 
     private static String heldExact;
@@ -97,6 +107,9 @@ class SubmissionActorIdsMigrationIT {
         twinLower = user("twin");
         twinUpper = user("TWIN");
         admin = user("an-admin");
+        renamedCreator = user("renamed-since");
+        formerHolder = user("gave-up-a-login");
+        newHolder = user("reused-login");
 
         exact = submission("field-one", 0, false);
         revision(exact, 0, null, "CREATE", "UPLOAD", fieldOne, null, null);
@@ -119,7 +132,21 @@ class SubmissionActorIdsMigrationIT {
         revision(released, 0, null, "CREATE", "HELD_RELEASE", admin, null, fieldOne);
         outbox(released, 0, "SAVE");
 
-        seeded = List.of(exact, caseOnly, exactAmongTwins, ambiguous, noUser, released);
+        renamedBeforeDeploy = submission("login-before-rename", 0, false);
+        revision(renamedBeforeDeploy, 0, null, "CREATE", "UPLOAD", renamedCreator, null, null);
+        outbox(renamedBeforeDeploy, 0, "SAVE");
+
+        reusedLogin = submission("reused-login", 0, false);
+        revision(reusedLogin, 0, null, "CREATE", "LEGACY_UPLOAD", formerHolder, null, null);
+        outbox(reusedLogin, 0, "SAVE");
+
+        // A split-off keeps its source's creator login; its CREATE revision names the reviewer who split it.
+        splitOff = submission("field-one", 0, false);
+        revision(splitOff, 0, null, "CREATE", "SPLIT", admin, null, null);
+        outbox(splitOff, 0, "SAVE");
+
+        seeded = List.of(exact, caseOnly, exactAmongTwins, ambiguous, noUser, released, renamedBeforeDeploy, reusedLogin,
+            splitOff);
 
         heldExact = held("field-one", "HELD", null);
         heldDecided = held("FIELD-TWO", "RELEASED", "an-admin");
@@ -138,33 +165,72 @@ class SubmissionActorIdsMigrationIT {
     // ---------------------------------------------------------------- data_submission.created_by_user_id
 
     @Test
-    void eachCreatorIsTheExactLoginElseTheOneCaseInsensitiveMatchElseNull() {
+    void eachCreatorIsTheJournalsUploaderElseTheExactLoginElseTheOneCaseInsensitiveMatchElseNull() {
         assertThat(creators()).containsExactlyInAnyOrderEntriesOf(Map.of(
             exact, fieldOne,
             caseOnly, capitalised,
             exactAmongTwins, twinUpper,
             ambiguous, "NULL: two users match it ignoring case",
             noUser, "NULL: no user has the login",
-            released, fieldOne));
+            released, fieldOne,
+            renamedBeforeDeploy, renamedCreator,
+            reusedLogin, formerHolder,
+            splitOff, fieldOne));
     }
 
-    /** A release's creator is the uploader its revision acts for, not the admin: the login says so too. */
+    /**
+     * Where the journal's CREATE revision names the uploader, the creator is that user: for a release the uploader it
+     * acts for, not the admin.
+     */
     @Test
     void theBackfillAgreesWithTheJournalWhereTheJournalNamesTheUploader() {
         List<String> disagreeing = named.queryForList("""
             SELECT s.id FROM data_submission s
             JOIN journal.submission_revision r ON r.submission_id = s.id AND r.kind = 'CREATE'
             WHERE s.id IN (:ids)
+              AND r.command IN ('UPLOAD', 'LEGACY_UPLOAD', 'HELD_RELEASE', 'CONFLICT_ACCEPT')
               AND s.created_by_user_id IS DISTINCT FROM coalesce(r.on_behalf_of_user_id, r.actor_user_id)""",
             Map.of("ids", seeded), String.class);
         assertThat(disagreeing).isEmpty();
     }
 
+    /** Renamed before the deploy: the stored login names no one now, and the journal still names the creator. */
+    @Test
+    void aCreatorRenamedBeforeTheDeployIsFilledFromTheJournal() {
+        assertThat(count("SELECT count(*) FROM app_user WHERE lower(login) = 'login-before-rename'", Map.of()))
+            .as("no user has the stored login now").isZero();
+        assertThat(creatorLogin(renamedBeforeDeploy)).as("the creator, by their login now").isEqualTo("renamed-since");
+        assertThat(creators()).containsEntry(renamedBeforeDeploy, renamedCreator);
+    }
+
+    /** The stored login is someone else's now: the journal names the creator, and the login's new holder is not it. */
+    @Test
+    void aLoginNowHeldBySomeoneElseIsNeverCreditedWhenTheJournalNamesTheCreator() {
+        assertThat(db.queryForObject("SELECT id FROM app_user WHERE login = 'reused-login'", String.class))
+            .as("the stored login names another user now").isEqualTo(newHolder);
+        assertThat(creatorLogin(reusedLogin)).as("the creator, by their login now").isEqualTo("gave-up-a-login");
+        assertThat(creators()).containsEntry(reusedLogin, formerHolder);
+        assertThat(count("SELECT count(*) FROM data_submission WHERE created_by_user_id = :id", Map.of("id", newHolder)))
+            .as("the login's new holder is credited with nothing").isZero();
+    }
+
+    /**
+     * A CREATE revision of a command that does not create for an uploader (a split-off's names the reviewer) is not
+     * read as the creator: the stored login is.
+     */
+    @Test
+    void aCreateThatNamesNoUploaderLeavesTheCreatorToTheLogin() {
+        assertThat(creatorLogin(splitOff)).as("the creator, by their login now").isEqualTo("field-one");
+        assertThat(creators()).containsEntry(splitOff, fieldOne);
+        assertThat(count("SELECT count(*) FROM data_submission WHERE created_by_user_id = :id", Map.of("id", admin)))
+            .as("the reviewer who split it is credited with nothing").isZero();
+    }
+
     @Test
     void theBackfillChangesNothingElseAndWritesNoChangeRow() {
         assertThat(after).as("every table, the new columns left out").isEqualTo(before);
-        assertThat(after.get("journal.submission_revision")).startsWith("6 ");
-        assertThat(after.get("public.outbox")).startsWith("3 ");
+        assertThat(after.get("journal.submission_revision")).startsWith("9 ");
+        assertThat(after.get("public.outbox")).startsWith("6 ");
         assertThat(count("""
             SELECT count(*) FROM data_submission s
             WHERE s.id IN (:ids)
@@ -225,7 +291,8 @@ class SubmissionActorIdsMigrationIT {
         migrate(false);
         assertThat(contents()).isEqualTo(after);
         assertThat(creators()).containsEntry(exact, fieldOne).containsEntry(released, fieldOne)
-            .containsEntry(caseOnly, capitalised);
+            .containsEntry(caseOnly, capitalised).containsEntry(renamedBeforeDeploy, renamedCreator)
+            .containsEntry(reusedLogin, formerHolder);
         assertThat(heldUsers()).containsEntry(heldDecided, capitalised + " " + admin);
     }
 
@@ -254,6 +321,13 @@ class SubmissionActorIdsMigrationIT {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** The login, now, of the user the submission is credited to; null when it is credited to no one. */
+    private static String creatorLogin(String submissionId) {
+        return db.queryForObject("""
+            SELECT u.login FROM data_submission s LEFT JOIN app_user u ON u.id = s.created_by_user_id WHERE s.id = ?""",
+            String.class, submissionId);
+    }
 
     /** Each seeded held upload's uploader and decider ids, '-' for none. */
     private static Map<String, String> heldUsers() {

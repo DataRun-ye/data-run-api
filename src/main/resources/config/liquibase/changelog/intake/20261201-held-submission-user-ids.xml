@@ -12,10 +12,11 @@
       lose both. A release replays the upload as its uploader, whom it finds by this id, and by the login only where
       the id is NULL.
 
-      Filled once here from the logins, as data_submission.created_by_user_id is (20261201-01): the user whose login
-      is exactly the stored one, else the one user whose login equals it ignoring case; otherwise NULL. From then on
-      the application writes submitted_by_user_id whenever it keeps a held upload (a re-send refreshes it with the
-      login), and decided_by_user_id with every decision.
+      Filled once here from the logins, by the rule data_submission.created_by_user_id (20261201-01) falls back to
+      where the journal does not name the uploader: a held upload has no journal, so its logins are the only source.
+      The user whose login is exactly the stored one, else the one user whose login equals it ignoring case; otherwise
+      NULL. From then on the application writes submitted_by_user_id whenever it keeps a held upload (a re-send
+      refreshes it with the login), and decided_by_user_id with every decision.
 
       The backfill changes nothing else: last_modified_date, which every decision compares to the value it read, stays
       as it is, so a decision read before the deploy still applies. held_submission has no trigger, and nothing reads

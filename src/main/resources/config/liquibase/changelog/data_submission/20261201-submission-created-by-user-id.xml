@@ -10,19 +10,25 @@
       A submission's creator by durable id: data_submission.created_by_user_id, an app_user.id, beside created_by, the
       login JPA auditing writes. Attribution by login breaks when a login is renamed; the feed reads the creator by id.
 
-      Filled once here from created_by: the user whose login is exactly the stored one, else the one user whose login
-      equals it ignoring case. A login that several users match ignoring case, or none, stays NULL, as does a NULL
-      login; the submissions migrated from MongoDB are expected to stay NULL. From then on the application writes the
-      column once, when it creates a submission (DefaultDataSubmissionService.upsert), from the uploader's id: the
-      phone's user, or for a held release the original uploader. No write changes it afterwards (updatable = false).
+      Filled once here, from the journal first. A submission whose CREATE revision names its uploader is credited to
+      that user, whatever created_by says: the revision names them by id (on_behalf_of_user_id for a held release or
+      an accepted conflict, else actor_user_id), so a creator renamed before this deploy, or a login since taken by
+      someone else, does not mislead it. Those are the commands that create a submission for its uploader (UPLOAD,
+      LEGACY_UPLOAD, HELD_RELEASE, CONFLICT_ACCEPT; RevisionContext.uploaderUserId names the same user); a CREATE by
+      any other command, such as a split-off, whose revision names the reviewer, is left to its login.
+      Then, for the rows still without an id (older than the journal, or created by another command), from created_by:
+      the user whose login is exactly the stored one, else the one user whose login equals it ignoring case. A login
+      that several users match ignoring case, or none, stays NULL, as does a NULL login; the submissions migrated from
+      MongoDB are expected to stay NULL. From then on the application writes the column once, when it creates a
+      submission (DefaultDataSubmissionService.upsert), from the uploader's id: the phone's user, or for a held release
+      the original uploader. No write changes it afterwards (updatable = false).
 
       The backfill changes nothing else. It is SQL, outside JPA's @Version and auditing: lock_version, created_date,
-      last_modified_date and last_modified_by stay as they are. It writes no revision, outbox, tall, events or feed
-      row: the only triggers in the database are the journal's, on journal.submission_revision. The creator is fixed
-      at creation and is not part of the state a revision records (journal.submission_revision_metadata leaves the
-      login audit columns out; each CREATE revision since step C names the uploader by id), so this is not a data
-      repair of a submission's state, and the reconciliation check (integrity check 11) reads the same before and
-      after.
+      last_modified_date and last_modified_by stay as they are. It reads the journal and writes no revision, outbox,
+      tall, events or feed row: the only triggers in the database are the journal's, on journal.submission_revision.
+      The creator is fixed at creation and is not part of the state a revision records
+      (journal.submission_revision_metadata leaves the login audit columns out), so this is not a data repair of a
+      submission's state, and the reconciliation check (integrity check 11) reads the same before and after.
 
       Foreign key to app_user, as the journal's actor_user_id has. A user with a submission attributed to them cannot
       be hard-deleted; deleting a user already fails for anyone in a team (team_user), named in the journal, or with
@@ -40,21 +46,28 @@
         <sql>ALTER TABLE data_submission ADD COLUMN created_by_user_id varchar(26)</sql>
         <sql>
             UPDATE data_submission s
+            SET created_by_user_id = coalesce(r.on_behalf_of_user_id, r.actor_user_id)
+            FROM journal.submission_revision r
+            WHERE r.submission_id = s.id AND r.kind = 'CREATE'
+              AND r.command IN ('UPLOAD', 'LEGACY_UPLOAD', 'HELD_RELEASE', 'CONFLICT_ACCEPT')
+        </sql>
+        <sql>
+            UPDATE data_submission s
             SET created_by_user_id = r.user_id
             FROM (SELECT l.login,
                          coalesce((SELECT u.id FROM app_user u WHERE u.login = l.login),
                                   (SELECT min(u.id) FROM app_user u WHERE lower(u.login) = lower(l.login)
                                    HAVING count(*) = 1)) AS user_id
                   FROM (SELECT DISTINCT created_by AS login FROM data_submission
-                        WHERE created_by IS NOT NULL) l) r
-            WHERE s.created_by = r.login AND r.user_id IS NOT NULL
+                        WHERE created_by IS NOT NULL AND created_by_user_id IS NULL) l) r
+            WHERE s.created_by = r.login AND r.user_id IS NOT NULL AND s.created_by_user_id IS NULL
         </sql>
         <sql>
             ALTER TABLE data_submission ADD CONSTRAINT fk_data_submission_created_by_user
                 FOREIGN KEY (created_by_user_id) REFERENCES app_user (id)
         </sql>
         <sql>
-            COMMENT ON COLUMN data_submission.created_by_user_id IS 'The creator''s app_user.id: the uploader, or for a held release the original uploader. Written once at creation; filled for older rows from created_by (the exact login, else the one case-insensitive match); NULL where that login resolved to no single user.'
+            COMMENT ON COLUMN data_submission.created_by_user_id IS 'The creator''s app_user.id: the uploader, or for a held release the original uploader. Written once at creation; filled for older rows from the journal''s CREATE revision where it names the uploader, else from created_by (the exact login, else the one case-insensitive match); NULL where neither named a single user.'
         </sql>
         <rollback>
             <sql>SET LOCAL lock_timeout = '30s'</sql>

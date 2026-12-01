@@ -66,10 +66,11 @@ public class StoredSubmissionGuard {
 
     /**
      * Whether the user made the stored record: its creator's id, the stored {@code created_by_user_id}, is the user's
-     * id, whatever their login is now. Only a record without that id (its login resolved to no single user when the
-     * ids were added, or a release without them created it) is compared by login: the stored {@code created_by} is
-     * the user's login, whatever its case. A record whose creator is unknown counts as another user's. Conflict
-     * detection asks the same question, through this one test, to give a baseline to its creator only.
+     * id, whatever their login is now. Only a record without that id (neither its journal nor its login named a
+     * single user when the ids were added, or a release without them created it) is compared by login: the stored
+     * {@code created_by} is the user's login, whatever its case. A record whose creator is unknown counts as another
+     * user's. Conflict detection asks the same question, through this one test, to give a baseline to its creator
+     * only.
      */
     public static boolean madeBy(DataSubmission stored, CurrentUserDetails user) {
         if (stored.getCreatedByUserId() != null) {
