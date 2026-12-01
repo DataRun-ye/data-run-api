@@ -20,8 +20,11 @@
       Only before a first publication has completed: once downstream reads the feed, its contract changes additively
       only (contract 10), so the precondition halts the migration otherwise. Records written in the old shape (none in
       production, where the feed has never been switched on) are removed, with what describes them: their
-      normalization flags, the republish marks and a first publication under way. Pending changes stay, and are
-      published in the new shape. The first publication then writes every head.
+      normalization flags, the republish marks and a first publication under way. A first publication removed here
+      does not start again by itself: an operator starts it again (/management/feedpublication), and it writes every
+      head. Pending changes stay and are published in the new shape when retried; dead ones stay dead, and counted,
+      until a publication of their submission removes them. feed.freshness keeps its values until the publisher next
+      writes them.
 
       Rollback: the same the other way. Records in the new shape are removed, the old columns come back (org_unit_id
       at the end of the table, which the contract does not order), and the first publication is no longer complete.

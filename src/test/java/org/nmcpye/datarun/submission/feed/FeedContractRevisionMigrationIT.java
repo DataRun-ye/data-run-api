@@ -127,7 +127,9 @@ class FeedContractRevisionMigrationIT {
         assertThat(count("feed.submission_row")).isZero();
         assertThat(count("feed_ops.normalization_flags")).isZero();
         assertThat(count("feed_ops.republish")).isZero();
-        assertThat(count("feed_ops.first_publication")).as("a first publication under way starts again").isZero();
+        assertThat(count("feed_ops.first_publication"))
+            .as("a first publication under way is removed; it does not restart by itself, an operator starts it again")
+            .isZero();
         assertThat(count("feed_ops.pending")).as("pending changes stay, published in the new shape").isEqualTo(1);
         assertThat(columns("submission")).containsExactly(
             "activity_id NO", "assignment_id YES", "created_by_user_id YES", "subject_id YES", "subject_type YES",
