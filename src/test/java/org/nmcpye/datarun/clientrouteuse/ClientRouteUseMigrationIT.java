@@ -117,7 +117,7 @@ class ClientRouteUseMigrationIT {
             SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'pk_client_route_use'""",
             String.class)).isEqualTo("PRIMARY KEY (user_id, route_family, user_agent)");
         assertThat(db.queryForObject("SELECT obj_description('telemetry'::regnamespace, 'pg_namespace')",
-            String.class)).contains("never part of the analytics copy");
+            String.class)).contains("DataRun publishes data only through schema feed");
         assertThat(db.queryForObject("SELECT obj_description('telemetry.client_route_use'::regclass)", String.class))
             .contains("Telemetry");
         assertThat(db.queryForObject("SELECT col_description('telemetry.client_route_use'::regclass, 2)",
