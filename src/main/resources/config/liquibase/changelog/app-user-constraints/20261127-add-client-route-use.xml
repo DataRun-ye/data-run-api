@@ -23,9 +23,9 @@
       {id}, then the mark (no route matched).
       user_agent is '' when a request sent none, so it can sit in the key.
 
-      Rows grow only with distinct (user, route family, user agent): tens of thousands at most, so nothing purges
-      them. No foreign key, as for user_last_seen: the flush takes no lock on app_user, and an account deleted
-      between a request and the flush cannot fail a batch.
+      Rows grow with the distinct (user, route family, user agent) seen; the application deletes a row 400 days after
+      it was last seen (ClientRouteUseRetention), daily. No foreign key, as for user_last_seen: the flush takes no
+      lock on app_user, and an account deleted between a request and the flush cannot fail a batch.
 
       Additive only: a new schema and its one table, nothing existing is touched. Rollback drops the table with its
       rows, which are telemetry, then the schema; DROP SCHEMA without CASCADE refuses if anything else was put there.

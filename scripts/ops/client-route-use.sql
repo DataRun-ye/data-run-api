@@ -18,10 +18,10 @@
 --   - request_count counts every request since first_seen, so a window tells which rows were last seen in it, never
 --     how many requests fell in it.
 --   - Only requests with an account are recorded, and never the routes under /management.
+--   - A row not seen for 400 days is deleted, daily, so nothing here goes back further than 400 days.
 --
 -- Run it alone with psql, for example: psql -X -v ON_ERROR_STOP=1 -f scripts/ops/client-route-use.sql <database>
--- One read-only transaction with small limits, ended by ROLLBACK. The table holds tens of thousands of rows at most,
--- so each query is one or two scans of it.
+-- One read-only transaction with small limits, ended by ROLLBACK. Each query is one or two scans of the table.
 
 \set QUIET on
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
@@ -74,13 +74,13 @@ ORDER BY route, handler, user_agent, app_version;
 SELECT user_agent,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '90 days') AS users_90d,
-       count(DISTINCT user_id) AS users_since_recording_began,
+       count(DISTINCT user_id) AS users_400d,
        count(DISTINCT split_part(route_family, ' #', 1)) AS routes,
        sum(request_count) AS requests_since_first_seen,
        max(last_seen) AS last_seen
 FROM telemetry.client_route_use
 GROUP BY user_agent
-ORDER BY users_30d DESC, users_since_recording_began DESC, user_agent;
+ORDER BY users_30d DESC, users_400d DESC, user_agent;
 
 \echo '4. Routes called with no user agent (the admin''s C# tool sends none)'
 SELECT user_id,

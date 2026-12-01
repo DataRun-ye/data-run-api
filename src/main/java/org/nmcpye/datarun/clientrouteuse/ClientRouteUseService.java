@@ -41,8 +41,9 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>It is telemetry. Nothing here can fail a request. A flush that fails is logged at WARN and its batch is dropped,
  * never retried, and a restart loses what the buffer held. Between two flushes the buffer holds at most
  * {@value #MAX_PENDING} entries, so a client that varies its user agent or its path cannot exhaust memory: a request
- * that would add one more is counted, reported at the next flush, and not recorded. Rows grow only with distinct (user,
- * route family, user agent), tens of thousands at most, so nothing purges them yet.</p>
+ * that would add one more is counted, reported at the next flush, and not recorded. Rows grow with the distinct (user,
+ * route family, user agent) seen, and {@link ClientRouteUseRetention} deletes a row 400 days after it was last
+ * seen.</p>
  */
 @Service
 public class ClientRouteUseService {
