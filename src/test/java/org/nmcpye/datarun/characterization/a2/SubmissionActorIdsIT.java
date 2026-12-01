@@ -4,12 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.security.CurrentUserDetails;
+import org.nmcpye.datarun.security.DomainUserDetailsService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.nmcpye.datarun.characterization.a2.A2Payloads.BULK_LEGACY;
 import static org.nmcpye.datarun.characterization.a2.A2Payloads.Group.G0;
 import static org.nmcpye.datarun.characterization.a2.A2Payloads.Group.G3;
@@ -36,6 +42,9 @@ class SubmissionActorIdsIT extends A2GoldenSupport {
     private static final String FIELD_1_ID = "a2-user-field1";
     private static final String FIELD_2_ID = "a2-user-field2";
     private static final String ADMIN_ID = "1";
+
+    @Autowired
+    private DomainUserDetailsService users;
 
     private Map<String, Object> stored(String uid) {
         return jdbc.queryForMap("SELECT created_by, created_by_user_id FROM data_submission WHERE uid = :uid",
@@ -124,6 +133,64 @@ class SubmissionActorIdsIT extends A2GoldenSupport {
         assertThat(heldUsers(uid)).containsEntry("state", "DISCARDED")
             .containsEntry("submitted_by", FIELD_2).containsEntry("submitted_by_user_id", FIELD_2_ID)
             .containsEntry("decided_by", ADMIN).containsEntry("decided_by_user_id", ADMIN_ID);
+    }
+
+    /** A release replays the upload as the user with the stored id, even when the stored login names no one now. */
+    @Test
+    void aReleaseFindsItsUploaderByIdWhateverTheStoredLoginSays() {
+        String uid = uid("idsById");
+        ObjectNode release = NODES.objectNode();
+        release.set("uids", NODES.arrayNode().add(uid));
+
+        Scenario scenario = scenario("IDS-BY-ID", "a held upload whose stored login is stale, released")
+            .goLive("campaign", null, null, "2099-01-01T00:00:00Z")
+            .upload("held before the go-live", G3, FIELD_1, item(G3, uid, FORM_A, version("FORM_A.v1"),
+                ASSIGN_T1_V1, ordinary(G3, uid, "held", "item one", "sub one", 1)))
+            .sql("its stored login names no user now, as after a rename",
+                "UPDATE held_submission SET submitted_by = 'a2-renamed-away' WHERE uid = :uid", Map.of("uid", uid))
+            .call("the admin releases it", "POST", RELEASE, ADMIN, release);
+
+        assertThat(scenario.lastBody().path("released").toString()).contains(uid);
+        assertThat(heldUsers(uid)).containsEntry("state", "RELEASED");
+        assertThat(stored(uid)).as("replayed as the user with the id, under their login now")
+            .containsEntry("created_by", FIELD_1).containsEntry("created_by_user_id", FIELD_1_ID);
+    }
+
+    /** An upload kept without the uploader's id (older, or its login resolved to no single user): found by login. */
+    @Test
+    void aReleaseFindsItsUploaderByLoginWhereTheIdIsNull() {
+        String uid = uid("idsByLgn");
+        ObjectNode release = NODES.objectNode();
+        release.set("uids", NODES.arrayNode().add(uid));
+
+        Scenario scenario = scenario("IDS-BY-LOGIN", "a held upload without its uploader's id, released")
+            .goLive("campaign", null, null, "2099-01-01T00:00:00Z")
+            .upload("held before the go-live", G3, FIELD_1, item(G3, uid, FORM_A, version("FORM_A.v1"),
+                ASSIGN_T1_V1, ordinary(G3, uid, "held", "item one", "sub one", 1)))
+            .sql("its uploader's id is NULL, as for an upload the backfill could not resolve",
+                "UPDATE held_submission SET submitted_by_user_id = NULL WHERE uid = :uid", Map.of("uid", uid))
+            .call("the admin releases it", "POST", RELEASE, ADMIN, release);
+
+        assertThat(scenario.lastBody().path("released").toString()).contains(uid);
+        assertThat(stored(uid)).containsEntry("created_by", FIELD_1).containsEntry("created_by_user_id", FIELD_1_ID);
+    }
+
+    /** The lookup by id builds the user as the lookup by login does: authorities and access. */
+    @Test
+    void theLookupByIdLoadsTheUserAsTheLoginDoes() {
+        CurrentUserDetails byId = (CurrentUserDetails) users.loadUserById(FIELD_1_ID);
+        CurrentUserDetails byLogin = (CurrentUserDetails) users.loadUserByUsername(FIELD_1);
+        CurrentUserDetails admin = (CurrentUserDetails) users.loadUserById(ADMIN_ID);
+
+        assertThat(byId.getUsername()).isEqualTo(FIELD_1);
+        assertThat(byId.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+            .containsExactlyInAnyOrderElementsOf(byLogin.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).toList());
+        assertThat(byId.getUserTeamsUIDs()).isNotEmpty().isEqualTo(byLogin.getUserTeamsUIDs());
+        assertThat(byId.getFormAccess()).isNotEmpty().containsExactlyInAnyOrderElementsOf(byLogin.getFormAccess());
+        assertThat(admin.getUsername()).isEqualTo(ADMIN);
+        assertThat(admin.isSuper()).isTrue();
+        assertThatThrownBy(() -> users.loadUserById("a2-no-such-user")).isInstanceOf(UsernameNotFoundException.class);
     }
 
     private Map<String, Object> heldUsers(String uid) {

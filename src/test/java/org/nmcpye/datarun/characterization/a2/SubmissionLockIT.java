@@ -249,9 +249,9 @@ class SubmissionLockIT extends A2GoldenSupport {
         DomainUserDetailsService liveCopyLandsFirst = new DomainUserDetailsService(userRepository,
             currentUserDetailsService) {
             @Override
-            public UserDetails loadUserByUsername(String login) {
+            public UserDetails loadUserById(String id) {
                 assertThat(phoneAnswer(uploadOrFail(formA(G3, uid, "live copy")))).isEqualTo(created(uid));
-                return users.loadUserByUsername(login);
+                return users.loadUserById(id);
             }
         };
         HeldSubmissionDecisions decisions = new HeldSubmissionDecisions(heldSubmissions, goLiveRuleService,

@@ -9,7 +9,8 @@
     <!--
       A held upload's uploader and the admin who decided it, by durable id: held_submission.submitted_by_user_id and
       decided_by_user_id, app_user ids, beside submitted_by and decided_by, the logins. A login rename would otherwise
-      lose both, and a release, which replays the upload as its uploader, would find them by a login that changed.
+      lose both. A release replays the upload as its uploader, whom it finds by this id, and by the login only where
+      the id is NULL.
 
       Filled once here from the logins, as data_submission.created_by_user_id is (20261201-01): the user whose login
       is exactly the stored one, else the one user whose login equals it ignoring case; otherwise NULL. From then on

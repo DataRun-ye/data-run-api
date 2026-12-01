@@ -84,7 +84,7 @@ public class HeldSubmissionDecisions {
             try {
                 DataSubmissionUploadV1Dto upload =
                     objectMapper.treeToValue(row.payload(), DataSubmissionUploadV1Dto.class);
-                SubmissionUploads.Released released = onBehalfOf(row.submittedBy(), submitter -> {
+                SubmissionUploads.Released released = onBehalfOf(row, submitter -> {
                     uploader[0] = submitter.userId();
                     return uploads.saveReleased(upload, submitter,
                         RevisionContext.heldRelease(admin.userId(), submitter.userId(), request.note()),
@@ -207,12 +207,16 @@ public class HeldSubmissionDecisions {
     }
 
     /**
-     * Runs {@code work} on behalf of the submitter whose login the held upload stores: the checks read that user's
-     * access, and the security context is theirs while it runs, so the audit columns name them. The admin's context
-     * comes back afterwards.
+     * Runs {@code work} on behalf of the held upload's submitter: the checks read that user's access, and the security
+     * context is theirs while it runs, so the audit columns name them. The admin's context comes back afterwards. The
+     * submitter is the user with the id the upload stores, whatever their login is now; by the stored login only for an
+     * upload without an id (its login resolved to no single user when the ids were added, or an older release kept
+     * it).
      */
-    private <R> R onBehalfOf(String login, Function<SubmissionActor, R> work) {
-        UserDetails submitter = users.loadUserByUsername(login);
+    private <R> R onBehalfOf(HeldSubmissionRow row, Function<SubmissionActor, R> work) {
+        UserDetails submitter = row.submittedByUserId() != null
+            ? users.loadUserById(row.submittedByUserId())
+            : users.loadUserByUsername(row.submittedBy());
         SecurityContext previous = SecurityContextHolder.getContext();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(

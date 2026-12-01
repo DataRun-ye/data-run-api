@@ -117,13 +117,23 @@ class A2HeldDecisionsTier1IT extends A2GoldenSupport {
             .verify();
     }
 
-    /** The release replays an upload as the login stored with it; that login must still load. */
+    /**
+     * The release replays an upload as the user stored with it: by id, or by login where the upload has no id. That
+     * user must still load. Here neither names one: the upload's id is cleared, as for an upload whose login the
+     * backfill could not resolve, and then its login is changed to one no user has. The clearing is not a recorded
+     * step, so this golden stays as it was recorded before uploads kept ids (its snapshots leave the ids out). With
+     * the id kept, a login that names no one no longer stops a release (SubmissionActorIdsIT).
+     */
     @Test
     void w7_10_releaseWhenTheSubmitterIsGone() {
         String uid = uid("w710");
-        scenario("W7-10", "A release whose stored submitter is no longer a user fails, is recorded, and stays held")
+        Scenario scenario = scenario("W7-10",
+            "A release whose stored submitter is no longer a user fails, is recorded, and stays held")
             .goLive("campaign", null, null, FUTURE)
-            .upload("held before go-live", G3, FIELD_1, formA(uid, "first", ASSIGN_T1_V1))
+            .upload("held before go-live", G3, FIELD_1, formA(uid, "first", ASSIGN_T1_V1));
+        inTransaction(() -> jdbc.update("UPDATE held_submission SET submitted_by_user_id = NULL WHERE uid = :uid",
+            Map.of("uid", uid)));
+        scenario
             .sql("the held upload names a login that does not exist",
                 "UPDATE held_submission SET submitted_by = 'a2-ghost' WHERE uid = :uid", Map.of("uid", uid))
             .call("admin releases it", "POST", RELEASE, ADMIN, uids(uid))

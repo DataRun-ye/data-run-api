@@ -98,6 +98,9 @@ class HeldSubmissionReviewIT {
         });
         users = mock(DomainUserDetailsService.class);
         when(users.loadUserByUsername(any())).thenAnswer(invocation -> user(invocation.getArgument(0)));
+        when(users.loadUserById(any())).thenAnswer(invocation -> SEEDED_IDS.entrySet().stream()
+            .filter(seeded -> seeded.getValue().equals(invocation.getArgument(0)))
+            .map(seeded -> user(seeded.getKey())).findFirst().orElseThrow());
         submissions = mock(DataSubmissionRepository.class);
         asUser("admin");
     }

@@ -250,10 +250,10 @@ class A2SequencesTier2IT extends A2GoldenSupport {
             + "replay: the held copy is superseded and the newer data stays");
         DomainUserDetailsService lookupHooked = new DomainUserDetailsService(userRepository, currentUserDetailsService) {
             @Override
-            public UserDetails loadUserByUsername(String login) {
+            public UserDetails loadUserById(String id) {
                 scenario.upload("meanwhile the phone re-sends a changed copy, saved: no go-live rule now", G3, FIELD_1,
                     formA(uid, "changed"));
-                return users.loadUserByUsername(login);
+                return users.loadUserById(id);
             }
         };
         HeldSubmissionDecisions decisions =
