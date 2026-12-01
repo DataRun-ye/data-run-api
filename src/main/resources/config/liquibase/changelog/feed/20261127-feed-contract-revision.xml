@@ -32,6 +32,10 @@
       until a publication of their submission removes them. feed.freshness keeps its values until the publisher next
       writes them.
 
+      Its statements take the feed's tables' locks (TRUNCATE and ALTER TABLE, ACCESS EXCLUSIVE); the application is
+      stopped while Liquibase runs, and lock_timeout makes the deploy fail visibly, instead of waiting, if something
+      else holds one, such as a long read of the feed. The rollback sets it too.
+
       Rollback: the same the other way. Records in the new shape are removed, the old columns come back (org_unit_id
       at the end of the table, which the contract does not order), the first publication is no longer complete, and
       the schemas' and tables' comments are d01's again.
@@ -43,6 +47,7 @@
                 SELECT count(*) FROM feed.freshness WHERE first_publication_completed_at IS NOT NULL
             </sqlCheck>
         </preConditions>
+        <sql>SET LOCAL lock_timeout = '30s'</sql>
         <sql>TRUNCATE feed.submission_row, feed.submission</sql>
         <sql>DELETE FROM feed_ops.normalization_flags</sql>
         <sql>DELETE FROM feed_ops.republish</sql>
@@ -95,6 +100,7 @@
             COMMENT ON TABLE feed.freshness IS 'Feed table freshness: how far each feed has got and what waits; one record per feed, key feed (submissions).'
         </sql>
         <rollback>
+            <sql>SET LOCAL lock_timeout = '30s'</sql>
             <sql>TRUNCATE feed.submission_row, feed.submission</sql>
             <sql>DELETE FROM feed_ops.normalization_flags</sql>
             <sql>DELETE FROM feed_ops.republish</sql>
