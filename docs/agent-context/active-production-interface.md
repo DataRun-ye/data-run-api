@@ -822,7 +822,6 @@ that no external operator or older client uses them.
 | --- | --- | --- | --- |
 | `POST /api/{v1,custom}/assignments/forms` | retain GET; remove POST method registration | released mobile uses GET; no in-repo POST caller; both methods currently run the same read handler | high / older external client unknown |
 | inherited assignment writes: `POST`, `POST /bulk`, `POST /return`, `PUT /{uid}`, `DELETE /{id}` | remove write surface | assignment synchronization is read-only; no in-repo caller | medium / possible manual admin use |
-| `GET /api/{v1,custom}/assignments/updatePaths` | assess manual use, then remove or restrict to the maintenance owner | no mobile/in-repo caller; path maintenance also has a service/scheduled owner | medium / operator use unknown |
 | `GET /api/{v1,custom}/teams/managed` | remove after external-client confirmation; then retire `managedTeamsUIDs` from the security principal/V1 profile | released mobile gets managed teams embedded in direct-team sync and never calls this route | high / external admin client unknown |
 | inherited `/api/{v1,custom}/userGroups` CRUD | remove source, then handle tables in a separate Liquibase cutover | no released-mobile call or active authentication/access decision uses user groups | high / external admin client unknown |
 | inherited `formTemplates` writes | remove; retain `dataFormTemplates` as the operational authoring boundary | mobile reads only; full-template authoring has a separate validated/versioned endpoint | high / external direct writer unknown |
@@ -833,3 +832,9 @@ that no external operator or older client uses them.
 | unversioned submission upload `POST /bulk` (`POST /` and `POST /return` answer 405 since 6.5.5) | retain until old-client compatibility is explicitly retired | current mobile uses `bulk?referenceVersion=1`; production's access logs of 2026-11-10 to 24 hold 214 unversioned `POST /bulk` (192 answered 200) | low removal confidence / highest client risk |
 | submission `DELETE /{id}` (`PUT /{uid}` answers 405 since 6.5.5) | defer to synced edit/delete policy | no current mobile caller; admin-only route exists, but lifecycle policy is incomplete | low removal confidence / product-policy risk |
 | `/api/custom` aliases | replace remaining administrator/operational callers with `/api/v1`, then remove | released mobile uses `/api/v1`; recent production access logs still contain successful custom calls | medium / caller must be identified during administrator smoke |
+
+Removed: `GET /api/{v1,custom}/assignments/updatePaths`, with its
+`forceUpdate` variant and the 3 AM job behind it. The owner deprecated an
+assignment's `path` and `level` (2026-11-30), and nothing reads the stored
+columns; the phone payload's `path`, `level` and `hierarchyLevel` are built
+from `parent` and are unchanged.

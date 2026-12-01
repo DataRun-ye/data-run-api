@@ -76,11 +76,16 @@ public class Assignment extends JpaSoftDeleteObject {
     @JsonIgnoreProperties(value = {"activity", "team", "orgUnit", "parent", "children", "ancestors", "level", "createdBy", "createdDate", "lastModifiedDate", "lastModifiedBy"}, allowSetters = true)
     private Set<Assignment> children = new HashSet<>();
 
-    @Column(name = "path")
+    /*
+     * The stored path and level are deprecated (owner, 2026-11-30): nothing reads them, and nothing writes them any
+     * more, so they are mapped read-only until the columns are dropped, after the rollback window (an older image still
+     * maps them). The v1 payload's path and level are computed from parent when it serializes (getPath, getLevel).
+     */
+    @Column(name = "path", insertable = false, updatable = false)
     private String path;
 
     @JsonIgnore
-    @Column(name = "level")
+    @Column(name = "level", insertable = false, updatable = false)
     private Integer hierarchyLevel;
 
     @ManyToOne
