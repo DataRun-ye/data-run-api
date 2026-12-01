@@ -17,9 +17,11 @@
         when the submission stores none;
       - unresolved_values on both submission tables: stored reference values that name nothing, kept apart from
         field_values, keyed by field id;
-      - the comments on schema feed and its five tables, which 20261125-d01 wrote in an outside copying tool's words
-        (streams, cursor field, downstream analytics), now in DataRun's: feed tables, position, and DataRun's
-        reporting as the reader. d01 is applied in production, so its own statements stay as they are.
+      - the comments on schemas feed and feed_ops and on feed's five tables, which 20261125-d01 wrote in an outside
+        copying tool's words (streams, cursor field, downstream analytics, the analytics copy), now in DataRun's: feed
+        tables, position, DataRun's reporting as the reader, and feed_ops as the feed's internal operational state,
+        never granted and not part of the read model. d01 is applied in production, so its own statements stay as they
+        are.
 
       Only before a first publication has completed: once the feed is published for reporting to read, its contract
       changes additively only (contract 10), so the precondition halts the migration otherwise. Records written in the
@@ -32,7 +34,7 @@
 
       Rollback: the same the other way. Records in the new shape are removed, the old columns come back (org_unit_id
       at the end of the table, which the contract does not order), the first publication is no longer complete, and
-      the schema's and tables' comments are d01's again.
+      the schemas' and tables' comments are d01's again.
     -->
     <changeSet id="20261127-d05-feed-contract-revision" author="datarun">
         <preConditions onFail="HALT"
@@ -75,6 +77,9 @@
             COMMENT ON SCHEMA feed IS 'The submission feed, contract version 1 (docs/features/submission-feed/contract.md): DataRun''s current-state read model of submissions, read by DataRun''s reporting as the reader role. Written only by the feed publisher.'
         </sql>
         <sql>
+            COMMENT ON SCHEMA feed_ops IS 'The submission feed publisher''s bookkeeping: the feed''s internal operational state. Never granted, and not part of the read model.'
+        </sql>
+        <sql>
             COMMENT ON TABLE feed.submission IS 'Feed table submission: one record per submission, live or deleted; key id. A reader of what changed reads position >= the last position it read.'
         </sql>
         <sql>
@@ -108,6 +113,9 @@
             </sql>
             <sql>
                 COMMENT ON SCHEMA feed IS 'The submission feed, contract version 1 (docs/features/submission-feed/contract.md): current state for downstream analytics. Written only by the feed publisher.'
+            </sql>
+            <sql>
+                COMMENT ON SCHEMA feed_ops IS 'The submission feed publisher''s bookkeeping. Never granted, never part of the analytics copy.'
             </sql>
             <sql>
                 COMMENT ON TABLE feed.submission IS 'Stream submission: one record per submission, live or deleted; key id, cursor field position.'
