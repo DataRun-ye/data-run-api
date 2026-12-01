@@ -23,7 +23,8 @@
 --
 -- What never shows here, so its absence proves nothing:
 --   - Requests without an account: the sign-in (POST /api/v1/authenticate), the token refresh (POST /api/v1/refresh)
---     and the sign-in status (GET /api/v1/authenticate). Before either the sign-in or the refresh is retired, their
+--     and the sign-in status (GET /api/v1/authenticate, and the legacy GET /api/authenticate). Before either the
+--     sign-in or the refresh is retired, their
 --     callers need another source, such as the proxy's logs.
 --   - Requests the security chain refuses before the application (a bad or missing token, a URL rule's 401 or 403, a
 --     path outside the API), and the routes under /management.
@@ -43,36 +44,36 @@ SET LOCAL lock_timeout = '5s';
 SET LOCAL idle_in_transaction_session_timeout = '2min';
 \set QUIET off
 
-\echo '1. Routes by user agent and app version, last seen in the last 30 and 90 days, their handler methods summed'
+\echo '1. Routes by user agent and app version, every row kept (800 days), their handler methods summed'
 SELECT split_part(route_family, ' #', 1) AS route,
        string_agg(DISTINCT split_part(route_family, ' #', 2), ' ' ORDER BY split_part(route_family, ' #', 2))
            AS handlers,
        user_agent,
        coalesce(app_version, '') AS app_version,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
-       count(DISTINCT user_id) AS users_90d,
+       count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '90 days') AS users_90d,
+       count(DISTINCT user_id) AS users_800d,
        sum(request_count) AS requests_since_first_seen,
        min(first_seen) AS first_seen,
        max(last_seen) AS last_seen
 FROM telemetry.client_route_use
-WHERE last_seen >= now() - interval '90 days'
 GROUP BY split_part(route_family, ' #', 1), user_agent, app_version
 ORDER BY route, user_agent, app_version;
 
-\echo '2. Routes with more than one handler method in the last 90 days, one line per handler'
+\echo '2. Routes with more than one handler method, every row kept (800 days), one line per handler'
 WITH recent AS (
     SELECT split_part(route_family, ' #', 1) AS route,
            split_part(route_family, ' #', 2) AS handler,
            user_id, user_agent, app_version, first_seen, last_seen, request_count
     FROM telemetry.client_route_use
-    WHERE last_seen >= now() - interval '90 days'
 )
 SELECT route,
        handler,
        user_agent,
        coalesce(app_version, '') AS app_version,
        count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '30 days') AS users_30d,
-       count(DISTINCT user_id) AS users_90d,
+       count(DISTINCT user_id) FILTER (WHERE last_seen >= now() - interval '90 days') AS users_90d,
+       count(DISTINCT user_id) AS users_800d,
        sum(request_count) AS requests_since_first_seen,
        min(first_seen) AS first_seen,
        max(last_seen) AS last_seen
