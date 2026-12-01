@@ -79,8 +79,8 @@ contract.
   uids. Ids as their tables store them (§5):
   - a single-select: the option whose code it is, in the field's option set of the pinned version, else in the
     field's sets of the form's other versions, newest first;
-  - a multi-select: an array of option ids, each element by code, else by translated name in any locale (a translation
-    whose property is `name`, in any case, as tall's translation reads it; never a description), ignoring case and
+  - a multi-select: an array of option ids, each element by code, else by name (the option's own name, or a translation
+    whose property is `name`, in any case and any locale, as tall reads them; never a description), ignoring case and
     surrounding spaces, else by code ignoring case and surrounding spaces when that names one option, in the field's
     set: the pinned version's, else the set of the version that resolved the value. Each option id is published once, in
     the order of its first element: the same option written as "yes", " YES " and "oui" is one selection. Labels are

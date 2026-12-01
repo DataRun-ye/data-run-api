@@ -14,12 +14,12 @@ import java.util.Set;
  * code; multi-selects often store a translated label instead, which is unambiguous within each set today (16 of 16
  * sets measured, investigation §13, D5c).
  *
- * <p>A text names an option when it is the option's code exactly ({@link #idOfCode}), one of its translated names
- * (never a description) ignoring case and surrounding spaces ({@link #idOfLabel}), or its code ignoring case and
- * surrounding spaces ({@link #idOfCodeIgnoringCase}). A live option wins over a deleted one: live codes are unique
- * within a set, and a deleted option can share its code. A text naming nothing, or several live options, or several
- * deleted ones and no live one, names none: so a code ignoring case names an option only when it is unique in the set
- * that way.</p>
+ * <p>A text names an option when it is the option's code exactly ({@link #idOfCode}), its name or one of its name
+ * translations (never a description) ignoring case and surrounding spaces ({@link #idOfLabel}), or its code ignoring
+ * case and surrounding spaces ({@link #idOfCodeIgnoringCase}). A live option wins over a deleted one: live codes are
+ * unique within a set, and a deleted option can share its code. A text naming nothing, or several live options, or
+ * several deleted ones and no live one, names none: so a code ignoring case names an option only when it is unique in
+ * the set that way.</p>
  *
  * <p>Immutable and safe to share between threads.</p>
  */

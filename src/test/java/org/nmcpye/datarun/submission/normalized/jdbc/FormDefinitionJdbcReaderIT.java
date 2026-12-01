@@ -84,7 +84,7 @@ class FormDefinitionJdbcReaderIT {
                               {"locale": "ar", "property": "NAME", "value": "واحد"},
                               {"locale": "en", "property": "DESCRIPTION", "value": "The first count"}]'::jsonb,
                             '01JS1OS0000000000000000001', 'nz-test', NULL),
-                           ('01JS1OV0000000000000000002', 'nzOvOld0001', 'old', 'Old',
+                           ('01JS1OV0000000000000000002', 'nzOvOld0001', 'old', 'Retired',
                             '[{"locale": "en", "property": "name", "value": "Old"}]'::jsonb,
                             '01JS1OS0000000000000000001', 'nz-test', now())""",
                 Map.of());
@@ -237,7 +237,8 @@ class FormDefinitionJdbcReaderIT {
 
     /**
      * The options of the option sets the fields name are read in the same statement, deleted ones included, each with
-     * its name translations, whatever the property's case, and never its description.
+     * its names: its own name first, then its name translations, whatever the property's case, each once, and never
+     * its description.
      */
     @Test
     void theOptionSetsOptionsAreReadWithTheDefinitions() {
@@ -249,9 +250,10 @@ class FormDefinitionJdbcReaderIT {
                 OptionDefinition::deleted)
             .containsExactly(
                 tuple("01JS1OV0000000000000000001", "one", List.of("One", "واحد"), false),
-                tuple("01JS1OV0000000000000000002", "old", List.of("Old"), true));
+                tuple("01JS1OV0000000000000000002", "old", List.of("Retired", "Old"), true));
         assertThat(set.idOfLabel(" ONE")).isEqualTo("01JS1OV0000000000000000001");
         assertThat(set.idOfLabel("The first count")).as("a description names no option").isNull();
+        assertThat(set.idOfLabel("retired ")).as("an option's own name").isEqualTo("01JS1OV0000000000000000002");
         assertThat(set.idOfCode("old")).as("a deleted option is still named").isEqualTo("01JS1OV0000000000000000002");
         assertThat(form.optionSet("01JS1OS0000000000000000002")).as("a set no stored field names").isNull();
     }

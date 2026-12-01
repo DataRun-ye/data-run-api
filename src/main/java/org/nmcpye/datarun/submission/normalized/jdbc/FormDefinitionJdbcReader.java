@@ -83,12 +83,19 @@ public class FormDefinitionJdbcReader {
                (SELECT coalesce(jsonb_object_agg(os.id, (
                            SELECT coalesce(jsonb_agg(jsonb_build_object(
                                       'id', ov.id, 'code', ov.code, 'deleted', ov.deleted_at IS NOT NULL,
-                                      'labels', (SELECT coalesce(jsonb_agg(t.translation ->> 'value'), '[]'::jsonb)
-                                                 FROM jsonb_array_elements(CASE
-                                                     WHEN jsonb_typeof(ov.translations) = 'array'
-                                                     THEN ov.translations END) AS t(translation)
-                                                 WHERE t.translation ->> 'value' IS NOT NULL
-                                                   AND lower(t.translation ->> 'property') = 'name'))
+                                      'labels', (SELECT coalesce(jsonb_agg(l.label ORDER BY l.ord), '[]'::jsonb)
+                                                 FROM (SELECT x.label, min(x.ord) AS ord
+                                                       FROM (SELECT ov.name AS label, 0 AS ord
+                                                             WHERE ov.name IS NOT NULL
+                                                             UNION ALL
+                                                             SELECT t.translation ->> 'value', t.ord
+                                                             FROM jsonb_array_elements(CASE
+                                                                 WHEN jsonb_typeof(ov.translations) = 'array'
+                                                                 THEN ov.translations END)
+                                                                 WITH ORDINALITY AS t(translation, ord)
+                                                             WHERE t.translation ->> 'value' IS NOT NULL
+                                                               AND lower(t.translation ->> 'property') = 'name') x
+                                                       GROUP BY x.label) l))
                                       ORDER BY ov.id), '[]'::jsonb)
                            FROM option_value ov WHERE ov.option_set_id = os.id)), '{}'::jsonb)::text
                 FROM option_set os
@@ -171,8 +178,8 @@ public class FormDefinitionJdbcReader {
      * ({@link org.nmcpye.datarun.submission.normalized.NormalizationFlag#FORM_MISSING}). A stored field whose data
      * element no longer exists is kept without an id, and one whose option set no longer exists without an option set;
      * nothing in the stored definitions makes the read fail. Each definition carries the options of the option sets
-     * its fields name, deleted ones included, with their translated names: the translations whose property is
-     * {@code name}, in any case, as tall's translation reads them, never a description.
+     * its fields name, deleted ones included, with their names: the option's own name ({@code option_value.name}) and
+     * its translations whose property is {@code name}, in any case, as tall reads them, never a description.
      */
     public Map<String, Snapshot> read(Collection<String> formIds) {
         if (formIds.isEmpty()) {

@@ -123,7 +123,8 @@ class FeedReferencesIT {
                        ('fp-opt-m2', 'fpRefOvM002', 'm2', 'M2',
                         '[{"locale": "en", "property": "NAME", "value": "Beta"},
                           {"locale": "en", "property": "DESCRIPTION", "value": "the second choice"}]',
-                        '01FDREFOS00000000000000003', 'fp-test')""");
+                        '01FDREFOS00000000000000003', 'fp-test'),
+                       ('fp-opt-m3', 'fpRefOvM003', 'm3', 'Gamma', NULL, '01FDREFOS00000000000000003', 'fp-test')""");
             update("""
                 INSERT INTO reference_entry (id, uid, display_name, org_unit_id, created_by)
                 VALUES ('fp-entry-1', 'fpEntry0001', 'an invented household', 'fp-org-unit', 'fp-test')""");
@@ -247,6 +248,21 @@ class FeedReferencesIT {
         assertThat(String.valueOf(unresolved.get("field_values")) + unresolved.get("unresolved_values"))
             .as("no column holds the login").doesNotContain("nobody-here");
         assertThat(flagged(unknown)).isEqualTo(1);
+    }
+
+    /** A multi-select element that is an option's own name, which no translation holds, names that option. */
+    @Test
+    void aMultiSelectElementThatIsAnOptionsPlainNameNamesIt() {
+        Ids submission = FeedFixture.nextIds();
+        fixture.createOfForm(submission, FORM_UID, VERSION_2_UID, """
+            {"main": {"fp_ref_choices": [" gamma", "m1"]}}""");
+
+        drain();
+
+        Map<String, Object> record = fixture.record(submission);
+        assertThat(parse(record.get("field_values")))
+            .isEqualTo(parse("{\"%s\": [\"fp-opt-m3\", \"fp-opt-m1\"]}".formatted(CHOICES)));
+        assertThat(record.get("unresolved_values")).isNull();
     }
 
     /** A multi-select element that is an option's description, not one of its names, names nothing. */

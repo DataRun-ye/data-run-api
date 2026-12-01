@@ -27,7 +27,7 @@ import java.util.function.Function;
  * <ul>
  *   <li>{@code SelectOne}: a code of the field's option set in the submission's pinned version, else of the field's
  *       sets in the form's other versions, newest first;</li>
- *   <li>{@code SelectMulti}: each element by code, else by translated name, else by code ignoring case and
+ *   <li>{@code SelectMulti}: each element by code, else by name or name translation, else by code ignoring case and
  *       surrounding spaces, in the field's set: the pinned version's, or the set of the version that resolved the value
  *       when the pinned version does not place the field ({@link OptionSetDefinition}). Each option id is published
  *       once, in the order of its first element: one option written as its code, its code in another case and its
