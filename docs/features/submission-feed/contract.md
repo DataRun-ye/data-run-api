@@ -118,8 +118,9 @@ contract.
   2026-11-25).
 - **Types are the phone's:** the server does not check uploaded values (submission review checks its own edits).
   Cast by the dictionary's `value_type`, guarding against a stray type (none today).
-- **Labels are not in the feed.** Option labels, names and translations are in their own tables, joined by the
-  published ids (owner, 2026-11-25).
+- **Labels are not in the feed yet.** Option labels, names and translations are in their own tables, joined by the
+  published ids (owner, 2026-11-25). A later additive change publishes them as dimension tables in schema `feed`; the
+  reader role never reads `public` (engineering, 2026-12-01).
 
 ## 5. Ids
 
@@ -425,12 +426,6 @@ margin is one campaign or 90 days (engineering default; open to the owner). Each
 
 - **Phase D (owner):** whether tall, events and pivots may retire without the rollback margin, and whether a final
   dump may be their only archive.
-- **The parts built for an outside reader (owner):** whether the reader role and its grants, the inclusive bound of
-  §8, the first publication's operator tooling, and freshness with the heartbeat stay as they are, are renamed, or
-  go, judged by what DataRun's reporting needs (assessed 2026-12-01).
-- **Names and labels for reports:** the feed publishes ids, and the reader role reads schema `feed` only, so a report
-  that shows a team's name or an option's label needs either that role to read those `public` tables or the feed to
-  publish them.
 
 ## Revisions
 
@@ -451,3 +446,8 @@ margin is one campaign or 90 days (engineering default; open to the owner). Each
   outside tool's settings; what the feed replaces for DataRun's reporting (§14) in place of an outside handoff; and the
   rollout's steps decided by DataRun's release management, without the measurement of an outside copy's gap. The
   creator is described as stored on the submission.
+- 2026-12-01, decided (engineering, the plan's item 0i), and no longer open: the reader role (unset until DataRun has a
+  reporting role) and its grants, the inclusive bound of §8, the first publication's operator tooling, and freshness
+  with the heartbeat are kept as they are. Names and labels for reports come as dimension tables the feed publishes,
+  in a later additive change, so the feed stays DataRun's only published interface; the reader role never reads
+  `public`.

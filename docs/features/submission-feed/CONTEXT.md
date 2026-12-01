@@ -245,4 +245,4 @@ keep a word only if it is the right one for DataRun (owner, 2026-12-01: DataRun 
 | current record | Kept, redefined | Each key has one record in its table; the word now says that, not what a deduplicating copy keeps |
 | sync mode, initial load, refresh | Dropped | Operations of an outside tool; DataRun's are reading, the first publication and republication |
 | consumer, downstream | Dropped: **reader** | The reader is DataRun's reporting; no outside party is the feed's authority |
-| reader role | Kept | It names the database role reporting reads as; whether the role stays is the owner's decision (contract, Open) |
+| reader role | Kept | It names the database role reporting reads as; the role is kept (engineering, 2026-12-01; contract, Revisions) |

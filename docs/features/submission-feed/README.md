@@ -71,7 +71,7 @@ events and pivots. DataRun's release management decides each step. Details: [con
 
 - Phase D (owner): whether tall, events and pivots may retire without a rollback margin of one campaign or 90 days,
   and whether a final dump may be their only archive.
-- The parts built for an outside reader (owner): the reader role, the inclusive bound, the first publication's
-  operator tooling, and freshness with the heartbeat, judged by what DataRun's reporting needs.
-- How reports read names and labels, which the feed does not publish
-  ([contract.md, Open](contract.md#open)).
+
+Decided on 2026-12-01 (engineering; [contract.md, Revisions](contract.md#revisions)): the reader role, the inclusive
+bound, the first publication's operator tooling, and freshness with the heartbeat are kept; names and labels come as
+dimension tables the feed publishes, in a later additive change, and the reader role never reads `public`.
