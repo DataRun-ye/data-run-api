@@ -76,7 +76,7 @@ class ReconcilePagesIT {
         fixture.clean();
     }
 
-    /** The feed's own reads, failing once at the versions the feed holds: the read after the page's cursor moved. */
+    /** The feed's own reads, failing once at the versions the feed holds: the read after the pass's mark moved. */
     private final class FailingOnce extends NamedParameterJdbcTemplate {
         private final AtomicBoolean failed = new AtomicBoolean();
 

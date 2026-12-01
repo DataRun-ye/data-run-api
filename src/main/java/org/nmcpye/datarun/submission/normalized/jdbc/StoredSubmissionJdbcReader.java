@@ -65,7 +65,7 @@ public class StoredSubmissionJdbcReader {
                       LIMIT 1) r ON true
         WHERE s.id IN (:ids)""";
 
-    /** The stored submissions after a cursor, in id order, each with its form and its head's version. */
+    /** The stored submissions after a submission id, in id order, each with its form and its head's version. */
     private static final String HEAD_VERSIONS = """
         SELECT s.id, s.template_uid,
                (SELECT max(r.version) FROM journal.submission_revision r WHERE r.submission_id = s.id) AS version

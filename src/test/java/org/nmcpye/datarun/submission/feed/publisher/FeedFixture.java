@@ -547,7 +547,7 @@ final class FeedFixture {
 
     /**
      * Removes everything the publisher's tests read or write: the outbox and the ETL's bookkeeping (as the ETL's own
-     * tests do), the fixture's tall rows and events, the feed's submission streams and freshness, feed_ops, and the
+     * tests do), the fixture's tall rows and events, the feed's submission tables and freshness, feed_ops, and the
      * fixture's submissions.
      */
     void clean() {
