@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -38,8 +39,11 @@ import java.util.function.Function;
  * </ul>
  * <p>Other types are published as stored.</p>
  *
- * <p><b>Nothing is dropped.</b> What names nothing is kept whole, apart, as an unresolved value under its field id: a
- * single value whole, empty or of another shape included; a multi-select's elements that name nothing, in stored
+ * <p><b>An empty text is no answer,</b> not a broken reference: a reference value, or a multi-select's element, that
+ * is the empty text is published as no value, is never looked up, and counts as nothing.</p>
+ *
+ * <p><b>Nothing else is dropped.</b> What names nothing is kept whole, apart, as an unresolved value under its field
+ * id: a single value whole, one of another shape included; a multi-select's elements that name nothing, in stored
  * order, while its resolved ids stay in the field values (an empty multi-select stays empty there). Each value with
  * anything kept apart counts once as {@link NormalizationFlag#REFERENCE_UNRESOLVED}.</p>
  */
@@ -102,6 +106,11 @@ public final class ReferenceValues {
         this.users = ids.getOrDefault(ValueType.Username, Map.of());
     }
 
+    /** The value types whose values name something: options, rows of DataRun's tables, users and entities. */
+    private static final Set<ValueType> REFERENCES = EnumSet.of(ValueType.SelectOne, ValueType.SelectMulti,
+        ValueType.Team, ValueType.OrganisationUnit, ValueType.Reference, ValueType.Activity, ValueType.Username,
+        ValueType.Entity);
+
     /** The value types whose texts the caller's {@link Lookup} turns into ids. */
     private static final Set<ValueType> LOOKED_UP = Set.of(ValueType.Team, ValueType.OrganisationUnit,
         ValueType.Reference, ValueType.Activity, ValueType.Username);
@@ -117,7 +126,8 @@ public final class ReferenceValues {
         List<FieldValue> values = new ArrayList<>(normalized.values());
         normalized.rows().forEach(row -> values.addAll(row.values()));
         for (FieldValue value : values) {
-            if (value.valueType() != null && LOOKED_UP.contains(value.valueType()) && value.value().isTextual()) {
+            if (value.valueType() != null && LOOKED_UP.contains(value.valueType()) && value.value().isTextual()
+                && !isEmptyText(value.value())) {
                 stored.computeIfAbsent(value.valueType(), t -> new HashSet<>()).add(value.value().textValue());
             }
         }
@@ -165,6 +175,9 @@ public final class ReferenceValues {
         if (type == null) {
             return new Published(stored, null);
         }
+        if (REFERENCES.contains(type) && isEmptyText(stored)) {
+            return new Published(null, null);
+        }
         return switch (type) {
             case SelectOne -> one(stored, code -> codeInSets(code, singleSelectSets(value)));
             case SelectMulti -> multiSelect(stored, multiSelectSet(value));
@@ -207,6 +220,9 @@ public final class ReferenceValues {
         ArrayNode ids = NODES.arrayNode();
         ArrayNode apart = NODES.arrayNode();
         for (JsonNode element : stored) {
+            if (isEmptyText(element)) {
+                continue;
+            }
             String id = null;
             if (element.isTextual() && set != null) {
                 id = set.idOfCode(element.textValue());
@@ -222,6 +238,11 @@ public final class ReferenceValues {
         }
         boolean resolvedSome = !ids.isEmpty() || apart.isEmpty();
         return new Published(resolvedSome ? ids : null, apart.isEmpty() ? null : apart);
+    }
+
+    /** Whether a stored value is the empty text: no answer, in a reference field. */
+    private static boolean isEmptyText(JsonNode stored) {
+        return stored.isTextual() && stored.textValue().isEmpty();
     }
 
     /** The field's option sets for a single-select: the pinned version's, then the other versions', newest first. */

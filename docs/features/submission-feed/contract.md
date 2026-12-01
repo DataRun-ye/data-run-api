@@ -66,8 +66,8 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 
 ## 4. Values
 
-- **As stored, whole, never cut,** but references. Numbers stay numbers, exact; `""` and `[]` stay as sent. An
-  absent key means no value: nulls are not published.
+- **As stored, whole, never cut,** but references. Numbers stay numbers, exact; `""` and `[]` stay as sent, but an
+  empty text in a reference field (below). An absent key means no value: nulls are not published.
 - **References are published as ids** (owner N37): DataRun owns them, so downstream reads ids, never codes, labels or
   uids. Ids as their tables store them (§5):
   - a single-select: the option whose code it is, in the field's option set of the pinned version, else in the
@@ -86,10 +86,11 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 
   A live option is named before a deleted one, and a lone deleted option still is. Nothing is dropped: a value that
   names nothing, or names several, stays whole in the container's `unresolved_values`, under its field id (a
-  username's as its marker). That includes an empty text and a value of another shape. A multi-select keeps its
-  resolved ids in `field_values`, and its elements that name nothing, in stored order, in `unresolved_values` under
-  the same field id. Each such value counts as the normalization flag `REFERENCE_UNRESOLVED`. Other value types are
-  published as stored.
+  username's as its marker). That includes a value of another shape. A multi-select keeps its resolved ids in
+  `field_values`, and its elements that name nothing, in stored order, in `unresolved_values` under the same field id.
+  Each such value counts as the normalization flag `REFERENCE_UNRESOLVED`. **An empty text is no answer,** not a
+  broken reference (engineering, 2026-11-27): a reference value, or a multi-select's element, that is `""` is
+  published as no value and not counted. Other value types are published as stored.
 - **Keyed by field id** inside each container (the top level, or one row), at most once per container. The server
   should refuse a form version that places one data element twice in one container.
 - **Normalized** by the submission normalizer: resolved against the submission's pinned form version, then against the

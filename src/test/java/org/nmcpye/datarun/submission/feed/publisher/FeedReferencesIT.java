@@ -180,10 +180,11 @@ class FeedReferencesIT {
         }
     }
 
+    /** The submission's count of REFERENCE_UNRESOLVED; 0 when it has no flag row, which only flagged ones have. */
     private long flagged(Ids submission) {
         return fixture.count("""
-            SELECT coalesce((flags ->> 'REFERENCE_UNRESOLVED')::bigint, 0) FROM feed_ops.normalization_flags
-            WHERE submission_id = :id""", Map.of("id", submission.id()));
+            SELECT coalesce((SELECT (flags ->> 'REFERENCE_UNRESOLVED')::bigint FROM feed_ops.normalization_flags
+                             WHERE submission_id = :id), 0)""", Map.of("id", submission.id()));
     }
 
     @Test
@@ -243,6 +244,22 @@ class FeedReferencesIT {
         assertThat(String.valueOf(unresolved.get("field_values")) + unresolved.get("unresolved_values"))
             .as("no column holds the login").doesNotContain("nobody-here");
         assertThat(flagged(unknown)).isEqualTo(1);
+    }
+
+    /** An empty text is no answer: published as no value, neither kept apart nor counted. */
+    @Test
+    void anEmptyTextIsNoAnswer() {
+        Ids submission = FeedFixture.nextIds();
+        fixture.createOfForm(submission, FORM_UID, VERSION_2_UID, """
+            {"main": {"fp_ref_team": "", "fp_ref_choices": ["", "m2"]}}""");
+
+        drain();
+
+        Map<String, Object> record = fixture.record(submission);
+        assertThat(parse(record.get("field_values")))
+            .isEqualTo(parse("{\"%s\": [\"fp-opt-m2\"]}".formatted(CHOICES)));
+        assertThat(record.get("unresolved_values")).isNull();
+        assertThat(flagged(submission)).isZero();
     }
 
     /** A team value naming no team is not dropped: it is published whole, apart, and the submission still is. */

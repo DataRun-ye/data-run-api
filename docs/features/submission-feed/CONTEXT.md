@@ -120,7 +120,8 @@ value names no target yet, so it is always kept apart.
 **Unresolved values**:
 One container's reference values that name nothing, or name several, kept whole by field id and never dropped; for
 a multi-select, its elements that name nothing, beside its resolved ids. A username that names no user is kept as the
-marker `LOGIN_WITHHELD`, never as its login. Counted as `REFERENCE_UNRESOLVED`.
+marker `LOGIN_WITHHELD`, never as its login. Counted as `REFERENCE_UNRESOLVED`. An empty text is no answer, so it
+is neither published nor kept apart.
 _Avoid_: unmapped values (values no field keys), invalid values
 
 **Data path**:

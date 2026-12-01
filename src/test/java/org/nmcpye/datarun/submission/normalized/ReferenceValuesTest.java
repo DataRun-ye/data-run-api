@@ -135,7 +135,7 @@ class ReferenceValuesTest {
         NormalizedRow second = row("r2", value("choice", "\"zzz\"", "v2"), value("choices", "[\"nothing\"]", "v2"),
             value("team", "\"noSuchTeam1\"", "v2"));
         NormalizedRow third = row("r3", value("choice", "5", "v2"), value("choices", "\"m1\"", "v2"),
-            value("entry", "\"noSuchEntry\"", "v2"), value("place", "\"\"", "v2"));
+            value("entry", "\"noSuchEntry\"", "v2"));
         NormalizedSubmission normalized = new NormalizedSubmission("s", "form", "v2", top, List.of(),
             List.of(first, second, third), Map.of());
         Lookup lookup = new Lookup();
@@ -164,12 +164,12 @@ class ReferenceValuesTest {
 
         ReferenceValues.Container inThird = references.publish(third.values());
         assertThat(inThird.fieldValues()).isEqualTo(json("{}"));
-        assertThat(inThird.unresolvedValues()).as("values of another shape, and empty ones, kept whole")
-            .isEqualTo(json("{\"choice\": 5, \"choices\": \"m1\", \"entry\": \"noSuchEntry\", \"place\": \"\"}"));
-        assertThat(inThird.unresolved()).isEqualTo(4);
+        assertThat(inThird.unresolvedValues()).as("values of another shape kept whole")
+            .isEqualTo(json("{\"choice\": 5, \"choices\": \"m1\", \"entry\": \"noSuchEntry\"}"));
+        assertThat(inThird.unresolved()).isEqualTo(3);
 
         assertThat(lookup.calls).as("each kind looked up once, for the whole submission").containsExactly(
-            Set.of("fpTeam00001", "team-1", "noSuchTeam1"), Set.of("ou-1", ""), Set.of("entryUid001", "noSuchEntry"));
+            Set.of("fpTeam00001", "team-1", "noSuchTeam1"), Set.of("ou-1"), Set.of("entryUid001", "noSuchEntry"));
     }
 
     /**
@@ -211,6 +211,35 @@ class ReferenceValuesTest {
         assertThat(inOtherShape.unresolved()).isOne();
         assertThat(lookup.calls).as("entities are never looked up").containsExactly(
             Set.of("activUid001", "activity-1", "noSuchActiv"), Set.of("Collector", "collector", "nobody-here"));
+    }
+
+    /**
+     * An empty text is no answer, not a broken reference: in every reference type, and as a multi-select's element, it
+     * is published as no value, never looked up, and not counted.
+     */
+    @Test
+    void anEmptyTextIsNoAnswer() {
+        List<FieldValue> top = List.of(value("choice", "\"\"", "v2"), value("choices", "[\"\", \"m1\"]", "v2"),
+            value("team", "\"\"", "v2"), value("place", "\"\"", "v2"), value("entry", "\"\"", "v2"),
+            value("activity", "\"\"", "v2"), value("user", "\"\"", "v2"), value("entity", "\"\"", "v2"),
+            value("text", "\"\"", "v2"));
+        NormalizedRow onlyEmpty = row("r1", value("choices", "[\"\"]", "v2"));
+        NormalizedSubmission normalized = new NormalizedSubmission("s", "form", "v2", top, List.of(),
+            List.of(onlyEmpty), Map.of());
+        Lookup lookup = new Lookup();
+
+        ReferenceValues references = ReferenceValues.of(normalized, FORM, lookup);
+
+        ReferenceValues.Container published = references.publish(top);
+        assertThat(published.fieldValues()).as("a text field's empty text is a value as stored")
+            .isEqualTo(json("{\"choices\": [\"opt-m1\"], \"text\": \"\"}"));
+        assertThat(published.unresolvedValues()).isNull();
+        assertThat(published.unresolved()).isZero();
+        ReferenceValues.Container inRow = references.publish(onlyEmpty.values());
+        assertThat(inRow.fieldValues()).as("a multi-select of empty texts is an empty one")
+            .isEqualTo(json("{\"choices\": []}"));
+        assertThat(inRow.unresolvedValues()).isNull();
+        assertThat(lookup.calls).as("no empty text is looked up").isEmpty();
     }
 
     @Test
