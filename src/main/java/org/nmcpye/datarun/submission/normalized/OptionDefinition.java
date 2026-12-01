@@ -8,8 +8,9 @@ import java.util.Objects;
  *
  * @param id      the option's stored id ({@code option_value.id})
  * @param code    its code, as phones store it; {@code null} when it has none
- * @param labels  its translated labels, in every locale, as stored ({@code translations[].value}); none when it has
- *                no translation
+ * @param labels  its translated names, in every locale, as stored: {@code translations[].value} where the
+ *                translation's {@code property} is {@code name}, in any case, never a description; none when it has
+ *                no such translation
  * @param deleted whether the option is deleted ({@code deleted_at} is set); a stored value may still name it
  */
 public record OptionDefinition(String id, String code, List<String> labels, boolean deleted) {

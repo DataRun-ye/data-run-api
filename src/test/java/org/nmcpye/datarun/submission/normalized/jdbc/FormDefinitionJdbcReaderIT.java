@@ -81,10 +81,11 @@ class FormDefinitionJdbcReaderIT {
                     INSERT INTO option_value (id, uid, code, name, translations, option_set_id, created_by, deleted_at)
                     VALUES ('01JS1OV0000000000000000001', 'nzOvOne0001', 'one', 'One',
                             '[{"locale": "en", "property": "NAME", "value": "One"},
-                              {"locale": "ar", "property": "NAME", "value": "واحد"}]'::jsonb,
+                              {"locale": "ar", "property": "NAME", "value": "واحد"},
+                              {"locale": "en", "property": "DESCRIPTION", "value": "The first count"}]'::jsonb,
                             '01JS1OS0000000000000000001', 'nz-test', NULL),
                            ('01JS1OV0000000000000000002', 'nzOvOld0001', 'old', 'Old',
-                            '[{"locale": "en", "property": "NAME", "value": "Old"}]'::jsonb,
+                            '[{"locale": "en", "property": "name", "value": "Old"}]'::jsonb,
                             '01JS1OS0000000000000000001', 'nz-test', now())""",
                 Map.of());
             // no data element nzDePart001 is stored: version 2's field names one that is gone
@@ -234,7 +235,10 @@ class FormDefinitionJdbcReaderIT {
             .as("the transaction really is read-only").isInstanceOf(DataAccessException.class);
     }
 
-    /** The options of the option sets the fields name are read in the same statement, deleted ones included. */
+    /**
+     * The options of the option sets the fields name are read in the same statement, deleted ones included, each with
+     * its name translations, whatever the property's case, and never its description.
+     */
     @Test
     void theOptionSetsOptionsAreReadWithTheDefinitions() {
         FormDefinition form = reader.read(FORM_ID).orElseThrow().definition();
@@ -247,6 +251,7 @@ class FormDefinitionJdbcReaderIT {
                 tuple("01JS1OV0000000000000000001", "one", List.of("One", "واحد"), false),
                 tuple("01JS1OV0000000000000000002", "old", List.of("Old"), true));
         assertThat(set.idOfLabel(" ONE")).isEqualTo("01JS1OV0000000000000000001");
+        assertThat(set.idOfLabel("The first count")).as("a description names no option").isNull();
         assertThat(set.idOfCode("old")).as("a deleted option is still named").isEqualTo("01JS1OV0000000000000000002");
         assertThat(form.optionSet("01JS1OS0000000000000000002")).as("a set no stored field names").isNull();
     }
