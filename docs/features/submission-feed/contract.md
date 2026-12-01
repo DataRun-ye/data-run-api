@@ -36,7 +36,7 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 | `subject_type` | text | yes | What the submission is about, by type (an open list): `ORG_UNIT` for all of today's data; null when its stored org unit names none |
 | `subject_id` | text | yes | The subject's id in the table its type names: for `ORG_UNIT`, `public.org_unit.id`, which is also the place |
 | `assignment_id` | text | yes | The assignment the work was done under, `public.assignment.id`; null when it names none |
-| `team_id` | text | yes | That assignment's team, `public.team.id`, read from the assignment at publication: a submission stores no team. A dimension, null without an assignment |
+| `team_id` | text | yes | That assignment's team, `public.team.id`, read from the assignment at publication; the team the submission stores is not read (decision A3). A dimension, null without an assignment |
 | `created_by_user_id` | text | yes | The creator, `public.app_user.id`, named as decision A3's store names it, beside `created_at`: the user whose login is the submission's stored creator (`created_by`), exactly or else the one match ignoring case. Null when no login matches, as for the 8,018 submissions migrated from MongoDB (owner N42). Not an editor: who changed a submission is not published |
 | `created_at` | timestamptz (string, ISO 8601 with zone) | no | When DataRun stored the submission (`created_date`, UTC): an upload's receipt, a go-live release's time, a split-off's time. For the last two it is not the first receipt |
 | `entered_start_at`, `entered_end_at` | timestamptz | yes | The phone's start and end of filling the form |
@@ -74,8 +74,9 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
     field's sets of the form's other versions, newest first;
   - a multi-select: an array of option ids, each element by code, else by translated label in any locale, ignoring
     case and surrounding spaces, else by code ignoring case and surrounding spaces when that names one option, in the
-    field's set. Labels are stored today (85,083 values), and unambiguous within each set; 300 values are codes in
-    another case or with spaces (investigation §13, D5b, D5c);
+    field's set: the pinned version's, else the set of the version that resolved the value. Labels are stored today
+    (85,083 values), and unambiguous within each set; 300 values are codes in another case or with spaces
+    (investigation §13, D5b, D5c);
   - a team, an org unit, an activity, a list entry: its id, whether stored by uid or by id;
   - a username: the user's id, by the creator's rule (exactly that login, else the one login matching it ignoring
     case). No login text is ever published: a value that names no user, of any shape, is kept apart as the marker
@@ -84,6 +85,10 @@ Decisions are engineering (2026-11-25) unless marked. Counts come from a throwaw
 
   No field of the last three types exists in any form version, so no such value is stored (staging clone of
   2026-11-26, 66,772 submissions, measured 2026-11-27).
+
+  **References resolve when a record is published,** against the tables as they stand then. A later change to an
+  option set, a team or a list entry does not rewrite records already published; a republication (§11), or the
+  submission's next change, resolves them again.
 
   A live option is named before a deleted one, and a lone deleted option still is. Nothing is dropped: a value that
   names nothing, or names several, stays whole in the container's `unresolved_values`, under its field id (a
