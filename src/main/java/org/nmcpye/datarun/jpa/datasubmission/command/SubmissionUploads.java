@@ -327,6 +327,7 @@ public class SubmissionUploads {
             submission,
             SubmissionIntake.areaChainOf(assignment.getOrgUnit()),
             actor.login(),
+            actor.userId(),
             receivedAt);
         generateMissingRepeatIds(submission, template);
         referenceResolver.resolve(

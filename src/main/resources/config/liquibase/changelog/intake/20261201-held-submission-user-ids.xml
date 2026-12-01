@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!--
+      A held upload's uploader and the admin who decided it, by durable id: held_submission.submitted_by_user_id and
+      decided_by_user_id, app_user ids, beside submitted_by and decided_by, the logins. A login rename would otherwise
+      lose both, and a release, which replays the upload as its uploader, would find them by a login that changed.
+
+      Filled once here from the logins, as data_submission.created_by_user_id is (20261201-01): the user whose login
+      is exactly the stored one, else the one user whose login equals it ignoring case; otherwise NULL. From then on
+      the application writes submitted_by_user_id whenever it keeps a held upload (a re-send refreshes it with the
+      login), and decided_by_user_id with every decision.
+
+      The backfill changes nothing else: last_modified_date, which every decision compares to the value it read, stays
+      as it is, so a decision read before the deploy still applies. held_submission has no trigger, and nothing reads
+      the table into a change row.
+
+      Foreign keys to app_user, as for the creator. Each statement takes a brief lock on held_submission and app_user;
+      the application is stopped while Liquibase runs, and lock_timeout makes the deploy fail visibly instead of
+      waiting.
+
+      Rollback drops the two columns and their keys; the logins still name both users.
+    -->
+    <changeSet id="20261201-02-held-submission-user-ids" author="datarun">
+        <sql>SET LOCAL lock_timeout = '30s'</sql>
+        <sql>ALTER TABLE held_submission ADD COLUMN submitted_by_user_id varchar(26)</sql>
+        <sql>ALTER TABLE held_submission ADD COLUMN decided_by_user_id varchar(26)</sql>
+        <sql>
+            UPDATE held_submission h
+            SET submitted_by_user_id = r.user_id
+            FROM (SELECT l.login,
+                         coalesce((SELECT u.id FROM app_user u WHERE u.login = l.login),
+                                  (SELECT min(u.id) FROM app_user u WHERE lower(u.login) = lower(l.login)
+                                   HAVING count(*) = 1)) AS user_id
+                  FROM (SELECT DISTINCT submitted_by AS login FROM held_submission
+                        WHERE submitted_by IS NOT NULL) l) r
+            WHERE h.submitted_by = r.login AND r.user_id IS NOT NULL
+        </sql>
+        <sql>
+            UPDATE held_submission h
+            SET decided_by_user_id = r.user_id
+            FROM (SELECT l.login,
+                         coalesce((SELECT u.id FROM app_user u WHERE u.login = l.login),
+                                  (SELECT min(u.id) FROM app_user u WHERE lower(u.login) = lower(l.login)
+                                   HAVING count(*) = 1)) AS user_id
+                  FROM (SELECT DISTINCT decided_by AS login FROM held_submission
+                        WHERE decided_by IS NOT NULL) l) r
+            WHERE h.decided_by = r.login AND r.user_id IS NOT NULL
+        </sql>
+        <sql>
+            ALTER TABLE held_submission ADD CONSTRAINT fk_held_submission_submitted_by_user
+                FOREIGN KEY (submitted_by_user_id) REFERENCES app_user (id)
+        </sql>
+        <sql>
+            ALTER TABLE held_submission ADD CONSTRAINT fk_held_submission_decided_by_user
+                FOREIGN KEY (decided_by_user_id) REFERENCES app_user (id)
+        </sql>
+        <sql>
+            COMMENT ON COLUMN held_submission.submitted_by_user_id IS 'The uploader''s app_user.id, whom a release replays the upload as. Written whenever the upload is kept; filled for older rows from submitted_by (the exact login, else the one case-insensitive match); NULL where that login resolved to no single user.'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN held_submission.decided_by_user_id IS 'The app_user.id of the admin who made the last decision, written with it. Filled for older rows from decided_by, as submitted_by_user_id is.'
+        </sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '30s'</sql>
+            <sql>ALTER TABLE held_submission DROP COLUMN decided_by_user_id</sql>
+            <sql>ALTER TABLE held_submission DROP COLUMN submitted_by_user_id</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -95,11 +95,41 @@ class SubmissionActorIdsIT extends A2GoldenSupport {
             .call("the admin releases it", "POST", RELEASE, ADMIN, release);
 
         assertThat(stored(uid)).containsEntry("created_by", FIELD_1).containsEntry("created_by_user_id", FIELD_1_ID);
+        assertThat(heldUsers(uid)).containsEntry("state", "RELEASED")
+            .containsEntry("submitted_by_user_id", FIELD_1_ID).containsEntry("decided_by_user_id", ADMIN_ID);
         assertThat(jdbc.queryForMap("""
                 SELECT r.actor_user_id, r.on_behalf_of_user_id FROM journal.submission_revision r
                 JOIN data_submission s ON s.id = r.submission_id WHERE s.uid = :uid""", Map.of("uid", uid)))
             .as("the journal names the admin as the actor, for the uploader")
             .containsEntry("actor_user_id", ADMIN_ID).containsEntry("on_behalf_of_user_id", FIELD_1_ID);
+    }
+
+    /** A held upload keeps its uploader by id beside the login, refreshed by a re-send; a decision, the admin's. */
+    @Test
+    void aHeldUploadNamesItsUploaderAndItsDeciderById() {
+        String uid = uid("idsHeld");
+        ObjectNode discard = NODES.objectNode();
+        discard.set("uids", NODES.arrayNode().add(uid));
+        Scenario scenario = scenario("IDS-HELD", "a held upload, sent again by a teammate, then discarded")
+            .goLive("campaign", null, null, "2099-01-01T00:00:00Z")
+            .upload("held before the go-live", G3, FIELD_1, item(G3, uid, FORM_A, version("FORM_A.v1"),
+                ASSIGN_T1_V1, ordinary(G3, uid, "held", "item one", "sub one", 1)));
+        Map<String, Object> held = heldUsers(uid);
+        scenario.upload("sent again from a teammate's phone", G3, FIELD_2, item(G3, uid, FORM_A, version("FORM_A.v1"),
+                ASSIGN_T1_V1, ordinary(G3, uid, "again", "item one", "sub one", 1)))
+            .call("the admin discards it", "POST", "/api/v1/admin/heldSubmissions/discard", ADMIN, discard);
+
+        assertThat(held).containsEntry("submitted_by", FIELD_1).containsEntry("submitted_by_user_id", FIELD_1_ID)
+            .containsEntry("decided_by", null).containsEntry("decided_by_user_id", null);
+        assertThat(heldUsers(uid)).containsEntry("state", "DISCARDED")
+            .containsEntry("submitted_by", FIELD_2).containsEntry("submitted_by_user_id", FIELD_2_ID)
+            .containsEntry("decided_by", ADMIN).containsEntry("decided_by_user_id", ADMIN_ID);
+    }
+
+    private Map<String, Object> heldUsers(String uid) {
+        return jdbc.queryForMap("""
+                SELECT state, submitted_by, submitted_by_user_id, decided_by, decided_by_user_id
+                FROM held_submission WHERE uid = :uid""", Map.of("uid", uid));
     }
 
     private static List<String> fieldNames(JsonNode node) {

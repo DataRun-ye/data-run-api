@@ -32,6 +32,11 @@ class IntakeStoreIT {
     private static final Instant SATURDAY = Instant.parse("2026-11-21T00:00:00Z");
     private static final Instant SUNDAY = Instant.parse("2026-11-22T00:00:00Z");
     private static final Instant MONDAY = Instant.parse("2026-11-23T00:00:00Z");
+    /** The two users Liquibase loads: held uploads name them by login and by id, and the ids are keys. */
+    private static final String UPLOADER = "user";
+    private static final String UPLOADER_ID = "2";
+    private static final String ADMIN = "admin";
+    private static final String ADMIN_ID = "1";
 
     @Autowired
     private GoLiveRuleRepository rules;
@@ -89,7 +94,8 @@ class IntakeStoreIT {
         assertThat(row.state()).isEqualTo(HeldState.HELD);
         assertThat(row.payload().get("edit").asInt()).isEqualTo(2);
         assertThat(row.startedAt()).isEqualTo(FRIDAY);
-        assertThat(row.submittedBy()).isEqualTo("field-user");
+        assertThat(row.submittedBy()).isEqualTo(UPLOADER);
+        assertThat(row.submittedByUserId()).isEqualTo(UPLOADER_ID);
 
         decide("heldSub0001", HeldState.DISCARDED, "training");
         assertThat(held.hold("heldSub0001", HoldReason.PRACTICE, null,
@@ -107,7 +113,8 @@ class IntakeStoreIT {
         row = held.findByUid("heldSub0001").orElseThrow();
         assertThat(row.state()).as("a released upload is final, even when sent again").isEqualTo(HeldState.RELEASED);
         assertThat(row.payload().get("edit").asInt()).as("the released payload is kept").isEqualTo(3);
-        assertThat(row.decidedBy()).isEqualTo("admin");
+        assertThat(row.decidedBy()).isEqualTo(ADMIN);
+        assertThat(row.decidedByUserId()).isEqualTo(ADMIN_ID);
     }
 
     @Test
@@ -117,12 +124,12 @@ class IntakeStoreIT {
         held.hold("heldSub0001", HoldReason.BEFORE_GO_LIVE, null, context("village00X1", ",country0001,districtX01,village00X1", FRIDAY), payload(2));
 
         assertThat(held.markDecided("heldSub0001", HeldState.RELEASED, EnumSet.of(HeldState.HELD),
-            read.lastModifiedDate(), "admin", null))
+            read.lastModifiedDate(), ADMIN, ADMIN_ID, null))
             .as("sent again after it was read").isFalse();
         decide("heldSub0001", HeldState.RELEASED, null);
         HeldSubmissionRow released = held.findByUid("heldSub0001").orElseThrow();
         assertThat(held.markDecided("heldSub0001", HeldState.SUPERSEDED, EnumSet.of(HeldState.HELD, HeldState.DISCARDED),
-            released.lastModifiedDate(), "admin", null))
+            released.lastModifiedDate(), ADMIN, ADMIN_ID, null))
             .as("a released upload is not relabelled").isFalse();
         assertThat(held.findByUid("heldSub0001").orElseThrow().state()).isEqualTo(HeldState.RELEASED);
     }
@@ -178,11 +185,30 @@ class IntakeStoreIT {
         mockMvc.perform(get("/api/v1/admin/heldSubmissions/unknown0001")).andExpect(status().isNotFound());
     }
 
+    /** The admin routes answer a held upload's users by login, as before: never by id. */
+    @Test
+    @WithMockUser(authorities = AuthoritiesConstants.ADMIN)
+    void theAdminRoutesNameTheUsersByLoginOnly() throws Exception {
+        held.hold("heldSub0001", HoldReason.PRACTICE, null,
+            context("village00X1", ",country0001,districtX01,village00X1", FRIDAY), payload(1));
+        decide("heldSub0001", HeldState.DISCARDED, "training");
+
+        String one = mockMvc.perform(get("/api/v1/admin/heldSubmissions/heldSub0001"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String list = mockMvc.perform(get("/api/v1/admin/heldSubmissions").param("state", "DISCARDED"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        for (String body : List.of(one, list)) {
+            assertThat(body).contains("\"submittedBy\":\"user\"", "\"decidedBy\":\"admin\"")
+                .doesNotContain("UserId");
+        }
+    }
+
     /** Records a decision as an admin would, against the row as it is now. */
     private void decide(String uid, HeldState state, String note) {
         HeldSubmissionRow row = held.findByUid(uid).orElseThrow();
         assertThat(held.markDecided(uid, state, EnumSet.of(HeldState.HELD, HeldState.DISCARDED),
-            row.lastModifiedDate(), "admin", note)).isTrue();
+            row.lastModifiedDate(), ADMIN, ADMIN_ID, note)).isTrue();
     }
 
     private static HeldFilter filter(
@@ -192,7 +218,7 @@ class IntakeStoreIT {
 
     private static HeldContext context(String orgUnit, String path, Instant startedAt) {
         return new HeldContext("campaign001", orgUnit, path, "household1", "version0001",
-            "team0000001", "assignment1", "field-user", startedAt, startedAt.plusSeconds(600));
+            "team0000001", "assignment1", UPLOADER, UPLOADER_ID, startedAt, startedAt.plusSeconds(600));
     }
 
     private ObjectNode payload(int edit) {

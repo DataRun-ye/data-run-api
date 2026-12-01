@@ -40,14 +40,17 @@ public class SubmissionIntake {
      * unless the submission is already in the real data: an update of real
      * data is never held.
      *
-     * @param submission the submission with its context set from its assignment
-     * @param areaChain  the assignment's org unit and its ancestors, nearest first; see {@link #areaChainOf}
+     * @param submission        the submission with its context set from its assignment
+     * @param areaChain         the assignment's org unit and its ancestors, nearest first; see {@link #areaChainOf}
+     * @param submittedBy       the uploader's login
+     * @param submittedByUserId the uploader's durable id ({@code app_user.id})
      */
     public IntakeDecision decide(
         IntakeMode mode,
         DataSubmission submission,
         List<String> areaChain,
         String submittedBy,
+        String submittedByUserId,
         Instant receivedAt) {
         if (mode == IntakeMode.RELEASE) {
             return IntakeDecision.save();
@@ -61,6 +64,7 @@ public class SubmissionIntake {
             submission.getTeam(),
             submission.getAssignment(),
             submittedBy,
+            submittedByUserId,
             submission.getStartEntryTime(),
             receivedAt);
         if (mode == IntakeMode.PRACTICE) {

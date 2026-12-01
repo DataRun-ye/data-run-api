@@ -89,7 +89,7 @@ public class HeldSubmissionDecisions {
                     return uploads.saveReleased(upload, submitter,
                         RevisionContext.heldRelease(admin.userId(), submitter.userId(), request.note()),
                         () -> held.markDecided(row.uid(), HeldState.RELEASED, UNDECIDED_OR_DISCARDED,
-                            row.lastModifiedDate(), admin.login(), request.note()));
+                            row.lastModifiedDate(), admin.login(), admin.userId(), request.note()));
                 });
                 outcome = released.outcome();
                 failure = released.failure();
@@ -139,7 +139,8 @@ public class HeldSubmissionDecisions {
     private void record(
         HeldDecisionResult result, HeldSubmissionRow row, HeldState state, SubmissionActor admin, String note,
         List<String> outcome) {
-        if (held.markDecided(row.uid(), state, UNDECIDED_OR_DISCARDED, row.lastModifiedDate(), admin.login(), note)) {
+        if (held.markDecided(row.uid(), state, UNDECIDED_OR_DISCARDED, row.lastModifiedDate(), admin.login(),
+            admin.userId(), note)) {
             outcome.add(row.uid());
         } else {
             result.changed().add(row.uid());

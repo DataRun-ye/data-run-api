@@ -34,8 +34,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The actor-id changesets against PostgreSQL, as production meets them: a fresh database is migrated up to just before
- * the first of them, given users and submissions with their revisions and outbox rows the way the application leaves
- * them, then migrated the rest of the way. The tests read which user each stored login resolved to, and compare every
+ * the first of them, given users, submissions with their revisions and outbox rows, and held uploads the way the
+ * application leaves them, then migrated the rest of the way. The tests read which user each stored login resolved to, and compare every
  * table, the new columns left out, before and after: the backfill changes nothing else and writes no change row.
  */
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
@@ -44,9 +44,11 @@ class SubmissionActorIdsMigrationIT {
     private static final String MASTER = "config/liquibase/master.xml";
     /** The first actor-id changeset: the first phase stops just before it. */
     static final String FIRST = "20261201-01-submission-created-by-user-id";
+    static final String HELD = "20261201-02-held-submission-user-ids";
     /** The columns the changesets add, left out when tables are compared. */
     private static final Map<String, List<String>> NEW_COLUMNS = Map.of(
-        "public.data_submission", List.of("created_by_user_id"));
+        "public.data_submission", List.of("created_by_user_id"),
+        "public.held_submission", List.of("submitted_by_user_id", "decided_by_user_id"));
     /**
      * Not compared: Liquibase's own tables, and the gap repair's watermark, which that changeset (run at every start,
      * last) moves to the newest outbox row whatever ran before it.
@@ -72,6 +74,10 @@ class SubmissionActorIdsMigrationIT {
     private static String noUser;
     private static String released;
     private static List<String> seeded;
+
+    private static String heldExact;
+    private static String heldDecided;
+    private static String heldUnknown;
     private static Map<String, String> before;
     private static Map<String, String> after;
 
@@ -114,6 +120,10 @@ class SubmissionActorIdsMigrationIT {
         outbox(released, 0, "SAVE");
 
         seeded = List.of(exact, caseOnly, exactAmongTwins, ambiguous, noUser, released);
+
+        heldExact = held("field-one", "HELD", null);
+        heldDecided = held("FIELD-TWO", "RELEASED", "an-admin");
+        heldUnknown = held("collector-before-datarun", "DISCARDED", "Twin");
         before = contents();
 
         migrate(false);
@@ -199,8 +209,8 @@ class SubmissionActorIdsMigrationIT {
     @Test
     void theyRunOnceRollBackToEverythingElseAndRunAgain() throws Exception {
         migrate(false);
-        assertThat(count("SELECT count(*) FROM databasechangelog WHERE id LIKE '20261201-0%'", Map.of()))
-            .as("each ran once").isEqualTo(1);
+        assertThat(db.queryForList("SELECT id FROM databasechangelog WHERE id LIKE '20261201-0%' ORDER BY id",
+            String.class)).as("each ran once").containsExactly(FIRST, HELD);
 
         int sinceFirst = (int) count("""
             SELECT count(*) FROM databasechangelog
@@ -208,15 +218,52 @@ class SubmissionActorIdsMigrationIT {
             Map.of("id", FIRST));
         rollback(sinceFirst);
         assertThat(column("data_submission", "created_by_user_id")).isEmpty();
+        assertThat(column("held_submission", "submitted_by_user_id")).isEmpty();
+        assertThat(column("held_submission", "decided_by_user_id")).isEmpty();
         assertThat(contents()).as("everything else as it was").isEqualTo(before);
 
         migrate(false);
         assertThat(contents()).isEqualTo(after);
         assertThat(creators()).containsEntry(exact, fieldOne).containsEntry(released, fieldOne)
             .containsEntry(caseOnly, capitalised);
+        assertThat(heldUsers()).containsEntry(heldDecided, capitalised + " " + admin);
+    }
+
+    // ---------------------------------------------------------------- held_submission's user ids
+
+    @Test
+    void aHeldUploadsUsersResolveAsTheCreatorDoes() {
+        assertThat(heldUsers()).containsExactlyInAnyOrderEntriesOf(Map.of(
+            heldExact, fieldOne + " -",
+            heldDecided, capitalised + " " + admin,
+            heldUnknown, "- -"));
+    }
+
+    @Test
+    void theHeldUsersAreKeysToAppUser() {
+        assertThat(column("held_submission", "submitted_by_user_id")).containsExactly("character varying 26 YES");
+        assertThat(column("held_submission", "decided_by_user_id")).containsExactly("character varying 26 YES");
+        assertThat(db.queryForList("""
+                SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conname IN ('fk_held_submission_submitted_by_user', 'fk_held_submission_decided_by_user')
+                ORDER BY conname""", String.class))
+            .containsExactly("FOREIGN KEY (decided_by_user_id) REFERENCES app_user(id)",
+                "FOREIGN KEY (submitted_by_user_id) REFERENCES app_user(id)");
+        assertThatThrownBy(() -> db.update("UPDATE held_submission SET decided_by_user_id = 'NO-SUCH-USER' WHERE uid = ?",
+            heldUnknown)).hasStackTraceContaining("fk_held_submission_decided_by_user");
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /** Each seeded held upload's uploader and decider ids, '-' for none. */
+    private static Map<String, String> heldUsers() {
+        Map<String, String> users = new TreeMap<>();
+        named.queryForList("SELECT uid, submitted_by_user_id, decided_by_user_id FROM held_submission WHERE uid IN (:uids)",
+            Map.of("uids", List.of(heldExact, heldDecided, heldUnknown))).forEach(row -> users.put(
+            (String) row.get("uid"), (row.get("submitted_by_user_id") == null ? "-" : row.get("submitted_by_user_id"))
+                + " " + (row.get("decided_by_user_id") == null ? "-" : row.get("decided_by_user_id"))));
+        return users;
+    }
 
     /** Each seeded submission's creator id, or why there is none. */
     private static Map<String, String> creators() {
@@ -350,6 +397,28 @@ class SubmissionActorIdsMigrationIT {
                 .addValue("actorUserId", actorUserId)
                 .addValue("actorSystem", actorSystem)
                 .addValue("onBehalfOf", onBehalfOf));
+    }
+
+    /** A held upload as the application keeps it, decided by {@code decidedBy} if not null; returns its uid. */
+    static String held(String submittedBy, String state, String decidedBy) {
+        String uid = ulid().substring(15);
+        named.update("""
+                INSERT INTO held_submission (uid, reason, state, activity_uid, org_unit_uid, org_unit_path, form_uid,
+                                             form_version_uid, team_uid, assignment_uid, submitted_by, started_at,
+                                             received_at, payload, decided_by, decided_at, note, last_modified_date)
+                VALUES (:uid, 'BEFORE_GO_LIVE', :state, 'idsActiv001', 'idsOrgUn001', ',idsCountry1,idsOrgUn001',
+                        'idsForm0001', 'idsVers0001', 'idsTeam0001', 'idsAssign01', :submittedBy,
+                        TIMESTAMPTZ '2026-11-20 05:00:00.25+00', TIMESTAMPTZ '2026-11-20 05:10:00+00',
+                        CAST('{"form": "idsForm0001"}' AS jsonb), :decidedBy,
+                        CASE WHEN :decided THEN TIMESTAMPTZ '2026-11-21 08:00:00.123456+00' END,
+                        CASE WHEN :decided THEN 'a note' END, TIMESTAMPTZ '2026-11-21 08:00:00.123456+00')""",
+            new MapSqlParameterSource()
+                .addValue("uid", uid)
+                .addValue("state", state)
+                .addValue("submittedBy", submittedBy)
+                .addValue("decidedBy", decidedBy)
+                .addValue("decided", decidedBy != null));
+        return uid;
     }
 
     /** The outbox row the application writes for a revision. */

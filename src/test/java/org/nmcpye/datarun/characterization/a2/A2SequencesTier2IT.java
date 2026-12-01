@@ -169,8 +169,9 @@ class A2SequencesTier2IT extends A2GoldenSupport {
 
             @Override
             public boolean markDecided(String uid, HeldState state, Collection<HeldState> from,
-                                       Instant seenLastModified, String decidedBy, String note) {
-                return held.markDecided(uid, state, from, seenLastModified, decidedBy, note);
+                                       Instant seenLastModified, String decidedBy, String decidedByUserId,
+                                       String note) {
+                return held.markDecided(uid, state, from, seenLastModified, decidedBy, decidedByUserId, note);
             }
 
             @Override

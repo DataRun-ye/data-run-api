@@ -185,7 +185,7 @@ class GoLiveRuleServiceTest {
     private static HeldSubmissionRow heldRow(String uid, HoldReason reason, Instant startedAt) {
         return new HeldSubmissionRow(uid, reason, HeldState.HELD, "campaign001", "village00X1",
             ",country0001,districtX01,village00X1", "household1", "version0001", "team0000001", "assignment1",
-            "field-user", startedAt, startedAt.plusSeconds(600), null, null, null, null, null, null,
-            startedAt, null);
+            "field-user", "01JFIELDUSER00000000000001", startedAt, startedAt.plusSeconds(600), null, null, null, null,
+            null, null, null, startedAt, null);
     }
 }

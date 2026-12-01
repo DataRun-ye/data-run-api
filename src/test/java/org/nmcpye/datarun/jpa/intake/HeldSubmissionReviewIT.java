@@ -57,6 +57,8 @@ class HeldSubmissionReviewIT {
     private static final Instant SUNDAY_1000 = Instant.parse("2026-11-22T07:00:00Z");
     private static final Instant MONDAY = Instant.parse("2026-11-22T21:00:00Z");
     private static final Instant TUESDAY = Instant.parse("2026-11-24T07:00:00Z");
+    /** The users Liquibase loads, by login: held uploads name them by id too, and the ids are keys. */
+    private static final Map<String, String> SEEDED_IDS = Map.of("admin", "1", "user", "2");
 
     @Autowired
     private HeldSubmissionRepository held;
@@ -159,8 +161,9 @@ class HeldSubmissionReviewIT {
 
             @Override
             public boolean markDecided(String uid, HeldState state, Collection<HeldState> from,
-                                       Instant seenLastModified, String decidedBy, String note) {
-                return held.markDecided(uid, state, from, seenLastModified, decidedBy, note);
+                                       Instant seenLastModified, String decidedBy, String decidedByUserId,
+                                       String note) {
+                return held.markDecided(uid, state, from, seenLastModified, decidedBy, decidedByUserId, note);
             }
         };
         HeldDecisionResult second =
@@ -203,7 +206,8 @@ class HeldSubmissionReviewIT {
         assertThat(rules.formsOfActivity("campaign001")).isEmpty();
 
         HeldContext noStart = new HeldContext("campaign001", "village00X1", ",country0001,districtX01,village00X1",
-            "household1", "version0001", "team0000001", "assignment1", "field-user", null, TUESDAY);
+            "household1", "version0001", "team0000001", "assignment1", "user", SEEDED_IDS.get("user"), null,
+            TUESDAY);
         held.hold("noStart0001", HoldReason.BEFORE_GO_LIVE, null, noStart, payload("noStart0001"));
         held.hold("noStart0001", HoldReason.BEFORE_GO_LIVE, null, noStart, payload("noStart0001"));
 
@@ -217,7 +221,7 @@ class HeldSubmissionReviewIT {
     private void decide(String uid, HeldState state) {
         HeldSubmissionRow row = held.findByUid(uid).orElseThrow();
         assertThat(held.markDecided(uid, state, EnumSet.of(HeldState.HELD, HeldState.DISCARDED),
-            row.lastModifiedDate(), "admin", null)).isTrue();
+            row.lastModifiedDate(), ADMIN.login(), ADMIN.userId(), null)).isTrue();
     }
 
     private HeldSubmissionDecisions decisions(HeldSubmissionRepository repository) {
@@ -228,7 +232,7 @@ class HeldSubmissionReviewIT {
 
     private static CurrentUserDetails user(String login) {
         return CurrentUserDetailsImpl.builder()
-            .id("01JTEST" + login)
+            .id(SEEDED_IDS.get(login))
             .username(login)
             .password("x")
             .enabled(true)
@@ -243,7 +247,8 @@ class HeldSubmissionReviewIT {
 
     private static HeldContext context(Instant startedAt) {
         return new HeldContext("campaign001", "village00X1", ",country0001,districtX01,village00X1", "household1",
-            "version0001", "team0000001", "assignment1", "field-user", startedAt, startedAt.plusSeconds(600));
+            "version0001", "team0000001", "assignment1", "user", SEEDED_IDS.get("user"), startedAt,
+            startedAt.plusSeconds(600));
     }
 
     private ObjectNode payload(String uid) {

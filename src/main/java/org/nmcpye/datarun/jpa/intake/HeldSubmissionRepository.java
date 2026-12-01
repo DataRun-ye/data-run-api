@@ -31,9 +31,9 @@ public class HeldSubmissionRepository {
 
     private static final String COLUMNS = """
         h.uid, h.reason, h.state, h.activity_uid, h.org_unit_uid, h.org_unit_path, h.form_uid,
-        h.form_version_uid, h.team_uid, h.assignment_uid, h.submitted_by, h.started_at, h.received_at,
-        h.go_live_rule_uid, h.live_from, h.decided_by, h.decided_at, h.note, h.last_release_error,
-        h.last_modified_date""";
+        h.form_version_uid, h.team_uid, h.assignment_uid, h.submitted_by, h.submitted_by_user_id, h.started_at,
+        h.received_at, h.go_live_rule_uid, h.live_from, h.decided_by, h.decided_by_user_id, h.decided_at, h.note,
+        h.last_release_error, h.last_modified_date""";
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -41,7 +41,8 @@ public class HeldSubmissionRepository {
     /**
      * Keeps a held upload, or refreshes it when the same submission is sent
      * again while it is held or discarded (a refresh keeps an admin's discard).
-     * A released or superseded upload is final and is left as it is.
+     * A released or superseded upload is final and is left as it is. The
+     * uploader is stored by login and by id, a refresh's replacing both.
      *
      * @return false when the upload was final, so nothing was kept
      */
@@ -50,11 +51,11 @@ public class HeldSubmissionRepository {
         return jdbc.update("""
                 INSERT INTO held_submission AS h
                     (uid, reason, state, activity_uid, org_unit_uid, org_unit_path, form_uid, form_version_uid,
-                     team_uid, assignment_uid, submitted_by, started_at, received_at, go_live_rule_uid, live_from,
-                     payload, last_modified_date)
+                     team_uid, assignment_uid, submitted_by, submitted_by_user_id, started_at, received_at,
+                     go_live_rule_uid, live_from, payload, last_modified_date)
                 VALUES (:uid, :reason, 'HELD', :activity, :orgUnit, :orgUnitPath, :form, :formVersion,
-                        :team, :assignment, :submittedBy, :startedAt, :receivedAt, :rule, :liveFrom,
-                        CAST(:payload AS jsonb), clock_timestamp())
+                        :team, :assignment, :submittedBy, :submittedByUserId, :startedAt, :receivedAt, :rule,
+                        :liveFrom, CAST(:payload AS jsonb), clock_timestamp())
                 ON CONFLICT (uid) DO UPDATE SET
                     reason = EXCLUDED.reason,
                     activity_uid = EXCLUDED.activity_uid,
@@ -65,6 +66,7 @@ public class HeldSubmissionRepository {
                     team_uid = EXCLUDED.team_uid,
                     assignment_uid = EXCLUDED.assignment_uid,
                     submitted_by = EXCLUDED.submitted_by,
+                    submitted_by_user_id = EXCLUDED.submitted_by_user_id,
                     started_at = EXCLUDED.started_at,
                     received_at = EXCLUDED.received_at,
                     go_live_rule_uid = EXCLUDED.go_live_rule_uid,
@@ -84,6 +86,7 @@ public class HeldSubmissionRepository {
                 .addValue("team", context.team())
                 .addValue("assignment", context.assignment())
                 .addValue("submittedBy", context.submittedBy())
+                .addValue("submittedByUserId", context.submittedByUserId())
                 .addValue("startedAt", utc(context.startedAt()))
                 .addValue("receivedAt", utc(context.receivedAt()))
                 .addValue("rule", rule == null ? null : rule.uid())
@@ -184,13 +187,17 @@ public class HeldSubmissionRepository {
      * of {@code from} and unchanged since it was read ({@code seenLastModified}).
      * Returns false when another decision or a re-send got there first, so
      * retried or overlapping decisions never relabel an upload.
+     *
+     * @param decidedBy       the admin's login
+     * @param decidedByUserId the admin's durable id ({@code app_user.id})
      */
     @Transactional
     public boolean markDecided(
         String uid, HeldState state, Collection<HeldState> from, Instant seenLastModified,
-        String decidedBy, String note) {
+        String decidedBy, String decidedByUserId, String note) {
         return jdbc.update("""
-                UPDATE held_submission SET state = :state, decided_by = :decidedBy, decided_at = clock_timestamp(),
+                UPDATE held_submission SET state = :state, decided_by = :decidedBy,
+                    decided_by_user_id = :decidedByUserId, decided_at = clock_timestamp(),
                     note = COALESCE(:note, note), last_release_error = NULL, last_modified_date = clock_timestamp()
                 WHERE uid = :uid AND state IN (:from) AND last_modified_date = :seen
                 """,
@@ -200,6 +207,7 @@ public class HeldSubmissionRepository {
                 .addValue("from", from.stream().map(Enum::name).toList())
                 .addValue("seen", utc(seenLastModified))
                 .addValue("decidedBy", decidedBy)
+                .addValue("decidedByUserId", decidedByUserId)
                 .addValue("note", note)) > 0;
     }
 
@@ -259,11 +267,13 @@ public class HeldSubmissionRepository {
             rs.getString("team_uid"),
             rs.getString("assignment_uid"),
             rs.getString("submitted_by"),
+            rs.getString("submitted_by_user_id"),
             instant(rs, "started_at"),
             instant(rs, "received_at"),
             rs.getString("go_live_rule_uid"),
             instant(rs, "live_from"),
             rs.getString("decided_by"),
+            rs.getString("decided_by_user_id"),
             instant(rs, "decided_at"),
             rs.getString("note"),
             rs.getString("last_release_error"),
