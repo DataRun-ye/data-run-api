@@ -264,7 +264,8 @@ class ReferenceValuesTest {
 
     /**
      * A multi-select's element by code, else by translated label, else by code ignoring case and surrounding spaces: a
-     * label wins over another option's code written in another case.
+     * label wins over another option's code written in another case. Each option id is published once, in the order of
+     * its first element: "yes", " YES " and "oui" are one selection.
      */
     @Test
     void aMultiSelectElementNamesAnOptionByCodeThenLabelThenCodeIgnoringCase() {
@@ -281,9 +282,9 @@ class ReferenceValuesTest {
         ReferenceValues.Container published = ReferenceValues.of(normalized, form, new Lookup())
             .publish(List.of(stored));
 
-        assertThat(published.fieldValues()).as("\"NO\" is opt-odd's label before opt-no's code in another case")
-            .isEqualTo(json("{\"choices\": [\"opt-yes\", \"opt-yes\", \"opt-yes\", \"opt-no\", \"opt-odd\", "
-                + "\"opt-both\"]}"));
+        assertThat(published.fieldValues())
+            .as("opt-yes once for three elements; \"NO\" is opt-odd's label before opt-no's code in another case")
+            .isEqualTo(json("{\"choices\": [\"opt-yes\", \"opt-no\", \"opt-odd\", \"opt-both\"]}"));
         assertThat(published.unresolvedValues()).isEqualTo(json("{\"choices\": [\"none\"]}"));
     }
 

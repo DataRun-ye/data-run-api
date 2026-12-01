@@ -27,9 +27,11 @@ import java.util.function.Function;
  * <ul>
  *   <li>{@code SelectOne}: a code of the field's option set in the submission's pinned version, else of the field's
  *       sets in the form's other versions, newest first;</li>
- *   <li>{@code SelectMulti}: each element by code, else by translated label, else by code ignoring case and
+ *   <li>{@code SelectMulti}: each element by code, else by translated name, else by code ignoring case and
  *       surrounding spaces, in the field's set: the pinned version's, or the set of the version that resolved the value
- *       when the pinned version does not place the field ({@link OptionSetDefinition});</li>
+ *       when the pinned version does not place the field ({@link OptionSetDefinition}). Each option id is published
+ *       once, in the order of its first element: one option written as its code, its code in another case and its
+ *       name is one selection;</li>
  *   <li>{@code Team}, {@code OrganisationUnit}, {@code Activity}, and {@code Reference} (a list entry): a uid or an
  *       id, through the caller's {@link Lookup};</li>
  *   <li>{@code Username}: the user's id: exactly that login, else the one login matching it ignoring case. A value
@@ -225,6 +227,7 @@ public final class ReferenceValues {
             return new Published(null, stored);
         }
         ArrayNode ids = NODES.arrayNode();
+        Set<String> selected = new HashSet<>();
         ArrayNode apart = NODES.arrayNode();
         for (JsonNode element : stored) {
             if (isEmptyText(element)) {
@@ -242,7 +245,7 @@ public final class ReferenceValues {
             }
             if (id == null) {
                 apart.add(element);
-            } else {
+            } else if (selected.add(id)) {
                 ids.add(id);
             }
         }
