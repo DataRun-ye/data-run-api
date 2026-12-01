@@ -266,6 +266,59 @@ class DefaultDataSubmissionServiceTest {
         assertTrue(summary.getUpdated().isEmpty());
     }
 
+    /** A new submission is credited to its uploader by id, set before it is persisted. */
+    @Test
+    void aNewSubmissionIsCreditedToItsUploader() {
+        DataSubmission incoming = incomingSubmission("new00000002");
+        List<String> creditedAtPersist = new java.util.ArrayList<>();
+        when(repository.persistAllAndFlush(anyList())).thenAnswer(invocation -> {
+            List<DataSubmission> persisted = invocation.getArgument(0);
+            persisted.forEach(submission -> {
+                creditedAtPersist.add(submission.getCreatedByUserId());
+                submission.setLockVersion(0L);
+            });
+            return persisted;
+        });
+
+        service.upsert(incoming, null, new EntitySaveSummaryVM(), UPLOAD);
+
+        assertEquals(List.of("01JUSER0000000000000000001"), creditedAtPersist);
+    }
+
+    /** A held release creates the submission for the original uploader, never for the admin who released it. */
+    @Test
+    void aReleasedSubmissionIsCreditedToTheOriginalUploaderNotTheAdmin() {
+        DataSubmission incoming = incomingSubmission("released001");
+        persistStoresVersionZero();
+        RevisionContext release = RevisionContext.heldRelease(
+            "01JADMIN000000000000000001", "01JUPLOADER0000000000000001", "district started early");
+
+        service.upsert(incoming, null, new EntitySaveSummaryVM(), release);
+
+        assertEquals("01JUPLOADER0000000000000001", incoming.getCreatedByUserId());
+        verify(revisions).append(incoming.getId(), 0L, null, RevisionKind.CREATE, release);
+    }
+
+    /** The legacy route's uploader is credited too; a change to a stored submission never re-credits it. */
+    @Test
+    void aLegacyUploadIsCreditedAndAChangeKeepsTheCreator() {
+        DataSubmission created = incomingSubmission("legacy00001");
+        persistStoresVersionZero();
+        service.upsert(created, null, new EntitySaveSummaryVM(), RevisionContext.legacyUpload("01JLEGACY00000000000000001"));
+        assertEquals("01JLEGACY00000000000000001", created.getCreatedByUserId());
+
+        DataSubmission existing = persistedSubmission("changed0001", "01CHANGED00000000000000001");
+        existing.setCreatedByUserId("01JCREATOR0000000000000001");
+        DataSubmission incoming = incomingSubmission("changed0001");
+        incoming.setActivity("changed-act");
+        updateReturnsInput();
+
+        service.upsert(incoming, existing, new EntitySaveSummaryVM(), RevisionContext.upload("01JOTHER000000000000000001"));
+
+        assertEquals("01JCREATOR0000000000000001", existing.getCreatedByUserId());
+        assertEquals("changed-act", existing.getActivity());
+    }
+
     /** The save writes the stored submission its caller locked, so that submission must be the incoming one. */
     @Test
     void theStoredSubmissionMustBeTheIncomingOne() {
