@@ -284,6 +284,54 @@ class ReferenceValuesTest {
             .isEqualTo(json("{\"choice\": \"in-old\"}"));
     }
 
+    /**
+     * A code the pinned version's set lacks is looked for in the field's sets of the form's other versions, newest
+     * first (D5b: 168 single-select values are another version's codes).
+     */
+    @Test
+    void aSingleSelectChecksTheOtherVersionsNewestFirst() {
+        FormDefinition form = FormDefinition.of("form", List.of(
+                new FormVersionDefinition("v1", 1, List.of(), List.of(field("choice", ValueType.SelectOne, "s1"))),
+                new FormVersionDefinition("v3", 3, List.of(), List.of(field("choice", ValueType.SelectOne, "s3"))),
+                new FormVersionDefinition("v2", 2, List.of(), List.of(field("choice", ValueType.SelectOne, "s2")))),
+            List.of(new OptionSetDefinition("s1", List.of(option("in-v1", "c"))),
+                new OptionSetDefinition("s2", List.of(option("in-v2", "c"))),
+                new OptionSetDefinition("s3", List.of(option("in-v3", "other")))));
+        FieldValue onVersionThree = new FieldValue("choice", null, "choice", json("\"c\""), ValueType.SelectOne, null,
+            "v3", true);
+        NormalizedSubmission normalized = new NormalizedSubmission("s", "form", "v3", List.of(onVersionThree),
+            List.of(), List.of(), Map.of());
+
+        assertThat(ReferenceValues.of(normalized, form, new Lookup()).publish(List.of(onVersionThree)).fieldValues())
+            .as("version 2's set, the newest after the pinned one that has the code")
+            .isEqualTo(json("{\"choice\": \"in-v2\"}"));
+    }
+
+    /**
+     * When the pinned version does not place a multi-select, its elements are looked for in the set of the version
+     * that resolved the value, not in the newest version's.
+     */
+    @Test
+    void aMultiSelectFallsBackToTheResolvingVersionsSet() {
+        FormDefinition form = FormDefinition.of("form", List.of(
+                new FormVersionDefinition("v1", 1, List.of(),
+                    List.of(field("choices", ValueType.SelectMulti, "multi-old"))),
+                new FormVersionDefinition("v2", 2, List.of(), List.of(field("text", ValueType.Text, null))),
+                new FormVersionDefinition("v3", 3, List.of(),
+                    List.of(field("choices", ValueType.SelectMulti, "multi-new")))),
+            List.of(new OptionSetDefinition("multi-old", List.of(option("in-old", "m"))),
+                new OptionSetDefinition("multi-new", List.of(option("in-new", "m")))));
+        FieldValue resolvedByVersionOne = new FieldValue("choices", null, "choices", json("[\"m\"]"),
+            ValueType.SelectMulti, null, "v1", false);
+        NormalizedSubmission onVersionTwo = new NormalizedSubmission("s", "form", "v2", List.of(resolvedByVersionOne),
+            List.of(), List.of(), Map.of());
+
+        assertThat(ReferenceValues.of(onVersionTwo, form, new Lookup()).publish(List.of(resolvedByVersionOne))
+            .fieldValues())
+            .as("version 1 resolved the value; version 3 is newer but did not")
+            .isEqualTo(json("{\"choices\": [\"in-old\"]}"));
+    }
+
     @Test
     void twoValuesForOneFieldInOneContainerAreRefused() {
         List<FieldValue> twice = List.of(value("text", "\"a\"", "v2"), value("text", "\"b\"", "v2"));
