@@ -29,6 +29,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The contract's revision before its first publication (changeset d05), against PostgreSQL 16, after the feed's
  * earlier changesets: records of the old shape go, with what describes them, and the columns change in place; the
  * rollback restores the old shape; and a feed whose first publication has completed halts it, untouched.
+ *
+ * <p>The feed before the revision is built once, in a template database, since three Liquibase runs per test passed
+ * the 15 s limit under load; each test runs on a fresh copy of it.</p>
  */
 class FeedContractRevisionMigrationIT {
 
@@ -39,12 +42,22 @@ class FeedContractRevisionMigrationIT {
 
     private static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16.2");
 
+    /** The feed before the revision, built once; each test copies it. */
+    private static final String BEFORE_REVISION = "feed_before_revision";
+    private static final String UNDER_TEST = "feed_under_test";
+
     private static JdbcTemplate db;
 
     @BeforeAll
-    static void startDatabase() {
+    static void buildTheFeedBeforeTheRevision() throws Exception {
         PG.start();
-        db = new JdbcTemplate(new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword()));
+        JdbcTemplate server = new JdbcTemplate(new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(),
+            PG.getPassword()));
+        server.execute("CREATE DATABASE " + BEFORE_REVISION);
+        liquibase(BEFORE_REVISION, FeedSchemaMigrationIT.CHANGELOG, false);
+        liquibase(BEFORE_REVISION, FeedOpsMigrationIT.CHANGELOG, false);
+        liquibase(BEFORE_REVISION, FIRST_PUBLICATION, false);
+        db = new JdbcTemplate(new DriverManagerDataSource(url(UNDER_TEST), PG.getUsername(), PG.getPassword()));
     }
 
     @AfterAll
@@ -53,21 +66,27 @@ class FeedContractRevisionMigrationIT {
     }
 
     @BeforeEach
-    void startFromTheFeedBeforeTheRevision() throws Exception {
-        db.execute("DROP SCHEMA IF EXISTS feed CASCADE");
-        db.execute("DROP SCHEMA IF EXISTS feed_ops CASCADE");
-        db.execute("DROP TABLE IF EXISTS databasechangelog");
-        db.execute("DROP TABLE IF EXISTS databasechangeloglock");
-        liquibase(FeedSchemaMigrationIT.CHANGELOG, false);
-        liquibase(FeedOpsMigrationIT.CHANGELOG, false);
-        liquibase(FIRST_PUBLICATION, false);
+    void startFromTheFeedBeforeTheRevision() {
+        JdbcTemplate server = new JdbcTemplate(new DriverManagerDataSource(PG.getJdbcUrl(), PG.getUsername(),
+            PG.getPassword()));
+        server.execute("DROP DATABASE IF EXISTS " + UNDER_TEST);
+        server.execute("CREATE DATABASE " + UNDER_TEST + " TEMPLATE " + BEFORE_REVISION);
     }
 
-    /** One Liquibase run of one changelog, as a fresh process would make it. */
+    private static String url(String database) {
+        return "jdbc:postgresql://" + PG.getHost() + ":" + PG.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT) + "/"
+            + database;
+    }
+
+    /** One Liquibase run of one changelog on the database under test, as a fresh process would make it. */
     private static void liquibase(String changelog, boolean rollback) throws Exception {
+        liquibase(UNDER_TEST, changelog, rollback);
+    }
+
+    private static void liquibase(String name, String changelog, boolean rollback) throws Exception {
         ChangeLogHistoryServiceFactory.getInstance().resetAll();
         Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
-        try (Connection connection = DriverManager.getConnection(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword())) {
+        try (Connection connection = DriverManager.getConnection(url(name), PG.getUsername(), PG.getPassword())) {
             Database database = DatabaseFactory.getInstance()
                 .findCorrectDatabaseImplementation(new JdbcConnection(connection));
             Liquibase liquibase = new Liquibase(changelog, new ClassLoaderResourceAccessor(), database);
