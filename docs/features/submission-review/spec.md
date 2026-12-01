@@ -660,12 +660,11 @@ There is no delivery deadline, and no search-only release: searching is of no us
 | --- | --- | --- |
 | First | Conflict detection | Before any change; users see nothing new |
 | A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the split re-attribution is in production |
-| B | `clearValue`, `removeRow` | Server-wide, in one step: once downstream confirms in writing that no model reads tall and events, for any activity |
+| B | `clearValue`, `removeRow` | When DataRun's own derived data handles a removed or cleared value: the feed does; tall and events either apply removals in their loader or are retired first. DataRun decides it, as its own release management |
 | Then | The v1 admin delete retired | Once `:delete` is on and the logs show its callers have moved |
 
-Gate B is server-wide, never per activity (engineering, 2026-11-25): downstream re-points all its models to the feed,
-and tall and events then retire. Switching it on per activity would need a per-activity setting that this plan does
-not use; revisit only if downstream switches activity by activity.
+Gate B is server-wide (engineering, 2026-11-25; revised 2026-12-01). No gate waits on an outside party: activation is
+DataRun's own release management, decided by DataRun's readiness (owner, 2026-12-01).
 
 **The operations screen, with its browser login, follows the API.** The owner decided on 2026-11-25: the API first,
 used by the administrator's tools, then the screen. On 2026-11-27 he added that the campaign needs the screen.

@@ -29,14 +29,15 @@ or deployment authority.
     production clone; switching it on is a separate decision.
 
   Next, sequenced by engineering, with no delivery deadline:
-  - a published feed of current state for downstream analytics, in its own schema, which replaces tall, events and
-    pivots as the analytics interface. They retire once downstream has switched. Before its first publication: the
-    placement columns, the creator as a user id, and reference values as ids, in one contract revision;
+  - the feed, DataRun's own current-state read model of submissions for its reporting and analytics, in its own
+    schema. It replaces tall, events and pivots, which retire on DataRun's own schedule. Before its first publication:
+    the contract in DataRun's own terms, the placement columns, the creator as a user id, and reference values as
+    ids, in one contract revision;
   - submission review: operations find and open any form's submissions and change them through edits with a reason,
     moves, splits, and delete and restore, over a v2 API. The admin tools use it first, then a screen for the
     operations room.
 
-  Pivots stay admin-only and on request until downstream no longer reads them.
+  Pivots stay admin-only and on request until DataRun retires them.
 - Held-upload releases follow the runbook in `active-production-interface.md`. Repeat while `runAgain`; call once
   more when only `changed` is left. Use the default limit of 200 per call.
 - Access (#46) and the submission lifecycle (#47) are framed for the
