@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * The submissions a revision was split with (contract 8, item 5): when the publisher writes a submission's head, it
- * writes the heads of these submissions in the same feed part, so a split lands at once and no consumer sees the moved
+ * writes the heads of these submissions in the same feed part, so a split lands at once and no reader sees the moved
  * rows under both submissions, or under neither. The partner's own outbox row then finds its head held and is skipped.
  *
  * <p>No change splits a submission yet, so the application declares no implementation and the publisher uses

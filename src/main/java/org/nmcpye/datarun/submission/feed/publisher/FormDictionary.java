@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The feed's dictionary as records of its two streams, built from the stored form definitions: one
+ * The feed's dictionary as records of its two tables, built from the stored form definitions: one
  * {@code feed.form_section} record per section of every form version, and one {@code feed.form_field} record per field
  * placement (contract 6). Pure: it reads its arguments and nothing else.
  *

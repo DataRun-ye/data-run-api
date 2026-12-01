@@ -7,37 +7,37 @@
     objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
 
     <!--
-      The submission feed, contract version 1 (docs/features/submission-feed/contract.md): the current state of every
-      submission for downstream analytics, in its own schema, feed, which downstream's Airbyte reads; and the
-      publisher's bookkeeping, in schema feed_ops, which nothing outside DataRun reads.
+      The submission feed, contract version 1 (docs/features/submission-feed/contract.md): DataRun's current-state
+      read model of every submission, for its own reporting and analytics, in its own schema, feed, which reporting
+      reads as the reader role; and the publisher's bookkeeping, in schema feed_ops, which no reader reads.
 
-      The five streams, with the contract's names, types, nullability and keys:
+      The five feed tables, with the contract's names, types, nullability and keys:
       - submission and submission_row: one record per submission and per row, rewritten in place with a new position
-        at each change (Incremental, Append + Deduped, cursor field position). position comes from one sequence for
-        both, feed.position_seq, with CACHE 1, so that two sessions never interleave cached values; the publisher
-        takes it under its lock, in commit order (contract 8);
-      - form_field and form_section: the dictionary, rewritten in place (Full Refresh, Overwrite);
-      - freshness: one record per feed (Full Refresh, Overwrite).
+        at each change; a reader keeps the last position it read and reads from it again. position comes from one
+        sequence for both, feed.position_seq, with CACHE 1, so that two sessions never interleave cached values; the
+        publisher takes it under its lock, in commit order (contract 8);
+      - form_field and form_section: the dictionary, rewritten in place;
+      - freshness: one record per feed, rewritten in place.
 
-      The cursor index is a BRIN on position (pages_per_range 4, autosummarize on), with fillfactor 80 on both
-      submission streams, the physical design the feed's spike measured (2026-11-25, phase 2): since PostgreSQL 16 an
+      The position index is a BRIN on position (pages_per_range 4, autosummarize on), with fillfactor 80 on both
+      submission tables, the physical design the feed's spike measured (2026-11-25, phase 2): since PostgreSQL 16 an
       update that changes only BRIN-indexed columns can be a HOT update, and a range's maximum widens with every change
-      on its pages, so a read of position >= cursor still reads only what changed. A unique btree on position would make
-      every rewrite a non-HOT update. Uniqueness of positions holds by construction (one sequence, one writer under one
-      lock) and integrity check 12 counts any position used twice. On these two tables the fixed-width columns come
-      first, as the spike measured them, so no padding falls between them; consumers select columns by name, and the
-      order is not part of the contract.
+      on its pages, so a read of position >= the last position read still reads only what changed. A unique btree on
+      position would make every rewrite a non-HOT update. Uniqueness of positions holds by construction (one sequence,
+      one writer under one lock) and integrity check 12 counts any position used twice. On these two tables the
+      fixed-width columns come first, as the spike measured them, so no padding falls between them; readers select
+      columns by name, and the order is not part of the contract.
 
       Ids are text, opaque, each equal to the id column of the public table it names (contract 5). No foreign key
       leaves the schema: the feed is derived from the journal, its records outlive nothing they name, and a key would
       lock public tables at each write.
 
-      Only the publisher (org.nmcpye.datarun.submission.feed.publisher) writes these schemas. Downstream's read grant on
-      feed is converged at every start by the application (FeedReaderGrants); nothing grants feed_ops.
+      Only the publisher (org.nmcpye.datarun.submission.feed.publisher) writes these schemas. The reader role's grant
+      on feed is converged at every start by the application (FeedReaderGrants); nothing grants feed_ops.
 
       Additive only: two new schemas, no existing object touched. Rollback drops what this created; every record can
-      be published again from the journal. Roll back only after downstream has deselected the feed's streams
-      (contract, Rollout). DROP SCHEMA without CASCADE refuses if anything else was put in either schema.
+      be published again from the journal. Roll back only once no report reads the feed's tables (contract,
+      Rollout). DROP SCHEMA without CASCADE refuses if anything else was put in either schema.
     -->
     <changeSet id="20261125-d01-feed-schema" author="datarun">
         <sql>CREATE SCHEMA feed</sql>

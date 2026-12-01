@@ -15,13 +15,13 @@
       - feed.submission.created_by_user_id: the user who first sent the submission (its creator), by the id the
         submission stores (data_submission.created_by_user_id), named as A3's store names it, beside created_at; empty
         when the submission stores none;
-      - unresolved_values on both submission streams: stored reference values that name nothing, kept apart from
+      - unresolved_values on both submission tables: stored reference values that name nothing, kept apart from
         field_values, keyed by field id.
 
-      Only before a first publication has completed: once downstream reads the feed, its contract changes additively
-      only (contract 10), so the precondition halts the migration otherwise. Records written in the old shape (none in
-      production, where the feed has never been switched on) are removed, with what describes them: their
-      normalization flags, the republish marks and a first publication under way. A first publication removed here
+      Only before a first publication has completed: once the feed is published for reporting to read, its contract
+      changes additively only (contract 10), so the precondition halts the migration otherwise. Records written in the
+      old shape (none in production, where the feed has never been switched on) are removed, with what describes them:
+      their normalization flags, the republish marks and a first publication under way. A first publication removed here
       does not start again by itself: an operator starts it again (/management/feedpublication), and it writes every
       head. Pending changes stay and are published in the new shape when retried; dead ones stay dead, and counted,
       until a publication of their submission removes them. feed.freshness keeps its values until the publisher next

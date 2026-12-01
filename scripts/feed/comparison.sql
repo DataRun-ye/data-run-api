@@ -1,5 +1,5 @@
 -- The feed's comparison queries (build step F10, contract Rollout, phase B): counts that set the feed beside what
--- downstream reads today, so that feed versions of existing models can be checked against the server. Counts and ids
+-- reporting reads today, so that feed versions of existing reports can be checked against the server. Counts and ids
 -- only, never a value; dated by the run.
 --
 -- It restates two rules of the Java code in SQL: a field's data path (FormVersionDefinition.parse), as crosswalk.sql

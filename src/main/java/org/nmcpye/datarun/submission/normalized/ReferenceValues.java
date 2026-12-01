@@ -21,7 +21,7 @@ import java.util.function.Function;
 /**
  * A submission's reference values as the feed publishes them (contract 4, revised 2026-11-27): a stored value that
  * names an option, a team, an org unit or a list entry, published as that row's id. DataRun owns those references, so
- * downstream reads ids, never codes, labels or uids (owner N37). The submission normalizer keeps values as stored; this
+ * a reader reads ids, never codes, labels or uids (owner N37). The submission normalizer keeps values as stored; this
  * step, after it, publishes them.
  *
  * <ul>
