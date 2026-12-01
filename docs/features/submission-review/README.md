@@ -1,6 +1,8 @@
 # Submission review
 
-Status: DESIGNED, NOT BUILT (2026-11-25). The v2 conventions it uses are on `develop`
+Status: build step 2 is released: the submission lock, and conflict detection behind its switch, since 6.5.7; the
+deleted-copy rule and the exact read of the stored document since 6.5.8. Switched on, detection passed a live check on
+staging on 2026-11-27. Steps 3 to 7 are designed, not built. The v2 conventions it uses are on `develop`
 ([api-v2.md](../../agent-context/api-v2.md)), and the revision journal that records its changes is in production
 since 6.5.6.
 

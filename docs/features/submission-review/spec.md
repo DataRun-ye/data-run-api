@@ -1,8 +1,10 @@
 # Submission review: specification
 
-Status: DESIGNED, NOT BUILT (2026-11-25). The words are those of [CONTEXT.md](CONTEXT.md). The v2 conventions
-this feature uses are built on `develop` and described in [api-v2.md](../../agent-context/api-v2.md); this
-document adds what is particular to the feature.
+Status: build step 2 (§12) is released: the submission lock, and conflict detection behind its switch, since 6.5.7;
+the deleted-copy rule and the exact read of the stored document since 6.5.8. Switched on, detection passed a live
+check on staging on 2026-11-27. Steps 3 to 7 are designed, not built. The words are those of [CONTEXT.md](CONTEXT.md).
+The v2 conventions this feature uses are built on `develop` and described in [api-v2.md](../../agent-context/api-v2.md);
+this document adds what is particular to the feature.
 
 **Origins.** Each decision is labelled **owner** (the owner's answer or direction, dated: evidence of intent),
 **operations** (a fact of operations' work) or **engineering** (practice, measured debt, safety). Counts come from
@@ -421,7 +423,8 @@ they never uploaded the submission, and it is older than the journal or someone 
   4. A server-side change after the base version keeps the copy aside as a conflict. Server-side changes are `EDIT`,
      `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, another uploader's accept, `ADMIN_DELETE`, and a deleted baseline, which
      counts for every uploader, also as the submission's first revision: a submission deleted before the journal
-     began (engineering, 2026-11-25).
+     began (engineering, 2026-11-25). Another uploader's plain upload, an admin's v1 re-send included, is not one.
+     The conflict's cause is `SERVER_SIDE_CHANGE`, also when step 3 keeps a refused copy aside.
   5. Otherwise the upload applies as today.
 
   Steps 1 and 2 come before the upload checks. Nothing is written, so a copy the checks would refuse after a move is
@@ -439,6 +442,8 @@ and E4119 (an entry of another org unit). A copy kept aside creates no entries u
 6.5.6 a re-send onto an already deleted submission wrote an `UPLOAD` revision onto it, which gives the phone a base
 that hides the delete. An unchanged copy still changes nothing, and an open conflict still comes first. Phones send
 `deleted` false, so a copy differs from a deleted base's state and is kept aside, once per uploader, then counted.
+With no server-side change after its base, its cause is `SUBMISSION_DELETED` (*The cause and the base version*,
+below).
 
 **The comparison is structural** (engineering, 2026-11-25): two documents without row metadata, together with their
 deleted flag, assignment and status. A copy is unchanged only if applying it would write nothing the client owns
@@ -458,8 +463,22 @@ differently. It does not go through the submission normalizer.
 **It never fails an upload item:** an exception in detection keeps the copy aside with cause `DETECTION_ERROR`.
 Only a failure to store the conflict can fail the upload item.
 
+**The cause and the base version** (engineering, 2026-11-27 and 2026-11-30) are facts about different copies:
+
+- **The cause** says why a copy was kept aside, found when it was kept: the copy that opened the conflict, or a later
+  copy kept aside for a reason of its own, which records its cause in its place. A later copy that only the open
+  conflict keeps aside leaves the cause as it was, so the cause need not be about the copy held now.
+  - `SERVER_SIDE_CHANGE`: a server-side change came after that copy's base (step 4, a move's refused copy and a
+    deleted baseline included), even when the submission is also deleted now;
+  - `SUBMISSION_DELETED`: the submission is deleted now, and no server-side change came after that copy's base;
+  - `DETECTION_ERROR`: detection failed.
+- **`base_version`** is the base of the newest copy the conflict holds, which the three-way view needs. A copy whose
+  base detection could not find leaves the one known.
+
+The conflict view never reads the cause and `base_version` as a pair.
+
 **Storage:** `submission_review.conflict` holds one open conflict per submission and uploader; its state (`OPEN`,
-`KEPT`, `ACCEPTED`) and `cause`; the base version and whether the copy's rows lack ids; the copy, the upload item as
+`KEPT`, `ACCEPTED`) and its cause; the base version and whether the copy's rows lack ids; the copy, the upload item as
 its route parsed it (the fidelity of an upload today, not the raw bytes); its first and last receipt times, a re-send
 count and the conflict's own version; and the decision. The held-upload table
 is not reused: it allows one row per uid and treats released rows as final.
@@ -470,12 +489,13 @@ conflict never writes the submission directly, and an accept never applies a cop
 to the conflict's copy changes only its re-send count and last receipt time. Any other copy, one equal to the base
 version's state or to the current state included, replaces the conflict's copy once the upload checks pass, counts as
 a re-send, keeps the first receipt time and raises the conflict's own version, which changes its `ETag`: a decision
-made on the old view answers 412 `precondition-failed`. A refused copy never replaces it.
+made on the old view answers 412 `precondition-failed`. A copy that step 3 keeps aside after an access refusal
+replaces it too, like any copy kept aside; a copy refused outright, a Reference refusal included, never does.
 
 **Resolution** (decided with `submissions.change`; read with it or `submissions.viewHistory`):
 
 - **The view** shows three columns, the base version, the current state and the phone copy, with each value and row
-  marked as changed on the phone, on the server, or both.
+  marked as changed on the phone, on the server, or both. Its base column is the state at `base_version`.
 - **The conflict is a versioned resource** (engineering, 2026-11-25). Its strong `ETag`, opaque to clients, covers
   what the conflict view shows: it changes when the phone copy changes (the conflict's own version) or when the
   submission's version does. `:keep` and `:accept` send `If-Match` with that `ETag`; a stale tag answers 412
@@ -629,7 +649,7 @@ There is no delivery deadline, and no search-only release: searching is of no us
 | 1 | The submission normalizer (reading by row id and field id, typed values: on `develop`) and the write direction back to stored places | Agreement with the feed spike on every submission |
 | 2 | Its own release, reviewed: the submission lock first on the upload paths; conflict detection shipped switched off, with the tagging of copies without row ids and the never-fail handling of copies refused after a move; the journal changeset of submission review's commands, so detection recognises them; the ETL's split re-attribution (shipped in step 2's first phase, `3c65b55f`) | Goldens unchanged with the switch off. With it on, on a clone: unchanged re-sends of live submissions, with and without row ids, give 0 conflicts and 0 failures for every holder; copies to deleted submissions, those deleted before the journal began included, are counted separately (one equal to its holder's base version's state changes nothing; any other is kept aside, once per uploader, then counted); changed copies after seeded server-side changes are all kept aside. ETL test: split rows re-attributed |
 | 3 | Access grants; search (both forms, the guard, the timeout, row semantics, entry tracking, `created`); view; history; the form dictionary; notes | Plans use the indexes; refusals for missing grants and other activities; the test of SQL against the normalizer; entry searches return split rows |
-| 4 | Edits; delete and restore with lineage checks; the conflict view, keep, accept, accept and re-apply; validation; dry run; the journal's second changeset (the kind `RESTORE`, required reasons, `detail`) | I1, I2, I5, I8, I10; 428, 412, 422 and replays; integrity check 11 reads 0 |
+| 4 | Edits; delete and restore with lineage checks; the conflict view, keep, accept, accept and re-apply; validation; dry run; the journal's second changeset (the kind `RESTORE`, required reasons, `detail`). The conflict view takes its base from `base_version` and never reads the cause and `base_version` as a pair (§7) | I1, I2, I5, I8, I10; 428, 412, 422 and replays; integrity check 11 reads 0 |
 | 5 | Move and split: destination rules, top-level choices, entry tracking, the two-submission transaction, lineage, accept's split rules; the randomized sequences | I2–I7 and I9 on the clone; rows and top-level values conserved |
 | 6 | The scaled measurement: about 30,000 village-shaped submissions of about 70 rows, and about a million submissions without rows | p50 and p95, warm and cold, for every search shape the guard allows; whether the GIN is added |
 | 7 | After activation: the v1 admin delete retired | Logs show no callers; goldens adjusted with intent |

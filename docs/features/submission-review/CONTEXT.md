@@ -204,16 +204,21 @@ is open, it replaces the conflict's copy instead.
 _Avoid_: echo, absorbed, duplicate, retry
 
 **Server-side change** (تغيير على الخادم):
-A revision the uploader's phone did not make, exactly: an edit, move, split, delete or restore, another uploader's
-accepted copy, an admin delete, or a deleted baseline, which counts for every uploader, also as a submission's first
-revision.
+One of these revisions, none of which the uploader's phone made: an edit, move, split, delete or restore; another
+uploader's copy accepted in conflict review; an admin delete; or a deleted baseline, which counts for every uploader,
+also as a submission's first revision. A plain upload by another uploader, an admin's v1 re-send included, is not a
+server-side change (spec §7).
 _Avoid_: office change, room change
 
 **Conflict** (تعارض):
 A changed phone copy that arrived after a server-side change the phone had not seen, or for a submission that is
-deleted now. It is kept aside, the phone is
-answered `updated`, and the submission shows `hasOpenConflict`; there is one open conflict per submission and
-uploader, and it always holds that uploader's newest copy. API: `conflicts`; states `OPEN`, `KEPT`, `ACCEPTED`; `cause` `SERVER_SIDE_CHANGE` or `DETECTION_ERROR`.
+deleted now. It is kept aside, the phone is answered `updated`, and the submission shows `hasOpenConflict`; there is
+one open conflict per submission and uploader, and it always holds that uploader's newest copy. Its cause says why a
+copy was kept aside, as a fact about that copy: a server-side change after its base; else the submission deleted now,
+with no server-side change after its base; or a failure of detection. Its base version is that of the newest copy it
+holds. A later copy that only the open conflict keeps aside leaves the cause as it was (spec §7).
+API: `conflicts`; states `OPEN`, `KEPT`, `ACCEPTED`; `cause` `SERVER_SIDE_CHANGE`, `SUBMISSION_DELETED` or
+`DETECTION_ERROR`.
 _Avoid_: held, hold, held re-send, and `conflict` as the bare code of an HTTP 409
 
 **Keep** (إبقاء الحالي) / **accept** (قبول نسخة الهاتف) /

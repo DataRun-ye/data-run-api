@@ -57,6 +57,27 @@ class ConflictDecisionTest {
         assertThat(check.afterChecks()).isEqualTo(ConflictCheck.Outcome.APPLY);
     }
 
+    /**
+     * Another user's plain upload after the uploader's own, an admin's v1 re-send for one, is no server-side change
+     * (spec §7, step 4): the uploader's changed copy applies over it, and an unchanged one changes nothing.
+     */
+    @Test
+    void anotherUsersPlainUploadIsNoServerSideChange() {
+        List<Revision> reSentByAnother = List.of(upload(0, UPLOADER), upload(1, OTHER));
+        StoredState corrected = stored("corrected", false, false);
+
+        ConflictCheck.Analysis analysis = analyse(copy("changed"), corrected, reSentByAnother,
+            Map.of(0L, state("first")));
+        assertThat(analysis.base()).isZero();
+        assertThat(analysis.serverSideChange()).isFalse();
+        ConflictCheck changed = ConflictCheck.analysed(null, context(copy("changed"), corrected), analysis);
+        assertThat(changed.afterChecks()).isEqualTo(ConflictCheck.Outcome.APPLY);
+        assertThat(changed.cause()).isNull();
+
+        assertThat(decide(copy("first"), corrected, reSentByAnother, Map.of(0L, state("first")))
+            .answeredBeforeChecks()).as("unchanged").isTrue();
+    }
+
     /** The form version is not compared, since an update never writes it: the copy kept is the same copy. */
     @Test
     void aCopyNamingAnotherFormVersionWithTheSameDataIsTheCopyKept() {
@@ -177,6 +198,87 @@ class ConflictDecisionTest {
         assertThat(failed.keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).isFalse();
         assertThat(failed.afterChecks()).isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
         assertThat(ConflictCheck.OFF.afterChecks()).isEqualTo(ConflictCheck.Outcome.APPLY);
+    }
+
+    // ---------------------------------------------------------------- the cause a conflict records
+
+    /** A server-side change after the base is the cause, also when the submission is deleted now. */
+    @Test
+    void aServerSideChangeAfterTheBaseIsTheCause() {
+        assertThat(decide(copy("changed"), stored("edited", false, false), List.of(upload(0, UPLOADER), edit(1)),
+            Map.of(0L, state("first"))).cause()).as("an edit").isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
+        assertThat(decide(copy("changed"), stored("first", true, false), List.of(upload(0, UPLOADER), adminDelete(1)),
+            Map.of(0L, state("first"))).cause()).as("an admin delete after the base, the submission deleted now")
+            .isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
+        assertThat(decide(copy("first"), stored("first", true, true), List.of(baseline(3, true)), Map.of()).cause())
+            .as("a deleted first baseline").isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
+        ConflictCheck moved = decide(copy("changed"), stored("first", false, false),
+            List.of(upload(0, UPLOADER), move(1)), Map.of(0L, state("first")));
+        assertThat(moved.keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).isTrue();
+        assertThat(moved.cause()).as("a move, its refused copy kept aside").isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
+    }
+
+    /**
+     * Deleted now, the uploader's base at the head: a re-send that landed on the deleted submission while detection
+     * was off. No server-side change came after the base, so the delete alone keeps the copy aside, and that is the
+     * cause recorded.
+     */
+    @Test
+    void theSubmissionDeletedNowWithNoServerSideChangeAfterTheBaseIsTheCause() {
+        List<Revision> uploadedOntoTheDeleted = List.of(upload(0, UPLOADER), adminDelete(1), upload(2, UPLOADER));
+        StoredState atTheBase = new StoredState("submission1-id", 2, document("re-sent").toString(), true,
+            "assignment1", null, false);
+
+        ConflictCheck.Analysis analysis = analyse(copy("changed"), atTheBase, uploadedOntoTheDeleted,
+            Map.of(2L, deletedState("re-sent")));
+        ConflictCheck check = ConflictCheck.analysed(null, context(copy("changed"), atTheBase), analysis);
+
+        assertThat(analysis.base()).as("the base is the head").isEqualTo(atTheBase.version());
+        assertThat(analysis.serverSideChange()).isFalse();
+        assertThat(check.afterChecks()).isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
+        assertThat(check.cause()).isEqualTo(ConflictCause.SUBMISSION_DELETED);
+
+        List<Revision> deletedByThePhone = List.of(upload(0, UPLOADER),
+            new Revision(1, "DELETE", "UPLOAD", UPLOADER, null, true));
+        assertThat(decide(copy("changed"), stored("first", true, false), deletedByThePhone,
+            Map.of(1L, deletedState("first"))).cause()).as("the phone's own delete is the base")
+            .isEqualTo(ConflictCause.SUBMISSION_DELETED);
+    }
+
+    @Test
+    void aFailedDetectionRecordsADetectionError() {
+        assertThat(ConflictCheck.failed(context(copy("changed"), stored("first", true, false)), null).cause())
+            .isEqualTo(ConflictCause.DETECTION_ERROR);
+    }
+
+    /**
+     * With neither, there is no cause: the copy applies, or only the uploader's open conflict keeps it aside, and the
+     * cause it was opened with stays. A copy that replaces an open conflict's copy has its cause found again.
+     */
+    @Test
+    void withNeitherThereIsNoCauseAndAReplacingCopyHasItsCauseFoundAgain() {
+        assertThat(decide(copy("changed"), stored("second", false, false),
+            List.of(upload(0, UPLOADER), upload(1, UPLOADER)), Map.of(1L, state("second"))).cause())
+            .as("applies").isNull();
+
+        ConflictDetection.Facts openOnALiveSubmission = new ConflictDetection.Facts(List.of(upload(0, UPLOADER)),
+            Set.of(), Optional.of(item("kept", "version1").toString()), Optional.empty());
+        ConflictCheck live = ConflictCheck.analysed(null, context(copy("changed"), stored("first", false, false)),
+            ConflictDetection.analysis(context(copy("changed"), stored("first", false, false)),
+                openOnALiveSubmission, states(Map.of(0L, state("first")))));
+        assertThat(live.afterChecks()).as("only the open conflict keeps it aside")
+            .isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
+        assertThat(live.cause()).isNull();
+
+        ConflictDetection.Facts openOnADeletedSubmission = new ConflictDetection.Facts(
+            List.of(upload(0, UPLOADER), adminDelete(1), upload(2, UPLOADER)), Set.of(),
+            Optional.of(item("kept", "version1").toString()), Optional.empty());
+        assertThat(ConflictCheck.analysed(null, context(copy("changed"), stored("re-sent", true, false)),
+            ConflictDetection.analysis(context(copy("changed"), stored("re-sent", true, false)),
+                openOnADeletedSubmission, states(Map.of(2L, deletedState("re-sent"))))).cause())
+            .as("a replacing copy of a submission deleted now").isEqualTo(ConflictCause.SUBMISSION_DELETED);
+
+        assertThat(ConflictCheck.OFF.cause()).as("detection did not run").isNull();
     }
 
     // ---------------------------------------------------------------- values

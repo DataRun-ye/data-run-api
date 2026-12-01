@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!-- How long the changeset may wait for a lock; a Liquibase parameter of the same name overrides it. -->
+    <property name="submissionReviewConflictCauseLockTimeout" value="30s"/>
+
+    <!--
+      A conflict's third cause (docs/features/submission-review/spec.md, Conflicts, the cause and the base version):
+      SUBMISSION_DELETED, for a copy kept aside while its submission is deleted now, with no server-side change after
+      the copy's base. Until now such a copy was recorded as SERVER_SIDE_CHANGE, which was not true of it.
+      SERVER_SIDE_CHANGE keeps its meaning: a server-side change came after the copy's base.
+
+      Additive: the check only widens. The conflict table holds no row in production (detection is switched off), and
+      a base version stays required for every cause but DETECTION_ERROR (ck_conflict_base, unchanged).
+
+      Rollback restores the check as it was, and refuses once a conflict records SUBMISSION_DELETED: rewriting it as
+      SERVER_SIDE_CHANGE would record a cause that did not happen.
+    -->
+    <changeSet id="20261127-s2-03-conflict-cause-submission-deleted" author="datarun">
+        <sql>SET LOCAL lock_timeout = '${submissionReviewConflictCauseLockTimeout}'</sql>
+        <sql>ALTER TABLE submission_review.conflict DROP CONSTRAINT ck_conflict_cause</sql>
+        <sql>
+            ALTER TABLE submission_review.conflict ADD CONSTRAINT ck_conflict_cause
+                CHECK (cause IN ('SERVER_SIDE_CHANGE', 'SUBMISSION_DELETED', 'DETECTION_ERROR'))
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM submission_review.conflict WHERE cause = 'SUBMISSION_DELETED') THEN
+                        RAISE EXCEPTION 'submission_review.conflict holds conflicts whose cause is SUBMISSION_DELETED: never roll it back';
+                    END IF;
+                END $$
+            ]]></sql>
+            <sql>SET LOCAL lock_timeout = '${submissionReviewConflictCauseLockTimeout}'</sql>
+            <sql>ALTER TABLE submission_review.conflict DROP CONSTRAINT ck_conflict_cause</sql>
+            <sql>
+                ALTER TABLE submission_review.conflict ADD CONSTRAINT ck_conflict_cause
+                    CHECK (cause IN ('SERVER_SIDE_CHANGE', 'DETECTION_ERROR'))
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
