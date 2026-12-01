@@ -140,7 +140,7 @@ class ClientRouteUseServiceIT {
             Duration waited = Duration.ofNanos(System.nanoTime() - start);
             holder.rollback();
 
-            assertThat(waited).isBetween(Duration.ofSeconds(4), Duration.ofSeconds(30));
+            assertThat(waited).isBetween(Duration.ofSeconds(4), Duration.ofSeconds(20));
         }
         assertThat(rows()).containsExactly(
             MY_DETAILS + " | " + DART + " | null | 2026-11-27T08:00:00Z | 2026-11-27T08:00:00Z | 1");

@@ -77,7 +77,7 @@ class LastSeenServiceIT {
             Duration waited = Duration.ofNanos(System.nanoTime() - start);
             holder.rollback();
 
-            assertThat(waited).isBetween(Duration.ofSeconds(4), Duration.ofSeconds(30));
+            assertThat(waited).isBetween(Duration.ofSeconds(4), Duration.ofSeconds(20));
         }
         assertThat(lastSeenOf()).as("the dropped batch changed nothing").isEqualTo(Timestamp.from(T0));
     }
