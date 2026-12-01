@@ -3,7 +3,6 @@ package org.nmcpye.datarun.clientrouteuse;
 import org.nmcpye.datarun.common.exceptions.FailureShape;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -93,11 +92,7 @@ public class ClientRouteUseService {
     private final AtomicLong pastUserLimit = new AtomicLong();
     private final AtomicLong filterFailures = new AtomicLong();
 
-    /**
-     * The transaction manager is resolved at the first flush: the filter that records here is created with the
-     * servlet context, ahead of the other beans, and resolving it then would start JPA early.
-     */
-    public ClientRouteUseService(JdbcTemplate jdbc, @Lazy PlatformTransactionManager transactionManager) {
+    public ClientRouteUseService(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
     }
