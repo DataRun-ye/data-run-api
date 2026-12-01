@@ -95,7 +95,8 @@ public class LastSeenFilter extends OncePerRequestFilter {
                 lastSeenService.touch(userId, now, appVersion(request), referenceVersion(request));
             }
         } catch (Exception e) {
-            // Fail silently so user experience isn't affected by logging logic
+            // Fail silently so user experience isn't affected by logging logic; counted, reported at the next flush
+            clientRouteUse.countFilterFailure();
         }
 
         try {
@@ -112,7 +113,8 @@ public class LastSeenFilter extends OncePerRequestFilter {
         try {
             clientRouteUse.record(userId, routeFamily(request), userAgent(request), appVersion(request), at);
         } catch (Exception e) {
-            // Telemetry: never let it reach the request
+            // Telemetry: never let it reach the request; counted, reported at the next flush
+            clientRouteUse.countFilterFailure();
         }
     }
 

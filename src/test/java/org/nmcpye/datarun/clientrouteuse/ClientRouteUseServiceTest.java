@@ -241,7 +241,8 @@ class ClientRouteUseServiceTest {
         assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
             .extracting(ILoggingEvent::getFormattedMessage)
             .containsExactly("Client route use: requests not recorded since the last flush: 2 with the buffer full "
-                + "(10000 keys), 0 past a user's 100 new keys");
+                + "(10000 keys), 0 past a user's 100 new keys; 0 exceptions swallowed by LastSeenFilter, each losing "
+                + "a request's last visit or its route use");
 
         service.record("a new user", MY_DETAILS, "one agent too many", null, T0);
         service.flush();
@@ -271,10 +272,28 @@ class ClientRouteUseServiceTest {
         assertThat(logs.list).filteredOn(event -> event.getLevel() == Level.WARN)
             .extracting(ILoggingEvent::getFormattedMessage)
             .containsExactly("Client route use: requests not recorded since the last flush: 0 with the buffer full "
-                + "(10000 keys), 5 past a user's 100 new keys");
+                + "(10000 keys), 5 past a user's 100 new keys; 0 exceptions swallowed by LastSeenFilter, each losing "
+                + "a request's last visit or its route use");
 
         service.record(USER, MY_DETAILS, "agent 104", null, T0);
         service.flush();
         verify(jdbc, times(2)).batchUpdate(anyString(), anyList(), any(int[].class));
+    }
+
+    /** The filter's swallowed exceptions are counted and reported at the next flush, even one with nothing to write. */
+    @Test
+    void reportsTheExceptionsTheFilterSwallowedAtTheNextFlush() {
+        service.countFilterFailure();
+        service.countFilterFailure();
+
+        service.flush();
+        service.flush();
+
+        assertThat(logs.list).singleElement().satisfies(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage()).endsWith("; 2 exceptions swallowed by LastSeenFilter, "
+                + "each losing a request's last visit or its route use");
+        });
+        verifyNoInteractions(jdbc);
     }
 }

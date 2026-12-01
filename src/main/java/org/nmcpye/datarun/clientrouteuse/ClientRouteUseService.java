@@ -87,6 +87,7 @@ public class ClientRouteUseService {
     private final Map<String, Integer> newKeys = new ConcurrentHashMap<>();
     private final AtomicLong bufferFull = new AtomicLong();
     private final AtomicLong pastUserLimit = new AtomicLong();
+    private final AtomicLong filterFailures = new AtomicLong();
 
     /**
      * The transaction manager is resolved at the first flush: the filter that records here is created with the
@@ -122,6 +123,14 @@ public class ClientRouteUseService {
         pending.merge(key, use, Use::merge);
     }
 
+    /**
+     * An exception {@code LastSeenFilter} swallowed so that the request goes on: it lost that request's last visit or
+     * its route use. Counted, and reported at the next flush.
+     */
+    public void countFilterFailure() {
+        filterFailures.incrementAndGet();
+    }
+
     /** Writes everything recorded since the last flush in one batch upsert, every 2 minutes by default. */
     @Scheduled(fixedRateString = "${application.client-route-use.flush-interval:120000}")
     public void flush() {
@@ -153,9 +162,11 @@ public class ClientRouteUseService {
     private void reportNotRecorded() {
         long full = bufferFull.getAndSet(0);
         long pastLimit = pastUserLimit.getAndSet(0);
-        if (full + pastLimit > 0) {
+        long failed = filterFailures.getAndSet(0);
+        if (full + pastLimit + failed > 0) {
             log.warn("Client route use: requests not recorded since the last flush: {} with the buffer full ({} keys), "
-                + "{} past a user's {} new keys", full, MAX_PENDING, pastLimit, MAX_NEW_KEYS_PER_USER);
+                + "{} past a user's {} new keys; {} exceptions swallowed by LastSeenFilter, each losing a request's "
+                + "last visit or its route use", full, MAX_PENDING, pastLimit, MAX_NEW_KEYS_PER_USER, failed);
         }
     }
 

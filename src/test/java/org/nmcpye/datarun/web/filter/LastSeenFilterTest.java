@@ -312,6 +312,7 @@ class LastSeenFilterTest {
         assertThat(chain.getRequest()).as("the request went on").isNotNull();
         assertThat(response.getStatus()).isEqualTo(200);
         verify(lastSeenService).touch(eq("user000001"), any(Instant.class), isNull(), isNull());
+        verify(clientRouteUse).countFilterFailure();
     }
 
     @Test
@@ -324,6 +325,7 @@ class LastSeenFilterTest {
 
         verify(clientRouteUse).record(eq("user000001"), eq("GET /api/v1/myDetails"), eq(""), isNull(),
             any(Instant.class));
+        verify(clientRouteUse).countFilterFailure();
     }
 
     /** The route is still recorded, and the request's own failure goes on unchanged. */
