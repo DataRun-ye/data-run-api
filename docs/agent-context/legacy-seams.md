@@ -148,19 +148,21 @@ of `etl`.
 Uids in new code and `outbox.processing` (owner, 2026-11-26: new work keys by ids, and the 11-character uid is an
 alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid until a
 named change removes it, and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
-for a uid, uid accessor calls, uid columns in SQL (`uid` or ending in `_uid`), and a uid column or JSON key read by
-its name. A `Username` value's login text is adapted the same way, at the same edge, so new code names users by id;
+for a uid, uid accessor calls, uid columns in SQL (`uid` or ending in `_uid`), and a uid column, JSON key or bind
+parameter named by a literal that is only its name (`uid`, ending in `_uid`, or camelCase ending in `Uid` or
+`Uids`, such as `teamUid`). A `Username` value's login text is adapted the same way, at the same edge, so new code names users by id;
 G2 sees uids only, so the login row is not checked by it.
 
 | Class | Members | Kind | Why |
 | --- | --- | --- | --- |
 | `PlacementJdbcResolver.StoredPlacement` | `activityUid`, `orgUnitUid`, `assignmentUid` | edge | the placement uids a revision stores, which the resolver turns into ids; decision A3 reads no team uid, and takes the team from the assignment |
-| `FormDefinitionJdbcReader` | `ids(formUid, versionUid)`; SQL `uid` | edge | turns the form and version uids a stored submission names, and the data element and option set uids a version's fields name, into ids |
+| `FormDefinitionJdbcReader` | `ids(formUid, versionUid)`; SQL `uid`; binds `formUid`, `versionUid` by name | edge | turns the form and version uids a stored submission names, and the data element and option set uids a version's fields name, into ids |
 | `FormVersionDefinition` | `parse(fieldIdForUid, optionSetIdForUid)` | edge | turn the data element and option set uids a template's fields name into ids |
 | `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`, and both read by name; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |
 | `UserJdbcResolver` | SQL `app_user.login`; `ids(logins)` | edge | turns the login text a `Username` value names a user by into the user's id |
-| `PlacementJdbcResolver` | SQL `uid`; reads `activity_uid`, `org_unit_uid`, `assignment_uid` by name | edge | reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or team a stored uid or id names, to turn them into ids |
+| `PlacementJdbcResolver` | SQL `uid`; reads `activity_uid`, `org_unit_uid`, `assignment_uid` by name, and binds `activityUid`, `orgUnitUid`, `assignmentUid` | edge | reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or team a stored uid or id names, to turn them into ids |
 | `ReferenceEntryJdbcResolver` | SQL `uid` | edge | finds the list entry a stored uid or id names, to turn it into its id |
+| `SubmissionNormalizer` | names `_submissionUid` | edge | the row structure key phones store on rows, left out of the values, never read as a uid |
 | `ByUidOrId` | reads `uid` by name | edge | reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id |
 
 ## Gaps

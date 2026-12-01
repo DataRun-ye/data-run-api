@@ -348,7 +348,7 @@ class NewCodeSeamsTest {
         edge(NORMALIZED + "jdbc.FormDefinitionJdbcReader",
             "turns the form and version uids a stored submission names, and the data element and option set uids a "
                 + "version's fields name, into ids",
-            "ids(formUid)", "ids(versionUid)", "sql uid"),
+            "ids(formUid)", "ids(versionUid)", "sql uid", "reads formUid", "reads versionUid"),
         edge(NORMALIZED + "FormVersionDefinition",
             "turn the data element and option set uids a template's fields name into ids",
             "parse(fieldIdForUid)", "parse(optionSetIdForUid)"),
@@ -361,10 +361,15 @@ class NewCodeSeamsTest {
         edge(NORMALIZED + "jdbc.PlacementJdbcResolver",
             "reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or "
                 + "team a stored uid or id names, to turn them into ids",
-            "sql uid", "reads activity_uid", "reads org_unit_uid", "reads assignment_uid"),
+            "sql uid", "reads activity_uid", "reads org_unit_uid", "reads assignment_uid", "reads activityUid",
+            "reads orgUnitUid", "reads assignmentUid"),
         edge(NORMALIZED + "jdbc.ReferenceEntryJdbcResolver",
             "finds the list entry a stored uid or id names, to turn it into its id",
             "sql uid"),
+        edge(NORMALIZED + "SubmissionNormalizer",
+            "names the row structure key _submissionUid that phones store on rows, to leave it out of the values, never "
+                + "to read a uid",
+            "reads _submissionUid"),
         edge(NORMALIZED + "jdbc.ByUidOrId",
             "reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id",
             "reads uid")
@@ -505,7 +510,9 @@ class NewCodeSeamsTest {
 
     /**
      * (G2) Uid columns a source names: {@code uid} or ending in {@code _uid}, in its literals that look like SQL; and a
-     * literal that is only such a name, which reads that column from a result, or that key from stored JSON, by name.
+     * literal that is only such a name, or a camelCase one ending in {@code Uid} or {@code Uids} (a stored JSON key such
+     * as {@code teamUid}, or a bind parameter), which reads that column from a result, or that key from stored JSON, by
+     * name.
      */
     static List<UidFinding> uidColumns(String path, String source) {
         String owner = path.substring(0, path.length() - ".java".length()).replace('/', '.');
@@ -516,7 +523,7 @@ class NewCodeSeamsTest {
                 while (column.find()) {
                     findings.add(new UidFinding(owner, "sql " + column.group()));
                 }
-            } else if (UID_COLUMN.matcher(literal).matches()) {
+            } else if (UID_COLUMN.matcher(literal).matches() || UID_KEY.matcher(literal).matches()) {
                 findings.add(new UidFinding(owner, "reads " + literal));
             }
         }
@@ -828,6 +835,9 @@ class NewCodeSeamsTest {
             "log.info(\"no uid\");")))
             .as("a column or key read by its name, not prose").extracting(UidFinding::member)
             .containsExactly("reads uid", "reads activity_uid");
+        assertThat(uidColumns("org/nmcpye/datarun/submission/feed/X.java",
+            "String team = node.path(\"teamUid\").asText();"))
+            .as("a camelCase uid key read by its name").extracting(UidFinding::member).containsExactly("reads teamUid");
     }
 
     // Fixtures for the tests above.
@@ -908,6 +918,8 @@ class NewCodeSeamsTest {
     private static final Pattern UID_NAME = Pattern.compile("uids?|.*Uids?");
     /** (G2) A column, or a JSON key, that carries a uid: {@code uid}, or one ending in {@code _uid}. */
     private static final Pattern UID_COLUMN = Pattern.compile("(?i)\\b(?:\\w+_)?uid\\b");
+    /** A camelCase name for a uid: a stored JSON key such as {@code teamUid}, or a bind parameter. */
+    private static final Pattern UID_KEY = Pattern.compile("\\w*Uids?");
 
     /** A main or test class, loaded without running its initializers. */
     private static Class<?> loaded(String name) {
