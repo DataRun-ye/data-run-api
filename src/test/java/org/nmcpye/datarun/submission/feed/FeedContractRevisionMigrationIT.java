@@ -21,6 +21,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +30,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The contract's revision before its first publication (changeset d05), against PostgreSQL 16, after the feed's
  * earlier changesets: records of the old shape go, with what describes them, and the columns change in place; the
- * rollback restores the old shape; and a feed whose first publication has completed halts it, untouched.
+ * rollback restores the old shape; and a feed whose first publication has completed halts it, untouched. The comments
+ * on schema feed and its five tables take DataRun's words, and the rollback gives back the first changeset's.
  *
  * <p>The feed before the revision is built once, in a template database, since three Liquibase runs per test passed
  * the 15 s limit under load; each test runs on a fresh copy of it.</p>
@@ -39,6 +42,36 @@ class FeedContractRevisionMigrationIT {
     static final String CHANGESET = "20261127-d05-feed-contract-revision";
     private static final String FIRST_PUBLICATION =
         "config/liquibase/changelog/feed/20261126-feed-first-publication.xml";
+
+    /** The comments the first changeset (d01) gives schema feed and its tables, in an outside copying tool's words. */
+    static final Map<String, String> D01_COMMENTS = Map.of(
+        "feed", "The submission feed, contract version 1 (docs/features/submission-feed/contract.md): current state "
+            + "for downstream analytics. Written only by the feed publisher.",
+        "submission", "Stream submission: one record per submission, live or deleted; key id, cursor field position.",
+        "submission_row", "Stream submission_row: one record per row ever published in a submission's current "
+            + "record; key (submission_id, id), cursor field position.",
+        "form_field", "Stream form_field (the dictionary): one record per field placement per form version; unique "
+            + "(form_version_id, section_id, field_id), nulls not distinct.",
+        "form_section", "Stream form_section (the dictionary): one record per section per form version; key "
+            + "(form_version_id, section_id).",
+        "freshness", "Stream freshness: how far each feed has got and what waits; one record per feed, key feed "
+            + "(submissions).");
+
+    /** The same comments after the revision, in DataRun's words: feed tables, position, its reporting as the reader. */
+    static final Map<String, String> REVISED_COMMENTS = Map.of(
+        "feed", "The submission feed, contract version 1 (docs/features/submission-feed/contract.md): DataRun's "
+            + "current-state read model of submissions, read by DataRun's reporting as the reader role. Written only "
+            + "by the feed publisher.",
+        "submission", "Feed table submission: one record per submission, live or deleted; key id. A reader of what "
+            + "changed reads position >= the last position it read.",
+        "submission_row", "Feed table submission_row: one record per row ever published in a submission's current "
+            + "record; key (submission_id, id). A reader of what changed reads position >= the last position it read.",
+        "form_field", "Feed table form_field (the dictionary): one record per field placement per form version; "
+            + "unique (form_version_id, section_id, field_id), nulls not distinct.",
+        "form_section", "Feed table form_section (the dictionary): one record per section per form version; key "
+            + "(form_version_id, section_id).",
+        "freshness", "Feed table freshness: how far each feed has got and what waits; one record per feed, key feed "
+            + "(submissions).");
 
     private static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16.2");
 
@@ -106,6 +139,21 @@ class FeedContractRevisionMigrationIT {
               AND column_name IN ('activity_id', 'subject_type', 'subject_id', 'assignment_id', 'team_id',
                                   'org_unit_id', 'created_by_user_id', 'unresolved_values')
             ORDER BY column_name""", String.class, table);
+    }
+
+    /** The comment on schema feed, and on each of its tables, by name. */
+    private static Map<String, String> comments() {
+        Map<String, String> comments = new TreeMap<>();
+        db.query("""
+            SELECT 'feed' AS name, obj_description('feed'::regnamespace, 'pg_namespace') AS comment
+            UNION ALL
+            SELECT c.relname, obj_description(c.oid, 'pg_class')
+            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'feed' AND c.relkind = 'r'""",
+            rs -> {
+                comments.put(rs.getString("name"), rs.getString("comment"));
+            });
+        return comments;
     }
 
     private static long count(String table) {
@@ -179,6 +227,27 @@ class FeedContractRevisionMigrationIT {
             Boolean.class)).isTrue();
         assertThat(db.queryForList("SELECT id FROM databasechangelog WHERE id = ?", String.class, CHANGESET))
             .isEmpty();
+    }
+
+    /**
+     * The first changeset wrote the comments on schema feed and its tables in an outside copying tool's words (streams,
+     * a cursor field, downstream analytics). It is applied in production, so the revision writes them again, and its
+     * rollback gives back the first changeset's.
+     */
+    @Test
+    void theCommentsOnTheSchemaAndItsTablesTakeDataRunsWordsAndTheRollbackGivesBackTheFirstChangesets()
+        throws Exception {
+        assertThat(comments()).as("before the revision: the first changeset's").isEqualTo(D01_COMMENTS);
+
+        liquibase(CHANGELOG, false);
+
+        assertThat(comments()).as("the revision's").isEqualTo(REVISED_COMMENTS);
+        assertThat(String.join(" ", comments().values())).as("none of the outside tool's words")
+            .doesNotContainPattern("(?i)stream|cursor|downstream|airbyte|sync");
+
+        liquibase(CHANGELOG, true);
+
+        assertThat(comments()).as("the rollback gives back the first changeset's").isEqualTo(D01_COMMENTS);
     }
 
     @Test

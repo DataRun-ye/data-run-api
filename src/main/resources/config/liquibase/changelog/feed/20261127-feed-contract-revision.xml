@@ -16,7 +16,10 @@
         submission stores (data_submission.created_by_user_id), named as A3's store names it, beside created_at; empty
         when the submission stores none;
       - unresolved_values on both submission tables: stored reference values that name nothing, kept apart from
-        field_values, keyed by field id.
+        field_values, keyed by field id;
+      - the comments on schema feed and its five tables, which 20261125-d01 wrote in an outside copying tool's words
+        (streams, cursor field, downstream analytics), now in DataRun's: feed tables, position, and DataRun's
+        reporting as the reader. d01 is applied in production, so its own statements stay as they are.
 
       Only before a first publication has completed: once the feed is published for reporting to read, its contract
       changes additively only (contract 10), so the precondition halts the migration otherwise. Records written in the
@@ -28,7 +31,8 @@
       writes them.
 
       Rollback: the same the other way. Records in the new shape are removed, the old columns come back (org_unit_id
-      at the end of the table, which the contract does not order), and the first publication is no longer complete.
+      at the end of the table, which the contract does not order), the first publication is no longer complete, and
+      the schema's and tables' comments are d01's again.
     -->
     <changeSet id="20261127-d05-feed-contract-revision" author="datarun">
         <preConditions onFail="HALT"
@@ -67,6 +71,24 @@
         <sql>
             COMMENT ON COLUMN feed.submission_row.unresolved_values IS 'The row''s reference values that name no option, team, org unit or list entry, kept whole by field id; null when none.'
         </sql>
+        <sql>
+            COMMENT ON SCHEMA feed IS 'The submission feed, contract version 1 (docs/features/submission-feed/contract.md): DataRun''s current-state read model of submissions, read by DataRun''s reporting as the reader role. Written only by the feed publisher.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.submission IS 'Feed table submission: one record per submission, live or deleted; key id. A reader of what changed reads position >= the last position it read.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.submission_row IS 'Feed table submission_row: one record per row ever published in a submission''s current record; key (submission_id, id). A reader of what changed reads position >= the last position it read.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.form_field IS 'Feed table form_field (the dictionary): one record per field placement per form version; unique (form_version_id, section_id, field_id), nulls not distinct.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.form_section IS 'Feed table form_section (the dictionary): one record per section per form version; key (form_version_id, section_id).'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.freshness IS 'Feed table freshness: how far each feed has got and what waits; one record per feed, key feed (submissions).'
+        </sql>
         <rollback>
             <sql>TRUNCATE feed.submission_row, feed.submission</sql>
             <sql>DELETE FROM feed_ops.normalization_flags</sql>
@@ -83,6 +105,24 @@
                     ALTER COLUMN team_id SET NOT NULL,
                     ALTER COLUMN assignment_id SET NOT NULL,
                     ADD COLUMN org_unit_id text NOT NULL
+            </sql>
+            <sql>
+                COMMENT ON SCHEMA feed IS 'The submission feed, contract version 1 (docs/features/submission-feed/contract.md): current state for downstream analytics. Written only by the feed publisher.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.submission IS 'Stream submission: one record per submission, live or deleted; key id, cursor field position.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.submission_row IS 'Stream submission_row: one record per row ever published in a submission''s current record; key (submission_id, id), cursor field position.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.form_field IS 'Stream form_field (the dictionary): one record per field placement per form version; unique (form_version_id, section_id, field_id), nulls not distinct.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.form_section IS 'Stream form_section (the dictionary): one record per section per form version; key (form_version_id, section_id).'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.freshness IS 'Stream freshness: how far each feed has got and what waits; one record per feed, key feed (submissions).'
             </sql>
         </rollback>
     </changeSet>
