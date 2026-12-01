@@ -47,9 +47,10 @@ import java.util.function.UnaryOperator;
  * a row the head no longer has is rewritten as a deleted record. A deleted submission's rows are all deleted records,
  * keeping their last values; a restore makes the head's rows live again. Positions come from {@code feed.position_seq}.
  * Values are the submission normalizer's ({@link SubmissionNormalizer}), never failing on data, with reference values
- * published as ids ({@link ReferenceValues}): an option, a team, an org unit or a list entry. A reference value that
- * names nothing is kept whole in the container's {@code unresolved_values}. The flag counts, the references' included,
- * go to {@code feed_ops.normalization_flags}.</p>
+ * published as ids ({@link ReferenceValues}): an option, a team, an org unit, an activity, a user or a list entry. A
+ * reference value that names nothing is kept apart in the container's {@code unresolved_values}: whole, or as a marker
+ * for a username; an empty text is no answer and published as no value. The flag counts, the references' included, go
+ * to {@code feed_ops.normalization_flags}.</p>
  *
  * <p>A publication also removes the submission's pending change, dead or not, since the feed then holds its head, and
  * moves {@code feed.freshness} forward (last position, last published, newest change). A split partner's head

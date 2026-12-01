@@ -43,8 +43,9 @@ public enum NormalizationFlag {
     /** Rows whose id was already taken by an earlier row of the submission, given a derived id instead. */
     DUPLICATE_ID,
     /**
-     * Reference values that name no option, team, org unit or list entry, kept whole and apart as unresolved values
-     * (feed contract 4); a multi-select counts once whatever number of its elements name nothing. Counted by
+     * Reference values that name nothing they should (an option, team, org unit, activity, user or list entry), and
+     * entity values, kept apart as unresolved values (feed contract 4); a multi-select counts once whatever number of
+     * its elements name nothing, and an empty text, which is no answer, is not counted. Counted by
      * {@link ReferenceValues}, which publishes a normalized submission's references, not by the normalizer itself.
      */
     REFERENCE_UNRESOLVED;
