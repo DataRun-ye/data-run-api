@@ -13,7 +13,7 @@
       contracts are still called, and by which app releases, before one is retired behind a version gate.
 
       Its own schema, telemetry: internal evidence about the API's clients, kept apart from the domain model.
-      DataRun publishes data to downstream only through schema feed (docs/features/submission-feed); no other
+      DataRun publishes data only through schema feed (docs/features/submission-feed); no other
       schema is an interface.
 
       Ids and patterns only: user_id is app_user.id, as in user_last_seen; no login, name, uid or raw path is stored.

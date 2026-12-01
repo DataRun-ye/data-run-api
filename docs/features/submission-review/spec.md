@@ -35,7 +35,7 @@ Decisions on the cases (2026-11-25):
   assigned village and houses (owner).
 - A warehouse typo is an edit, and history keeps the original. A difference that happened or was found later (a
   loss, damage, a recount) is an adjustment: a new submission with a signed quantity and a reason, in the
-  activity's stocktake form or an adjustment row type that operations configure. Balances stay downstream sums; no
+  activity's stocktake form or an adjustment row type that operations configure. Balances stay sums derived from the submissions; no
   stock engine is built (engineering, on the owner's answer). A field that must take negative numbers needs a
   signed value type: a form-configuration change by operations, with no code here.
 
@@ -65,7 +65,7 @@ teams' assignments. Phones authorize by team scope and team form grants.
 So: a move stays inside one activity, as access grants are per activity, and its destination is an assignment
 that carries the form.
 
-**C4. Downstream reads tall and events until it reads the feed.** For each change the ETL upserts every present
+**C4. Tall and events are DataRun's derived tables until the feed replaces them.** For each change the ETL upserts every present
 value with the current placement, marks events deleted on a delete and unmarks them on the next update, and never
 removes a value or a row. On a row it already holds, tall keeps the old `submission_id`, `submission_uid` and
 serial, while events updates them.
@@ -92,14 +92,14 @@ grants; admins grant themselves what they use.
 | 6 | Run no form rules on the server; validate value types, option codes, mandatory fields, row shape and list entries | owner, 2026-11-24 |
 | 7 | One permission per part of the work, scoped by activity; no hardcoded approval workflow | owner, 2026-11-25 |
 | 8 | Move and split for any form; no moving rows into an existing submission | owner, 2026-11-25 |
-| 9 | Downstream reads the current state through the feed, deleted records included | owner, 2026-11-25 |
+| 9 | DataRun's reporting reads the current state through the feed, deleted records included | owner, 2026-11-25; 2026-12-01 |
 | 10 | Ids are opaque strings, never the uid | owner, 2026-11-24; engineering, 2026-11-25 |
 | 11 | The wire format is not the storage format; ordinary change stays inside v2 | owner, 2026-11-24 |
 | 12 | Installed phones never break, and no upload item fails because of a server-side change | engineering |
 | 13 | Changes are reversible; resolving a conflict never drops server-side edits silently; a split never duplicates a row or a value | engineering |
 | 14 | Search never scans without bound | engineering |
 | 15 | Deployment and activation are separate | engineering |
-| 16 | No values, reasons, notes or logins in logs; this feature's tables stay out of the analytics copy | engineering; owner, 2026-11-25 |
+| 16 | No values, reasons, notes or logins in logs; this feature's tables are internal, and DataRun publishes data only through the feed | engineering; owner, 2026-11-25; 2026-12-01 |
 | 17 | List entries are never re-homed | engineering |
 | 18 | Things that happen later are new submissions; the past is never rewritten | engineering, on the owner's answer, 2026-11-25 |
 
@@ -202,7 +202,7 @@ serial), (form, team, serial) and (form, org unit, serial), the assignment index
 measurement (build step 6) decides whether a `jsonb_path_ops` GIN is added for form-wide equality. Later: a
 server-owned read model in schema `submission_review`, written by the feed's publisher from the same normalized
 submissions. Rejected: a read model written in the upload transaction (load on the phones' path), and the feed's
-tables (they would tie this feature's indexes to downstream's additive-only contract). A test proves that the SQL
+tables (they would tie this feature's indexes to the feed's additive-only contract). A test proves that the SQL
 filters and the submission normalizer select the same submissions and rows.
 
 ### 3.2 View, history, notes and the form dictionary
@@ -263,8 +263,8 @@ assignment answers 409 `already-at-destination`, and a deleted submission 409 `a
 **Effects, in one transaction**, after the key claim, the submission lock and `If-Match`: the placement columns and
 their copied labels are set from the destination, the stored document is untouched, and the version rises by one;
 the journal records `UPDATE`, command `MOVE`, with detail `{from, to, entriesOutsidePlacement}`; one outbox row; the
-tracking of entries outside placement is updated (§4.3). Downstream, the ETL re-projects every value with the new
-placement and the feed carries it: gate A.
+tracking of entries outside placement is updated (§4.3). In the derived tables, the ETL re-projects every value with the new
+placement, and the feed carries it: gate A.
 
 **Phones holding the original** (engineering, 2026-11-25). These rules apply only to an uploader with a base version
 of their own (§7); everyone else's refusals stay as today.
@@ -313,7 +313,7 @@ the body names the source's new version.
 - **Top-level values** (engineering, 2026-11-25). Every top-level field holding a value in the source is named once
   in `topLevel`: copied (`copyValue`), set (`setValue`, validated like an edit) or left empty (`leaveEmpty`). A
   field not named answers 422 `top-level-field-unstated`, listing the fields. Nothing is copied implicitly, because
-  a copied number adds to downstream totals: 29 of the 45 forms with a repeating section hold numeric fields outside
+  a copied number adds to reported totals: 29 of the 45 forms with a repeating section hold numeric fields outside
   every repeat. A mandatory field left empty needs `overrideMandatory`. The dry run lists the numeric fields marked
   to be copied.
 - **Unmapped top-level values** have no field id, so they cannot be named: they stay in the source, and the dry run
@@ -336,8 +336,8 @@ the body names the source's new version.
 4. the tracking of entries outside placement, for both submissions;
 5. the idempotency record, naming the new submission; a replay finds the source's version through the journal.
 
-**Downstream.** With the split re-attribution in production, the new submission's projection moves the split rows
-in tall and events, so a split reaches downstream before the feed (gate A). The feed's publisher writes both
+**Derived tables.** With the split re-attribution in production, the new submission's projection moves the split
+rows in tall and events, so a split reaches them before the feed (gate A). The feed's publisher writes both
 submissions in one feed transaction: the source's records of the split rows show `deleted = true`, and the new
 submission's records carry them.
 
@@ -606,7 +606,7 @@ The switches' codes, `method-not-enabled` and `operation-not-enabled`, are alrea
 | Changes | One writer: the submission, its revision and its outbox row in one transaction (two of each for a split) | The write direction: from field id and row id to the stored place |
 | Conflicts | Base versions, server-side changes, the operations to re-apply | None: the comparison is structural |
 | Search | — | The data paths each form version gives a field now; a read model later |
-| Downstream | Each change is revisions and outbox rows | The ETL's split re-attribution now; the feed later |
+| Derived tables | Each change is revisions and outbox rows | The ETL's split re-attribution now; the feed later |
 
 **The journal grows additively** in this feature's changesets (engineering, 2026-11-25). Build step 2's adds the
 commands `EDIT`, `MOVE`, `SPLIT`, `DELETE`, `RESTORE` and `CONFLICT_ACCEPT` (the v1 admin delete keeps
@@ -622,21 +622,21 @@ flags) and counts them per submission. Search, view, history and the feed's publ
 the write direction, from field id and row id back to the stored place.
 
 **The feed** ([submission feed](../submission-feed/README.md)) publishes each submission's current state.
-Downstream wants the current state, and nobody reads who made a change (owner, 2026-11-25), so the feed carries the
-creator (owner, 2026-11-26, N36) and no editor, reason or command; history stays in the journal. A split's two
+It is DataRun's own current-state read model for its reporting (owner, 2026-12-01). It carries the creator by user
+id (owner, 2026-11-26, N36) and no editor, reason or command; history stays in the journal. A split's two
 submissions are published in one feed transaction. A deleted submission, a removed row and a row split away all show
 `deleted = true`.
 
 **This feature's tables** live in schema `submission_review`: conflicts with their phone copies, notes, access
-grants and entry tracking. The analytics copy never reads it: Airbyte reads `analytics`, `pivot` and `public`
-(owner, 2026-11-25).
+grants and entry tracking. It is internal: DataRun publishes data only through the feed (owner,
+2026-12-01).
 
 ## 11. Effects
 
 - **Phones.** No route, DTO or response shape changes; what the server does with some copies changes, and the answer
   stays `updated`. New goldens per phone contract cover copies after each server-side action, copies refused after a
   move, copies without row ids, detection errors, and held and practice uploads (unaffected).
-- **Downstream.** The load is small: about 800 changes a day, against the ETL's capacity of about 40,000 an hour.
+- **Derived tables.** The load is small: about 800 changes a day, against the ETL's capacity of about 40,000 an hour.
 - **Privacy.** Logs carry ids, versions, commands and counts only; problems never repeat a value or a reason.
 - **v1.** The v1 admin delete retires as its own step (§12). `/objects` keeps its answer to old apps until they
   retire.
@@ -693,7 +693,7 @@ Invented ids and values. Team T312 has assignment A7 in village V7 and assignmen
    `CREATE`, both with command `SPLIT`.
 5. **The feed** publishes, in one feed transaction, S at version 1, its 23 row records now `deleted = true`, and the
    new submission at version 0 with the 23 rows; each keeps its creator, and neither carries a command or an editor.
-   Once downstream reads them, V9 no longer shows as uncovered.
+   Once the derived tables and the feed carry them, V9 no longer shows as uncovered.
 6. **An edit.**
    ```http
    POST /api/v2/submissions/…7f3a:edit
