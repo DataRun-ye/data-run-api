@@ -4,26 +4,31 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.nmcpye.datarun.submission.normalized.FieldValue;
 import org.nmcpye.datarun.submission.normalized.FormDefinition;
 import org.nmcpye.datarun.submission.normalized.NormalizationFlag;
 import org.nmcpye.datarun.submission.normalized.NormalizedRow;
 import org.nmcpye.datarun.submission.normalized.NormalizedSubmission;
+import org.nmcpye.datarun.submission.normalized.ReferenceValues;
 import org.nmcpye.datarun.submission.normalized.StoredJson;
 import org.nmcpye.datarun.submission.normalized.StoredSubmission;
 import org.nmcpye.datarun.submission.normalized.SubmissionNormalizer;
 import org.nmcpye.datarun.submission.normalized.UnmappedValue;
 import org.nmcpye.datarun.submission.normalized.jdbc.FormDefinitionJdbcReader;
 import org.nmcpye.datarun.submission.normalized.jdbc.Placement;
+import org.nmcpye.datarun.submission.normalized.jdbc.PlacementJdbcResolver;
+import org.nmcpye.datarun.submission.normalized.jdbc.ReferenceEntryJdbcResolver;
 import org.nmcpye.datarun.submission.normalized.jdbc.StoredSubmissionJdbcReader;
 import org.nmcpye.datarun.submission.normalized.jdbc.StoredSubmissionJdbcReader.Head;
+import org.nmcpye.datarun.submission.normalized.jdbc.UserJdbcResolver;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
@@ -41,14 +46,22 @@ import java.util.function.UnaryOperator;
  * changed (or always, for a republication), keeping its last {@code changed_in_version} when only its position moves;
  * a row the head no longer has is rewritten as a deleted record. A deleted submission's rows are all deleted records,
  * keeping their last values; a restore makes the head's rows live again. Positions come from {@code feed.position_seq}.
- * Values are the submission normalizer's ({@link SubmissionNormalizer}), never failing on data; its flag counts go to
- * {@code feed_ops.normalization_flags}.</p>
+ * Values are the submission normalizer's ({@link SubmissionNormalizer}), never failing on data, with reference values
+ * published as ids ({@link ReferenceValues}): an option, a team, an org unit, an activity, a user or a list entry. A
+ * reference value that names nothing is kept apart in the container's {@code unresolved_values}: whole, or as a marker
+ * for a username; an empty text is no answer and published as no value. The flag counts, the references' included, go
+ * to {@code feed_ops.normalization_flags}.</p>
  *
  * <p>A publication also removes the submission's pending change, dead or not, since the feed then holds its head, and
  * moves {@code feed.freshness} forward (last position, last published, newest change). A split partner's head
  * ({@link SplitPartners}) is published with the submission's, in the same savepoint.</p>
  *
- * <p>What makes a head unpublishable throws {@link FeedFailure} with its reason code: no head, a form or a placement
+ * <p><b>Placement</b> follows decision A3 ({@link Placement}): the activity, required; the subject, today the org
+ * unit; the assignment the work was done under, and that assignment's team, read now. Only an activity that resolves to
+ * nothing makes the head unpublishable. <b>The creator</b> is the user who first sent the submission, by the user id
+ * the submission stores; no editor or command is written.</p>
+ *
+ * <p>What makes a head unpublishable throws {@link FeedFailure} with its reason code: no head, a form or an activity
  * uid that names nothing. Database errors propagate. Either way the caller rolls back to its savepoint.</p>
  */
 final class FeedWriter {
@@ -79,24 +92,26 @@ final class FeedWriter {
             FROM jsonb_to_recordset(CAST(:rows AS jsonb)) AS h(ord integer, id text, id_origin text,
                                                                parent_row_id text, section_id text,
                                                                row_index integer, field_values jsonb,
-                                                               unmapped_values jsonb)
+                                                               unmapped_values jsonb, unresolved_values jsonb)
         ),
         written_submission AS (
             INSERT INTO feed.submission AS f (position, version, created_at, entered_start_at, entered_end_at,
                                               changed_at, published_at, deleted, id, form_id, form_version_id,
-                                              assignment_id, team_id, org_unit_id, activity_id, field_values,
-                                              unmapped_values)
+                                              activity_id, subject_type, subject_id, assignment_id, team_id,
+                                              created_by_user_id, field_values, unmapped_values, unresolved_values)
             VALUES (nextval('feed.position_seq'), :version, :createdAt, :enteredStartAt, :enteredEndAt, :changedAt,
-                    now(), :deleted, :submissionId, :formId, :formVersionId, :assignmentId, :teamId, :orgUnitId,
-                    :activityId, CAST(:fieldValues AS jsonb), CAST(:unmappedValues AS jsonb))
+                    now(), :deleted, :submissionId, :formId, :formVersionId, :activityId, :subjectType, :subjectId,
+                    :assignmentId, :teamId, :createdByUserId, CAST(:fieldValues AS jsonb),
+                    CAST(:unmappedValues AS jsonb), CAST(:unresolvedValues AS jsonb))
             ON CONFLICT (id) DO UPDATE SET
                 position = excluded.position, version = excluded.version, created_at = excluded.created_at,
                 entered_start_at = excluded.entered_start_at, entered_end_at = excluded.entered_end_at,
                 changed_at = excluded.changed_at, published_at = excluded.published_at, deleted = excluded.deleted,
                 form_id = excluded.form_id, form_version_id = excluded.form_version_id,
-                assignment_id = excluded.assignment_id, team_id = excluded.team_id,
-                org_unit_id = excluded.org_unit_id, activity_id = excluded.activity_id,
-                field_values = excluded.field_values, unmapped_values = excluded.unmapped_values
+                activity_id = excluded.activity_id, subject_type = excluded.subject_type,
+                subject_id = excluded.subject_id, assignment_id = excluded.assignment_id, team_id = excluded.team_id,
+                created_by_user_id = excluded.created_by_user_id, field_values = excluded.field_values,
+                unmapped_values = excluded.unmapped_values, unresolved_values = excluded.unresolved_values
             RETURNING 1
         ),
         gone AS (
@@ -112,31 +127,33 @@ final class FeedWriter {
         written_rows AS (
             INSERT INTO feed.submission_row AS f (position, changed_in_version, published_at, row_index, deleted,
                                                   submission_id, id, id_origin, parent_row_id, section_id,
-                                                  field_values, unmapped_values)
+                                                  field_values, unmapped_values, unresolved_values)
             SELECT nextval('feed.position_seq'), :version, now(), c.row_index, :deleted, :submissionId, c.id,
-                   c.id_origin, c.parent_row_id, c.section_id, c.field_values, c.unmapped_values
+                   c.id_origin, c.parent_row_id, c.section_id, c.field_values, c.unmapped_values, c.unresolved_values
             FROM (SELECT h.*
                   FROM head_rows h
                   LEFT JOIN feed.submission_row x ON x.submission_id = :submissionId AND x.id = h.id
                   WHERE x.id IS NULL OR :republish
                      OR (x.deleted, x.id_origin, x.parent_row_id, x.section_id, x.row_index, x.field_values::text,
-                         x.unmapped_values::text)
+                         x.unmapped_values::text, x.unresolved_values::text)
                         IS DISTINCT FROM
                         (:deleted, h.id_origin, h.parent_row_id, h.section_id, h.row_index, h.field_values::text,
-                         h.unmapped_values::text)
+                         h.unmapped_values::text, h.unresolved_values::text)
                   ORDER BY h.ord) c
             ON CONFLICT (submission_id, id) DO UPDATE SET
                 position = excluded.position, published_at = excluded.published_at,
                 changed_in_version = CASE
                     WHEN (f.deleted, f.id_origin, f.parent_row_id, f.section_id, f.row_index, f.field_values::text,
-                          f.unmapped_values::text)
+                          f.unmapped_values::text, f.unresolved_values::text)
                          IS NOT DISTINCT FROM
                          (excluded.deleted, excluded.id_origin, excluded.parent_row_id, excluded.section_id,
-                          excluded.row_index, excluded.field_values::text, excluded.unmapped_values::text)
+                          excluded.row_index, excluded.field_values::text, excluded.unmapped_values::text,
+                          excluded.unresolved_values::text)
                     THEN f.changed_in_version ELSE excluded.changed_in_version END,
                 row_index = excluded.row_index, deleted = excluded.deleted, id_origin = excluded.id_origin,
                 parent_row_id = excluded.parent_row_id, section_id = excluded.section_id,
-                field_values = excluded.field_values, unmapped_values = excluded.unmapped_values
+                field_values = excluded.field_values, unmapped_values = excluded.unmapped_values,
+                unresolved_values = excluded.unresolved_values
             RETURNING 1
         )
         SELECT (SELECT count(*) FROM written_submission) + (SELECT count(*) FROM gone)
@@ -231,12 +248,21 @@ final class FeedWriter {
             throw new FeedFailure(FeedFailure.FORM_UNRESOLVED);
         }
         Placement placement = head.placement();
-        if (!placement.complete()) {
+        if (!placement.publishable()) {
             throw new FeedFailure(FeedFailure.PLACEMENT_UNRESOLVED);
         }
         FormDefinition form = definitions.forHead(new FormDefinitionJdbcReader(jdbc, objectMapper), stored.formId(),
             stored.formVersionId());
         NormalizedSubmission normalized = SubmissionNormalizer.normalize(stored, form);
+        ReferenceValues references = ReferenceValues.of(normalized, form, lookup(jdbc));
+        ReferenceValues.Container top = references.publish(normalized.values());
+        int[] unresolved = {top.unresolved()};
+        ArrayNode rows = rows(normalized.rows(), references, unresolved);
+        Map<NormalizationFlag, Integer> flags = new EnumMap<>(NormalizationFlag.class);
+        flags.putAll(normalized.flags());
+        if (unresolved[0] > 0) {
+            flags.put(NormalizationFlag.REFERENCE_UNRESOLVED, unresolved[0]);
+        }
 
         jdbc.queryForObject(WRITE_RECORDS, new MapSqlParameterSource()
             .addValue("submissionId", submissionId)
@@ -249,34 +275,64 @@ final class FeedWriter {
             .addValue("changedAt", head.changedAt(), Types.TIMESTAMP_WITH_TIMEZONE)
             .addValue("formId", stored.formId())
             .addValue("formVersionId", stored.formVersionId(), Types.VARCHAR)
-            .addValue("assignmentId", placement.assignmentId())
-            .addValue("teamId", placement.teamId())
-            .addValue("orgUnitId", placement.orgUnitId())
             .addValue("activityId", placement.activityId())
-            .addValue("fieldValues", StoredJson.write(fieldValues(normalized.values())))
+            .addValue("subjectType", placement.subjectType(), Types.VARCHAR)
+            .addValue("subjectId", placement.subjectId(), Types.VARCHAR)
+            .addValue("assignmentId", placement.assignmentId(), Types.VARCHAR)
+            .addValue("teamId", placement.teamId(), Types.VARCHAR)
+            .addValue("createdByUserId", head.createdByUserId(), Types.VARCHAR)
+            .addValue("fieldValues", StoredJson.write(top.fieldValues()))
+            .addValue("unresolvedValues", text(top.unresolvedValues()), Types.VARCHAR)
             .addValue("unmappedValues", text(unmapped(normalized.unmapped(), UnaryOperator.identity())),
                 Types.VARCHAR)
-            .addValue("rows", StoredJson.write(rows(normalized.rows()))), Long.class);
+            .addValue("rows", StoredJson.write(rows)), Long.class);
         jdbc.update(BOOKKEEPING, pending
             .addValue("version", head.version())
-            .addValue("flags", flags(normalized.flags()), Types.VARCHAR)
+            .addValue("flags", flags(flags), Types.VARCHAR)
             .addValue("changedAt", head.changedAt(), Types.TIMESTAMP_WITH_TIMEZONE));
-        return new Result(Outcome.PUBLISHED, head.version(), normalized.flags());
+        return new Result(Outcome.PUBLISHED, head.version(), flags);
     }
 
-    /** One container's values, keyed by field id: the normalizer gives each field at most one value per container. */
-    private static ObjectNode fieldValues(List<FieldValue> values) {
-        ObjectNode object = NODES.objectNode();
-        for (FieldValue value : values) {
-            if (object.has(value.fieldId())) {
-                throw new IllegalStateException("two values for one field in one container");
+    /**
+     * What a reference value names, through the seams over the tables that hold it: teams, org units and activities
+     * through the placement resolver, list entries and users through their own.
+     */
+    private static ReferenceValues.Lookup lookup(NamedParameterJdbcTemplate jdbc) {
+        PlacementJdbcResolver placements = new PlacementJdbcResolver(jdbc);
+        ReferenceEntryJdbcResolver entries = new ReferenceEntryJdbcResolver(jdbc);
+        UserJdbcResolver users = new UserJdbcResolver(jdbc);
+        return new ReferenceValues.Lookup() {
+            @Override
+            public Map<String, String> teamIds(Set<String> stored) {
+                return placements.teamIds(stored);
             }
-            object.set(value.fieldId(), value.value());
-        }
-        return object;
+
+            @Override
+            public Map<String, String> orgUnitIds(Set<String> stored) {
+                return placements.orgUnitIds(stored);
+            }
+
+            @Override
+            public Map<String, String> listEntryIds(Set<String> stored) {
+                return entries.ids(stored);
+            }
+
+            @Override
+            public Map<String, String> activityIds(Set<String> stored) {
+                return placements.activityIds(stored);
+            }
+
+            @Override
+            public Map<String, String> userIds(Set<String> logins) {
+                return users.ids(logins);
+            }
+        };
     }
 
-    /** One container's unmapped values, keyed by their path in the container; {@code null} when it has none. */
+    /**
+     * One container's unmapped values, keyed by their path in the container, a {@code Username} field's as the marker
+     * ({@link ReferenceValues#publishedUnmapped}); {@code null} when it has none.
+     */
     private static ObjectNode unmapped(List<UnmappedValue> values, UnaryOperator<String> pathInContainer) {
         if (values.isEmpty()) {
             return null;
@@ -287,7 +343,7 @@ final class FeedWriter {
             if (object.has(path)) {
                 throw new IllegalStateException("two unmapped values at one path in one container");
             }
-            object.set(path, value.value());
+            object.set(path, ReferenceValues.publishedUnmapped(value));
         }
         return object;
     }
@@ -296,7 +352,8 @@ final class FeedWriter {
         return object == null ? null : StoredJson.write(object);
     }
 
-    private static ArrayNode rows(List<NormalizedRow> rows) {
+    /** The rows' records as one JSON array, adding to {@code unresolved[0]} the values each row keeps apart. */
+    private static ArrayNode rows(List<NormalizedRow> rows, ReferenceValues references, int[] unresolved) {
         ArrayNode array = NODES.arrayNode();
         int ord = 0;
         for (NormalizedRow row : rows) {
@@ -307,9 +364,13 @@ final class FeedWriter {
             node.put("parent_row_id", row.parentRowId());
             node.put("section_id", row.sectionId());
             node.put("row_index", row.index());
-            node.set("field_values", fieldValues(row.values()));
+            ReferenceValues.Container values = references.publish(row.values());
+            unresolved[0] += values.unresolved();
+            node.set("field_values", values.fieldValues());
             ObjectNode unmapped = unmapped(row.unmapped(), row::pathInRow);
             node.set("unmapped_values", unmapped == null ? NODES.nullNode() : unmapped);
+            node.set("unresolved_values", values.unresolvedValues() == null ? NODES.nullNode()
+                : values.unresolvedValues());
         }
         return array;
     }

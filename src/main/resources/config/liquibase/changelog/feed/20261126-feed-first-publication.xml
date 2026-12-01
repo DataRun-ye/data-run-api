@@ -7,8 +7,8 @@
     objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
 
     <!--
-      The first publication's mark (feed build step F4, contract 11), in schema feed_ops, which downstream never reads
-      and nothing grants. Only the publisher writes it, under the feed's lock.
+      The first publication's mark (feed build step F4, contract 11), in schema feed_ops, which no reader reads and
+      nothing grants. Only the publisher writes it, under the feed's lock.
 
       - first_publication: one row at most. An admin starts the first publication; the publisher then writes every
         submission's head in batches, in id order, behind the live backlog, and keeps here the last submission id it

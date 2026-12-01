@@ -16,7 +16,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.FORM_UID;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -147,9 +147,9 @@ class IntegrityCheck12IT {
         fixture.execute("DELETE FROM feed.submission WHERE id = :id", Map.of("id", first.id()));
         fixture.execute("""
             INSERT INTO feed.submission (position, version, created_at, changed_at, published_at, deleted, id, form_id,
-                                         assignment_id, team_id, org_unit_id, activity_id, field_values)
-            VALUES (nextval('feed.position_seq'), 0, now(), now(), now(), false, 'no-such-submission', 'f', 'a', 't',
-                    'o', 'c', '{}')""", Map.of());
+                                         activity_id, field_values)
+            VALUES (nextval('feed.position_seq'), 0, now(), now(), now(), false, 'no-such-submission', 'f', 'c',
+                    '{}')""", Map.of());
         fixture.execute("""
             INSERT INTO feed.submission_row (position, changed_in_version, published_at, row_index, deleted,
                                              submission_id, id, id_origin, section_id, field_values)
@@ -184,7 +184,7 @@ class IntegrityCheck12IT {
     @Test
     void deadChangesAreCountedByReasonCode() throws Exception {
         Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ACTIVITY_UID);
         Ids deadRow = fixture.create(document("dead outbox row", 1));
         fixture.execute("UPDATE outbox SET status = 'dead' WHERE submission_id = :id", Map.of("id", deadRow.id()));
         drain();

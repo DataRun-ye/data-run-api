@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!--
+      The feed contract's one revision before its first publication (contract version 1, revised 2026-11-27; owner
+      N36, N37, N42, N46):
+      - feed.submission's placement follows decision A3: activity_id stays required; org_unit_id gives way to
+        subject_type and subject_id, typed and nullable (today ORG_UNIT and the org unit's id); assignment_id and
+        team_id become nullable, the team read from the assignment at publication;
+      - feed.submission.created_by_user_id: the user who first sent the submission (its creator), by the id the
+        submission stores (data_submission.created_by_user_id), named as A3's store names it, beside created_at; empty
+        when the submission stores none;
+      - unresolved_values on both submission tables: stored reference values that name nothing, kept apart from
+        field_values, keyed by field id;
+      - the comments on schemas feed and feed_ops and on feed's five tables, which 20261125-d01 wrote in an outside
+        copying tool's words (streams, cursor field, downstream analytics, the analytics copy), now in DataRun's: feed
+        tables, position, DataRun's reporting as the reader, and feed_ops as the feed's internal operational state,
+        never granted and not part of the read model. d01 is applied in production, so its own statements stay as they
+        are.
+
+      Only before a first publication has completed: once the feed is published for reporting to read, its contract
+      changes additively only (contract 10), so the precondition halts the migration otherwise. Records written in the
+      old shape (none in production, where the feed has never been switched on) are removed, with what describes them:
+      their normalization flags, the republish marks and a first publication under way. A first publication removed here
+      does not start again by itself: an operator starts it again (/management/feedpublication), and it writes every
+      head. Pending changes stay and are published in the new shape when retried; dead ones stay dead, and counted,
+      until a publication of their submission removes them. feed.freshness keeps its values until the publisher next
+      writes them.
+
+      Its statements take the feed's tables' locks (TRUNCATE and ALTER TABLE, ACCESS EXCLUSIVE); the application is
+      stopped while Liquibase runs, and lock_timeout makes the deploy fail visibly, instead of waiting, if something
+      else holds one, such as a long read of the feed. The rollback sets it too.
+
+      Rollback: the same the other way. Records in the new shape are removed, the old columns come back (org_unit_id
+      at the end of the table, which the contract does not order), the first publication is no longer complete, and
+      the schemas' and tables' comments are d01's again.
+    -->
+    <changeSet id="20261127-d05-feed-contract-revision" author="datarun">
+        <preConditions onFail="HALT"
+                       onFailMessage="The feed has been published (feed.freshness.first_publication_completed_at is set): its contract changes additively only, and this pre-publication revision must not run">
+            <sqlCheck expectedResult="0">
+                SELECT count(*) FROM feed.freshness WHERE first_publication_completed_at IS NOT NULL
+            </sqlCheck>
+        </preConditions>
+        <sql>SET LOCAL lock_timeout = '30s'</sql>
+        <sql>TRUNCATE feed.submission_row, feed.submission</sql>
+        <sql>DELETE FROM feed_ops.normalization_flags</sql>
+        <sql>DELETE FROM feed_ops.republish</sql>
+        <sql>DELETE FROM feed_ops.first_publication</sql>
+        <sql>
+            ALTER TABLE feed.submission
+                DROP COLUMN org_unit_id,
+                ALTER COLUMN assignment_id DROP NOT NULL,
+                ALTER COLUMN team_id DROP NOT NULL,
+                ADD COLUMN subject_type text,
+                ADD COLUMN subject_id text,
+                ADD COLUMN created_by_user_id text,
+                ADD COLUMN unresolved_values jsonb
+        </sql>
+        <sql>ALTER TABLE feed.submission_row ADD COLUMN unresolved_values jsonb</sql>
+        <sql>
+            COMMENT ON COLUMN feed.submission.subject_type IS 'What the submission is about, by type (an open list): ORG_UNIT for all of today''s data; null when its stored org unit names none.'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN feed.submission.subject_id IS 'The id of what the submission is about, in the table its subject_type names: for ORG_UNIT, public.org_unit.id, which is also the place.'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN feed.submission.created_by_user_id IS 'The user who first sent the submission (public.app_user.id), as the submission stores it; null when it stores none, as for the submissions migrated from MongoDB.'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN feed.submission.unresolved_values IS 'Top-level reference values that name no option, team, org unit or list entry, kept whole by field id; null when none.'
+        </sql>
+        <sql>
+            COMMENT ON COLUMN feed.submission_row.unresolved_values IS 'The row''s reference values that name no option, team, org unit or list entry, kept whole by field id; null when none.'
+        </sql>
+        <sql>
+            COMMENT ON SCHEMA feed IS 'The submission feed, contract version 1 (docs/features/submission-feed/contract.md): DataRun''s current-state read model of submissions, read by DataRun''s reporting as the reader role. Written only by the feed publisher.'
+        </sql>
+        <sql>
+            COMMENT ON SCHEMA feed_ops IS 'The submission feed publisher''s bookkeeping: the feed''s internal operational state. Never granted, and not part of the read model.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.submission IS 'Feed table submission: one record per submission, live or deleted; key id. A reader of what changed reads position >= the last position it read.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.submission_row IS 'Feed table submission_row: one record per row ever published in a submission''s current record; key (submission_id, id). A reader of what changed reads position >= the last position it read.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.form_field IS 'Feed table form_field (the dictionary): one record per field placement per form version; unique (form_version_id, section_id, field_id), nulls not distinct.'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.form_section IS 'Feed table form_section (the dictionary): one record per section per form version; key (form_version_id, section_id).'
+        </sql>
+        <sql>
+            COMMENT ON TABLE feed.freshness IS 'Feed table freshness: how far each feed has got and what waits; one record per feed, key feed (submissions).'
+        </sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '30s'</sql>
+            <sql>TRUNCATE feed.submission_row, feed.submission</sql>
+            <sql>DELETE FROM feed_ops.normalization_flags</sql>
+            <sql>DELETE FROM feed_ops.republish</sql>
+            <sql>DELETE FROM feed_ops.first_publication</sql>
+            <sql>UPDATE feed.freshness SET first_publication_completed_at = NULL</sql>
+            <sql>ALTER TABLE feed.submission_row DROP COLUMN unresolved_values</sql>
+            <sql>
+                ALTER TABLE feed.submission
+                    DROP COLUMN unresolved_values,
+                    DROP COLUMN created_by_user_id,
+                    DROP COLUMN subject_id,
+                    DROP COLUMN subject_type,
+                    ALTER COLUMN team_id SET NOT NULL,
+                    ALTER COLUMN assignment_id SET NOT NULL,
+                    ADD COLUMN org_unit_id text NOT NULL
+            </sql>
+            <sql>
+                COMMENT ON SCHEMA feed IS 'The submission feed, contract version 1 (docs/features/submission-feed/contract.md): current state for downstream analytics. Written only by the feed publisher.'
+            </sql>
+            <sql>
+                COMMENT ON SCHEMA feed_ops IS 'The submission feed publisher''s bookkeeping. Never granted, never part of the analytics copy.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.submission IS 'Stream submission: one record per submission, live or deleted; key id, cursor field position.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.submission_row IS 'Stream submission_row: one record per row ever published in a submission''s current record; key (submission_id, id), cursor field position.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.form_field IS 'Stream form_field (the dictionary): one record per field placement per form version; unique (form_version_id, section_id, field_id), nulls not distinct.'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.form_section IS 'Stream form_section (the dictionary): one record per section per form version; key (form_version_id, section_id).'
+            </sql>
+            <sql>
+                COMMENT ON TABLE feed.freshness IS 'Stream freshness: how far each feed has got and what waits; one record per feed, key feed (submissions).'
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

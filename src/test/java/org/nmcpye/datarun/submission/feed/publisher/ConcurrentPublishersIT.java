@@ -33,15 +33,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
 
 /**
- * Positions commit in order, whoever writes the feed, and a reader whose cursor moves forward misses nothing (contract
- * 8, item 1). Every feed write here is slowed inside its transaction, so commits would overtake one another without
- * the feed's lock, and a reader polls the two streams throughout, as Airbyte does. Values are invented.
+ * Positions commit in order, whoever writes the feed, and a reader that reads from the last position it read misses
+ * nothing (contract 8, item 1). Every feed write here is slowed inside its transaction, so commits would overtake one
+ * another without the feed's lock, and a reader reads the two submission tables by position throughout, as reporting
+ * reads what changed. Values are invented.
  */
 @FeedPublisherIntegrationTest
 class ConcurrentPublishersIT {
@@ -190,7 +191,7 @@ class ConcurrentPublishersIT {
         for (int i = 0; i < 8; i++) {
             Ids submission = FeedFixture.nextIds();
             fixture.create(submission, document("retried " + i, i, row("r" + i, "x")), VERSION_2_UID,
-                MISSING_ASSIGNMENT_UID);
+                MISSING_ACTIVITY_UID);
             retried.add(submission);
         }
         while (orchestrator.runOnce("feed-test", 50).claimed() > 0) {
@@ -217,7 +218,7 @@ class ConcurrentPublishersIT {
         AtomicBoolean stop = new AtomicBoolean();
         long missed;
         try (Connection readerConnection = fixture.connect()) {
-            FeedCursorReader reader = new FeedCursorReader(readerConnection);
+            FeedPositionReader reader = new FeedPositionReader(readerConnection);
             List<Future<Integer>> publishers = List.of(
                 repeat(stop, () -> orchestrator.runOnce("feed-test-a", 3).claimed() > 0),
                 repeat(stop, () -> orchestrator.runOnce("feed-test-b", 3).claimed() > 0),
@@ -248,7 +249,7 @@ class ConcurrentPublishersIT {
             missed = reader.missed();
         }
 
-        assertThat(missed).as("records the reader's cursor passed before they committed").isZero();
+        assertThat(missed).as("records the reader read past before they committed").isZero();
         assertThat(positionsUsedTwice()).isZero();
         assertThat(fixtureHeadsUnpublished()).as("every head published at its version").isZero();
         assertThat(fixture.count("SELECT count(*) FROM feed_ops.republish", Map.of())).as("marks written").isZero();
@@ -274,7 +275,7 @@ class ConcurrentPublishersIT {
         try (Connection readerConnection = fixture.connect();
              Connection early = fixture.connect();
              Connection late = fixture.connect()) {
-            FeedCursorReader reader = new FeedCursorReader(readerConnection);
+            FeedPositionReader reader = new FeedPositionReader(readerConnection);
             reader.read();
             early.setAutoCommit(false);
             late.setAutoCommit(false);
@@ -290,7 +291,7 @@ class ConcurrentPublishersIT {
 
         Ids third = fixture.create(document("third", 1));
         try (Connection readerConnection = fixture.connect(); Connection holder = fixture.connect()) {
-            FeedCursorReader reader = new FeedCursorReader(readerConnection);
+            FeedPositionReader reader = new FeedPositionReader(readerConnection);
             reader.read();
             holder.setAutoCommit(false);
             try (PreparedStatement lock = holder.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
@@ -331,7 +332,7 @@ class ConcurrentPublishersIT {
         List<Ids> written = Collections.synchronizedList(new ArrayList<>());
         long missed;
         try (Connection readerConnection = fixture.connect()) {
-            FeedCursorReader reader = new FeedCursorReader(readerConnection);
+            FeedPositionReader reader = new FeedPositionReader(readerConnection);
             List<Future<?>> writers = new ArrayList<>();
             for (int w = 0; w < 4; w++) {
                 int writerNo = w;
@@ -345,7 +346,7 @@ class ConcurrentPublishersIT {
                                 change.commit();
                             }
                         } else {
-                            fixture.create(ids, doc, VERSION_2_UID, FeedFixture.ASSIGNMENT_UID);
+                            fixture.create(ids, doc, VERSION_2_UID, FeedFixture.ACTIVITY_UID);
                         }
                         written.add(ids);
                         if (i % 4 == 1) {
@@ -376,7 +377,7 @@ class ConcurrentPublishersIT {
 
         assertThat(written).hasSize(48);
         assertThat(fixtureHeadsUnpublished()).as("no change stranded").isZero();
-        assertThat(missed).as("records the reader's cursor passed before they committed").isZero();
+        assertThat(missed).as("records the reader read past before they committed").isZero();
         assertThat(positionsUsedTwice()).isZero();
     }
 }

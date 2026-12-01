@@ -132,8 +132,8 @@ final class Reconcile {
     /**
      * Reads the next page and queues what differs, but a submission the feed lacks only once the first publication has
      * completed. The pass moves past the page only once all of the page's reads have succeeded: a read that fails
-     * leaves the cursor, the counts and the queue as they were, and the same page is read again at the next call. So a
-     * pass ends only after every page was read.
+     * leaves the pass's mark (the last submission it has passed), the counts and the queue as they were, and the same
+     * page is read again at the next call. So a pass ends only after every page was read.
      */
     private void scan(NamedParameterJdbcTemplate jdbc, int scanSize, boolean firstPublicationCompleted) {
         List<HeadVersion> page = reader.headVersionsAfter(after, scanSize);

@@ -28,12 +28,18 @@ import java.util.Set;
  *
  * <p>A head is the revision's state ({@code form_data} as text, its version, its deleted flag, its pinned form version
  * and placement, the time of its change), with what a revision leaves out read from {@code data_submission}: the form,
- * the entry times and the creation time.</p>
+ * the entry times, the creation time and the creator.</p>
  *
  * <p><b>Ids, not uids.</b> A submission names its form ({@code data_submission.template_uid}), its pinned version
  * (the revision's {@code template_version_uid}) and its placement by uid, as phones send them. This reader is the edge
  * where they turn into ids, once: the form and the pinned version through {@link FormDefinitionJdbcReader#ids}, the
  * placement through {@link PlacementJdbcResolver}. Nothing it hands on carries a uid.</p>
+ *
+ * <p><b>The creator by user id.</b> The creator is read as the submission stores it by id
+ * ({@code data_submission.created_by_user_id}, an {@code app_user.id}), written once when the submission is created
+ * and filled for older submissions when the column was added. Its login ({@code created_by}) is not read: logins
+ * change. A submission that stores no creator id has none: the submissions migrated from MongoDB, and those whose
+ * login named no single user when the column was filled.</p>
  */
 @Component
 public class StoredSubmissionJdbcReader {
@@ -47,6 +53,7 @@ public class StoredSubmissionJdbcReader {
                     THEN coalesce((r.metadata ->> 'last_modified_date')::timestamptz, r.recorded_at)
                     ELSE r.recorded_at END AS changed_at,
                s.created_date AT TIME ZONE 'UTC' AS created_at,
+               s.created_by_user_id,
                s.start_entry_time AT TIME ZONE 'UTC' AS entered_start_at,
                s.finished_entry_time AT TIME ZONE 'UTC' AS entered_end_at,
                r.metadata::text AS metadata
@@ -58,7 +65,7 @@ public class StoredSubmissionJdbcReader {
                       LIMIT 1) r ON true
         WHERE s.id IN (:ids)""";
 
-    /** The stored submissions after a cursor, in id order, each with its form and its head's version. */
+    /** The stored submissions after a submission id, in id order, each with its form and its head's version. */
     private static final String HEAD_VERSIONS = """
         SELECT s.id, s.template_uid,
                (SELECT max(r.version) FROM journal.submission_revision r WHERE r.submission_id = s.id) AS version
@@ -70,14 +77,16 @@ public class StoredSubmissionJdbcReader {
     /**
      * A stored submission at its head.
      *
-     * @param submission     what the submission normalizer reads: id, form id, pinned version id, document text
-     * @param version        the head's version
-     * @param deleted        whether the head is deleted
-     * @param placement      what the head is tied to, as ids
-     * @param createdAt      when the submission was stored
-     * @param enteredStartAt the phone's start of filling the form, or {@code null}
-     * @param enteredEndAt   the phone's end of filling the form, or {@code null}
-     * @param changedAt      when the head's change was recorded: for a baseline, when its state was reached
+     * @param submission      what the submission normalizer reads: id, form id, pinned version id, document text
+     * @param version         the head's version
+     * @param deleted         whether the head is deleted
+     * @param placement       what the head is tied to, as ids
+     * @param createdAt       when the submission was stored
+     * @param createdByUserId the id of the user who first sent it (its creator), or {@code null} when it stores
+     *                        none
+     * @param enteredStartAt  the phone's start of filling the form, or {@code null}
+     * @param enteredEndAt    the phone's end of filling the form, or {@code null}
+     * @param changedAt       when the head's change was recorded: for a baseline, when its state was reached
      */
     public record Head(
         StoredSubmission submission,
@@ -85,6 +94,7 @@ public class StoredSubmissionJdbcReader {
         boolean deleted,
         Placement placement,
         OffsetDateTime createdAt,
+        String createdByUserId,
         OffsetDateTime enteredStartAt,
         OffsetDateTime enteredEndAt,
         OffsetDateTime changedAt) {
@@ -139,7 +149,7 @@ public class StoredSubmissionJdbcReader {
             FormDefinitionJdbcReader.FormIds ids = forms.get(read.form());
             heads.add(new Head(new StoredSubmission(read.submissionId(), ids.formId(), ids.versionId(), read.formData()),
                 read.version(), read.deleted(), placements.ofRevision(read.metadata()), read.createdAt(),
-                read.enteredStartAt(), read.enteredEndAt(), read.changedAt()));
+                read.createdByUserId(), read.enteredStartAt(), read.enteredEndAt(), read.changedAt()));
         }
         return heads;
     }
@@ -153,6 +163,7 @@ public class StoredSubmissionJdbcReader {
         boolean deleted,
         JsonNode metadata,
         OffsetDateTime createdAt,
+        String createdByUserId,
         OffsetDateTime enteredStartAt,
         OffsetDateTime enteredEndAt,
         OffsetDateTime changedAt) {
@@ -204,6 +215,7 @@ public class StoredSubmissionJdbcReader {
             rs.getBoolean("deleted"),
             metadata,
             rs.getObject("created_at", OffsetDateTime.class),
+            rs.getString("created_by_user_id"),
             rs.getObject("entered_start_at", OffsetDateTime.class),
             rs.getObject("entered_end_at", OffsetDateTime.class),
             rs.getObject("changed_at", OffsetDateTime.class));

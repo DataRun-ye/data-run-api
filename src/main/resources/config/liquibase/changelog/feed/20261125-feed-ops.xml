@@ -7,8 +7,8 @@
     objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
 
     <!--
-      The submission feed publisher's bookkeeping (contract 8 and 11), in schema feed_ops, which downstream never reads
-      and nothing grants. Only the publisher (org.nmcpye.datarun.submission.feed.publisher) writes these tables, each
+      The submission feed publisher's bookkeeping (contract 8 and 11), in schema feed_ops, which no reader reads and
+      nothing grants. Only the publisher (org.nmcpye.datarun.submission.feed.publisher) writes these tables, each
       write under the feed's lock, like every feed write.
 
       - pending: one row per submission whose feed part failed and waits for a retry (a pending change). attempts counts

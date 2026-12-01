@@ -101,7 +101,8 @@ import static org.nmcpye.datarun.NewCodeSeamsTest.Kind.TRANSITIONAL;
  *   <li>SQL text in new code, which ArchUnit cannot see, is scanned as a tripwire, not proof: it names no retiring
  *       or transitional relation, and system-of-record tables only in the seam that owns the read.</li>
  *   <li>(G2) No uid in new code or the outputs' seam: no call of an old class's uid accessor, no field, record
- *       component or parameter named for a uid, no SQL column ending in {@code _uid}, beyond {@link #UID_USES}.</li>
+ *       component or parameter named for a uid, no SQL column {@code uid} or ending in {@code _uid}, and no such
+ *       column or key read by its name, beyond {@link #UID_USES}.</li>
  * </ul>
  */
 class NewCodeSeamsTest {
@@ -308,15 +309,23 @@ class NewCodeSeamsTest {
      */
     static final List<SqlSeam> SQL_SEAMS = List.of(
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java",
-            Set.of("data_template", "data_template_version", "data_element", "option_set"), BUILT,
-            "the normalizer's form definitions, and a form's and a version's ids by uid"),
+            Set.of("data_template", "data_template_version", "data_element", "option_set", "option_value"), BUILT,
+            "the normalizer's form definitions with their option sets' options, and a form's and a version's ids by "
+                + "uid"),
         // Planned by engineering (2026-11-26) and built for the feed.
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java",
             Set.of("data_submission"), BUILT,
-            "stored submissions by id and in batches, as StoredSubmission"),
+            "stored submissions by id and in batches, as StoredSubmission, with the creator's stored user id"),
+        new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/UserJdbcResolver.java",
+            Set.of("app_user"), BUILT,
+            "a Username value's login text to a user id: exactly, else the one login matching ignoring case"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/PlacementJdbcResolver.java",
             Set.of("assignment", "team", "org_unit", "activity"), BUILT,
-            "one placement resolver: a submission's assignment, team, org unit and activity uids turned into ids"),
+            "one placement resolver, after decision A3: a submission's activity, org unit and assignment uids turned "
+                + "into ids, and the assignment's team"),
+        new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/ReferenceEntryJdbcResolver.java",
+            Set.of("reference_entry"), BUILT,
+            "list entries' ids by the uid or id a stored value names them by (feed contract 4)"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/", Set.of("data_submission"), BUILT,
             "the journal copies the stored row it records"));
 
@@ -326,27 +335,44 @@ class NewCodeSeamsTest {
      * (G2) The uids new code still holds. New work keys by ids, and the 11-character uid is an alias for installed
      * phones only (owner, 2026-11-26). Each use names its class (a nested class by its own name) and the member: a
      * field or record component by name, a parameter as {@code method(name)} ({@code new(name)} for a constructor), a
-     * call as {@code calls Type.method}, an SQL column as {@code sql column}. An {@code EDGE} use is an adapter that
+     * call as {@code calls Type.method}, an SQL column as {@code sql column}, a column or JSON key read by its name (a
+     * literal that is only that name) as {@code reads name}. An {@code EDGE} use is an adapter that
      * turns stored uids into ids; a {@code BREACH} keys by uid today and goes when that code changes. Each must still
      * occur, so the list only shrinks.
      */
     static final List<UidUse> UID_USES = uses(
         // Edge adapters: stored references are uids, written for phones; these turn them into ids.
         edge(NORMALIZED + "jdbc.PlacementJdbcResolver$StoredPlacement",
-            "the placement uids a revision stores, which the resolver turns into ids",
-            "assignmentUid", "teamUid", "orgUnitUid", "activityUid"),
+            "the placement uids a revision stores, which the resolver turns into ids (decision A3 reads no team uid)",
+            "activityUid", "orgUnitUid", "assignmentUid"),
         edge(NORMALIZED + "jdbc.FormDefinitionJdbcReader",
-            "turns the form and version uids a stored submission names into ids",
-            "ids(formUid)", "ids(versionUid)"),
+            "turns the form and version uids a stored submission names, and the data element and option set uids a "
+                + "version's fields name, into ids",
+            "ids(formUid)", "ids(versionUid)", "sql uid", "reads formUid", "reads versionUid"),
         edge(NORMALIZED + "FormVersionDefinition",
             "turn the data element and option set uids a template's fields name into ids",
             "parse(fieldIdForUid)", "parse(optionSetIdForUid)"),
         edge(NORMALIZED + "jdbc.StoredSubmissionJdbcReader",
             "reads the form and pinned version a submission stores by uid, and turns them into ids once",
-            "sql template_uid", "sql template_version_uid"),
+            "sql template_uid", "sql template_version_uid", "reads template_uid", "reads template_version_uid"),
         edge(NORMALIZED + "jdbc.StoredSubmissionJdbcReader$StoredForm",
             "the stored form and pin uids as read, until the reader turns them into ids",
-            "templateUid", "templateVersionUid")
+            "templateUid", "templateVersionUid"),
+        edge(NORMALIZED + "jdbc.PlacementJdbcResolver",
+            "reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or "
+                + "team a stored uid or id names, to turn them into ids",
+            "sql uid", "reads activity_uid", "reads org_unit_uid", "reads assignment_uid", "reads activityUid",
+            "reads orgUnitUid", "reads assignmentUid"),
+        edge(NORMALIZED + "jdbc.ReferenceEntryJdbcResolver",
+            "finds the list entry a stored uid or id names, to turn it into its id",
+            "sql uid"),
+        edge(NORMALIZED + "SubmissionNormalizer",
+            "names the row structure key _submissionUid that phones store on rows, to leave it out of the values, never "
+                + "to read a uid",
+            "reads _submissionUid"),
+        edge(NORMALIZED + "jdbc.ByUidOrId",
+            "reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id",
+            "reads uid")
         // Breaches, new code that keys by uid until a named change removes it: none now.
     );
 
@@ -482,7 +508,12 @@ class NewCodeSeamsTest {
         return findings.stream().distinct().toList();
     }
 
-    /** (G2) SQL columns ending in {@code _uid} that a source reads, in its literals that look like SQL. */
+    /**
+     * (G2) Uid columns a source names: {@code uid} or ending in {@code _uid}, in its literals that look like SQL; and a
+     * literal that is only such a name, or a camelCase one ending in {@code Uid} or {@code Uids} (a stored JSON key such
+     * as {@code teamUid}, or a bind parameter), which reads that column from a result, or that key from stored JSON, by
+     * name.
+     */
     static List<UidFinding> uidColumns(String path, String source) {
         String owner = path.substring(0, path.length() - ".java".length()).replace('/', '.');
         List<UidFinding> findings = new ArrayList<>();
@@ -492,6 +523,8 @@ class NewCodeSeamsTest {
                 while (column.find()) {
                     findings.add(new UidFinding(owner, "sql " + column.group()));
                 }
+            } else if (UID_COLUMN.matcher(literal).matches() || UID_KEY.matcher(literal).matches()) {
+                findings.add(new UidFinding(owner, "reads " + literal));
             }
         }
         return findings.stream().distinct().toList();
@@ -776,7 +809,10 @@ class NewCodeSeamsTest {
                 "org/nmcpye/datarun/submission/feed/X.java: system-of-record table team outside its seam");
     }
 
-    /** (G2) Each uid check fails on a plant: an old class's uid accessor, a uid-named field and parameter, a column. */
+    /**
+     * (G2) Each uid check fails on a plant: an old class's uid accessor, a uid-named field and parameter, a column in
+     * SQL, and a column or key read by its name.
+     */
     @Test
     void theUidChecksCatchAPlant() {
         JavaClass plant = new ClassFileImporter().importClasses(UidLeak.class).get(UidLeak.class);
@@ -790,6 +826,18 @@ class NewCodeSeamsTest {
         assertThat(uidColumns("org/nmcpye/datarun/submission/feed/X.java",
             "log.info(\"Submission {} has no template_uid\", id);"))
             .as("prose naming a column").isEmpty();
+        assertThat(uidColumns("org/nmcpye/datarun/submission/feed/X.java",
+            "String find = \"SELECT t.id FROM team t WHERE t.uid = :teamUid OR uid IN (:stored)\";"))
+            .as("a bare uid column, not a parameter named for one").extracting(UidFinding::member)
+            .containsExactly("sql uid");
+        assertThat(uidColumns("org/nmcpye/datarun/submission/feed/X.java", String.join("\n",
+            "String uid = rs.getString(\"uid\");", "String activity = text(metadata, \"activity_uid\");",
+            "log.info(\"no uid\");")))
+            .as("a column or key read by its name, not prose").extracting(UidFinding::member)
+            .containsExactly("reads uid", "reads activity_uid");
+        assertThat(uidColumns("org/nmcpye/datarun/submission/feed/X.java",
+            "String team = node.path(\"teamUid\").asText();"))
+            .as("a camelCase uid key read by its name").extracting(UidFinding::member).containsExactly("reads teamUid");
     }
 
     // Fixtures for the tests above.
@@ -868,8 +916,10 @@ class NewCodeSeamsTest {
 
     /** (G2) A name that carries a uid: uid or uids, or one ending in Uid or Uids. */
     private static final Pattern UID_NAME = Pattern.compile("uids?|.*Uids?");
-    /** (G2) An SQL column, or a JSON key read in SQL, that carries a uid. */
-    private static final Pattern UID_COLUMN = Pattern.compile("(?i)\\b\\w+_uid\\b");
+    /** (G2) A column, or a JSON key, that carries a uid: {@code uid}, or one ending in {@code _uid}. */
+    private static final Pattern UID_COLUMN = Pattern.compile("(?i)\\b(?:\\w+_)?uid\\b");
+    /** A camelCase name for a uid: a stored JSON key such as {@code teamUid}, or a bind parameter. */
+    private static final Pattern UID_KEY = Pattern.compile("\\w*Uids?");
 
     /** A main or test class, loaded without running its initializers. */
     private static Class<?> loaded(String name) {

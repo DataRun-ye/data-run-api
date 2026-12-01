@@ -12,6 +12,8 @@ import org.nmcpye.datarun.submission.normalized.FormVersionDefinition;
 import org.nmcpye.datarun.submission.normalized.NormalizationFlag;
 import org.nmcpye.datarun.submission.normalized.NormalizedRow;
 import org.nmcpye.datarun.submission.normalized.NormalizedSubmission;
+import org.nmcpye.datarun.submission.normalized.OptionDefinition;
+import org.nmcpye.datarun.submission.normalized.OptionSetDefinition;
 import org.nmcpye.datarun.submission.normalized.RowIdOrigin;
 import org.nmcpye.datarun.submission.normalized.SectionDefinition;
 import org.nmcpye.datarun.submission.normalized.StoredSubmission;
@@ -74,6 +76,17 @@ class FormDefinitionJdbcReaderIT {
             jdbc.update("""
                     INSERT INTO option_set (id, uid, code, name, created_by)
                     VALUES ('01JS1OS0000000000000000001', 'nzOsUid0001', 'nzOsUid0001', 'nz counts', 'nz-test')""",
+                Map.of());
+            jdbc.update("""
+                    INSERT INTO option_value (id, uid, code, name, translations, option_set_id, created_by, deleted_at)
+                    VALUES ('01JS1OV0000000000000000001', 'nzOvOne0001', 'one', 'One',
+                            '[{"locale": "en", "property": "NAME", "value": "One"},
+                              {"locale": "ar", "property": "NAME", "value": "واحد"},
+                              {"locale": "en", "property": "DESCRIPTION", "value": "The first count"}]'::jsonb,
+                            '01JS1OS0000000000000000001', 'nz-test', NULL),
+                           ('01JS1OV0000000000000000002', 'nzOvOld0001', 'old', 'Retired',
+                            '[{"locale": "en", "property": "name", "value": "Old"}]'::jsonb,
+                            '01JS1OS0000000000000000001', 'nz-test', now())""",
                 Map.of());
             // no data element nzDePart001 is stored: version 2's field names one that is gone
             jdbc.update("""
@@ -220,6 +233,47 @@ class FormDefinitionJdbcReaderIT {
         assertThatThrownBy(() -> readOnly.executeWithoutResult(status -> jdbc.update(
             "UPDATE data_element SET name = name WHERE uid = :uid", Map.of("uid", "nzDeTitle01"))))
             .as("the transaction really is read-only").isInstanceOf(DataAccessException.class);
+    }
+
+    /**
+     * The options of the option sets the fields name are read in the same statement, deleted ones included, each with
+     * its names: its own name first, then its name translations, whatever the property's case, each once, and never
+     * its description.
+     */
+    @Test
+    void theOptionSetsOptionsAreReadWithTheDefinitions() {
+        FormDefinition form = reader.read(FORM_ID).orElseThrow().definition();
+
+        OptionSetDefinition set = form.optionSet("01JS1OS0000000000000000001");
+        assertThat(set.options())
+            .extracting(OptionDefinition::id, OptionDefinition::code, OptionDefinition::labels,
+                OptionDefinition::deleted)
+            .containsExactly(
+                tuple("01JS1OV0000000000000000001", "one", List.of("One", "واحد"), false),
+                tuple("01JS1OV0000000000000000002", "old", List.of("Retired", "Old"), true));
+        assertThat(set.idOfLabel(" ONE")).isEqualTo("01JS1OV0000000000000000001");
+        assertThat(set.idOfLabel("The first count")).as("a description names no option").isNull();
+        assertThat(set.idOfLabel("retired ")).as("an option's own name").isEqualTo("01JS1OV0000000000000000002");
+        assertThat(set.idOfCode("old")).as("a deleted option is still named").isEqualTo("01JS1OV0000000000000000002");
+        assertThat(form.optionSet("01JS1OS0000000000000000002")).as("a set no stored field names").isNull();
+    }
+
+    @Test
+    void theChangeTokenMovesWhenAnOptionChanges() {
+        String token = currentToken();
+        inTransaction(() -> jdbc.update("""
+                INSERT INTO option_value (id, uid, code, name, option_set_id, created_by)
+                VALUES ('01JS1OV0000000000000000003', 'nzOvTwo0001', 'two', 'Two', '01JS1OS0000000000000000001',
+                        'nz-test')""", Map.of()));
+        String added = currentToken();
+        inTransaction(() -> jdbc.update("""
+                UPDATE option_value SET translations = '[{"locale": "en", "property": "NAME", "value": "Two"}]'::jsonb
+                WHERE id = '01JS1OV0000000000000000003'""", Map.of()));
+        String relabelled = currentToken();
+        inTransaction(() -> jdbc.update("DELETE FROM option_value WHERE id = '01JS1OV0000000000000000003'", Map.of()));
+
+        assertThat(List.of(token, added, relabelled)).doesNotHaveDuplicates();
+        assertThat(currentToken()).as("back to the same options").isEqualTo(token);
     }
 
     @Test

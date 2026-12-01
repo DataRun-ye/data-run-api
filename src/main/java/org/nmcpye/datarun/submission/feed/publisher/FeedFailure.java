@@ -14,8 +14,9 @@ import java.sql.SQLTimeoutException;
  * <ul>
  *   <li>{@value #HEAD_MISSING}: the submission has no revision in the journal, or no stored row;</li>
  *   <li>{@value #FORM_UNRESOLVED}: its form uid names no stored form;</li>
- *   <li>{@value #PLACEMENT_UNRESOLVED}: a uid of its placement (assignment, team, org unit, activity) names no stored
- *       row, so the record would lack a column the contract requires;</li>
+ *   <li>{@value #PLACEMENT_UNRESOLVED}: its activity uid names no stored activity, so the record would lack the one
+ *       part of its placement the contract requires (under decision A3 its subject, assignment and team may be
+ *       missing);</li>
  *   <li>{@value #TIMEOUT}: the feed part ran out of time;</li>
  *   <li>{@code DATABASE_<SQLState>}: any other database error, by its SQLState;</li>
  *   <li>{@value #UNEXPECTED}: anything else.</li>

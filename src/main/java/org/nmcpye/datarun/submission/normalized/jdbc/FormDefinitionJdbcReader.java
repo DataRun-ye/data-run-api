@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.nmcpye.datarun.submission.normalized.FormDefinition;
 import org.nmcpye.datarun.submission.normalized.FormVersionDefinition;
+import org.nmcpye.datarun.submission.normalized.OptionDefinition;
+import org.nmcpye.datarun.submission.normalized.OptionSetDefinition;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -25,21 +27,22 @@ import java.util.Set;
 /**
  * Reads form definitions for {@link org.nmcpye.datarun.submission.normalized.SubmissionNormalizer} and for the feed's
  * dictionary: every version of each form as stored, with the stored ids of the data elements and option sets its
- * fields name, in one read-only statement, so one snapshot. It writes nothing and opens no transaction of its own, so
- * it joins the caller's.
+ * fields name, and those sets' options, in one read-only statement, so one snapshot. It writes nothing and opens no
+ * transaction of its own, so it joins the caller's.
  *
  * <p><b>Change tokens.</b> Each definition comes with a token that changes whenever anything it was built from
- * changes: a version added, rewritten or deleted, or a data element or option set its fields name changed, deleted or
- * created. {@link #changeTokens} computes the current tokens without reading the definitions, so a caller keeping
- * definitions can tell when to read them again. The token is a SHA-256, over each version's id and row version
- * ({@code xmin}) and those of its data elements and option sets; its text has no other meaning.</p>
+ * changes: a version added, rewritten or deleted, or a data element, an option set or an option its fields name
+ * changed, deleted or created. {@link #changeTokens} computes the current tokens without reading the definitions, so a
+ * caller keeping definitions can tell when to read them again. The token is a SHA-256, over each version's id and row
+ * version ({@code xmin}) and those of its data elements, option sets and options; its text has no other meaning.</p>
  */
 @Component
 public class FormDefinitionJdbcReader {
 
     /**
-     * Per version: its id and row version, then each data element and each option set its fields name, with their
-     * row versions. {@code f.fields} is the version's stored fields when they are an array ({@link #VERSIONS}).
+     * Per version: its id and row version, then each data element and each option set its fields name, and each
+     * option of those sets, with their row versions. {@code f.fields} is the version's stored fields when they are an
+     * array ({@link #VERSIONS}).
      */
     private static final String VERSION_MARK = """
         v.id || ':' || v.xmin::text || ':' || coalesce((
@@ -48,7 +51,11 @@ public class FormDefinitionJdbcReader {
             JOIN data_element de ON de.uid = e.field ->> 'id'), '') || ':' || coalesce((
             SELECT string_agg(os.id || ':' || os.xmin::text, ',' ORDER BY os.id)
             FROM jsonb_array_elements(f.fields) AS e(field)
-            JOIN option_set os ON os.uid = e.field ->> 'optionSet'), '')""";
+            JOIN option_set os ON os.uid = e.field ->> 'optionSet'), '') || ':' || coalesce((
+            SELECT string_agg(ov.id || ':' || ov.xmin::text, ',' ORDER BY ov.id)
+            FROM option_set os
+            JOIN option_value ov ON ov.option_set_id = os.id
+            WHERE os.uid IN (SELECT e.field ->> 'optionSet' FROM jsonb_array_elements(f.fields) AS e(field))), '')""";
 
     /**
      * Every version of every form, with its stored fields as {@code f.fields} when they are an array: anything else
@@ -73,6 +80,27 @@ public class FormDefinitionJdbcReader {
                (SELECT coalesce(jsonb_object_agg(os.uid, os.id), '{}'::jsonb)::text
                 FROM jsonb_array_elements(f.fields) AS e(field)
                 JOIN option_set os ON os.uid = e.field ->> 'optionSet') AS option_set_ids,
+               (SELECT coalesce(jsonb_object_agg(os.id, (
+                           SELECT coalesce(jsonb_agg(jsonb_build_object(
+                                      'id', ov.id, 'code', ov.code, 'deleted', ov.deleted_at IS NOT NULL,
+                                      'labels', (SELECT coalesce(jsonb_agg(l.label ORDER BY l.ord), '[]'::jsonb)
+                                                 FROM (SELECT x.label, min(x.ord) AS ord
+                                                       FROM (SELECT ov.name AS label, 0 AS ord
+                                                             WHERE ov.name IS NOT NULL
+                                                             UNION ALL
+                                                             SELECT t.translation ->> 'value', t.ord
+                                                             FROM jsonb_array_elements(CASE
+                                                                 WHEN jsonb_typeof(ov.translations) = 'array'
+                                                                 THEN ov.translations END)
+                                                                 WITH ORDINALITY AS t(translation, ord)
+                                                             WHERE t.translation ->> 'value' IS NOT NULL
+                                                               AND lower(t.translation ->> 'property') = 'name') x
+                                                       GROUP BY x.label) l))
+                                      ORDER BY ov.id), '[]'::jsonb)
+                           FROM option_value ov WHERE ov.option_set_id = os.id)), '{}'::jsonb)::text
+                FROM option_set os
+                WHERE os.uid IN (SELECT e.field ->> 'optionSet' FROM jsonb_array_elements(f.fields) AS e(field)))
+                AS options,
                """ + VERSION_MARK + """
          AS version_mark
         """ + VERSIONS;
@@ -149,7 +177,9 @@ public class FormDefinitionJdbcReader {
      * entry: the caller then normalizes with no definition
      * ({@link org.nmcpye.datarun.submission.normalized.NormalizationFlag#FORM_MISSING}). A stored field whose data
      * element no longer exists is kept without an id, and one whose option set no longer exists without an option set;
-     * nothing in the stored definitions makes the read fail.
+     * nothing in the stored definitions makes the read fail. Each definition carries the options of the option sets
+     * its fields name, deleted ones included, with their names: the option's own name ({@code option_value.name}) and
+     * its translations whose property is {@code name}, in any case, as tall reads them, never a description.
      */
     public Map<String, Snapshot> read(Collection<String> formIds) {
         if (formIds.isEmpty()) {
@@ -160,6 +190,7 @@ public class FormDefinitionJdbcReader {
 
     private Map<String, Snapshot> definitions(String statement, Map<String, ?> parameters) {
         Map<String, List<FormVersionDefinition>> versions = new HashMap<>();
+        Map<String, Map<String, OptionSetDefinition>> optionSets = new HashMap<>();
         Map<String, List<String>> marks = new HashMap<>();
         jdbc.query(statement, parameters, rs -> {
             String formId = rs.getString("form_id");
@@ -167,6 +198,9 @@ public class FormDefinitionJdbcReader {
             try {
                 JsonNode fieldIds = objectMapper.readTree(rs.getString("field_ids"));
                 JsonNode optionSetIds = objectMapper.readTree(rs.getString("option_set_ids"));
+                Map<String, OptionSetDefinition> sets = optionSets.computeIfAbsent(formId, form -> new HashMap<>());
+                objectMapper.readTree(rs.getString("options")).fields().forEachRemaining(set ->
+                    sets.computeIfAbsent(set.getKey(), id -> optionSet(id, set.getValue())));
                 versions.computeIfAbsent(formId, form -> new ArrayList<>()).add(FormVersionDefinition.parse(
                     formId,
                     rs.getString("version_id"),
@@ -182,9 +216,23 @@ public class FormDefinitionJdbcReader {
             }
         });
         Map<String, Snapshot> forms = new HashMap<>();
-        versions.forEach((formId, list) -> forms.put(formId,
-            new Snapshot(FormDefinition.of(formId, list), token(marks.get(formId)))));
+        versions.forEach((formId, list) -> forms.put(formId, new Snapshot(
+            FormDefinition.of(formId, list, optionSets.getOrDefault(formId, Map.of()).values()),
+            token(marks.get(formId)))));
         return Map.copyOf(forms);
+    }
+
+    /** One option set as the statement reads it: its options' ids, codes, deleted flags and translated labels. */
+    private static OptionSetDefinition optionSet(String id, JsonNode options) {
+        List<OptionDefinition> list = new ArrayList<>();
+        for (JsonNode option : options) {
+            List<String> labels = new ArrayList<>();
+            option.path("labels").forEach(label -> labels.add(label.asText()));
+            JsonNode code = option.get("code");
+            list.add(new OptionDefinition(option.get("id").asText(), code == null || code.isNull() ? null
+                : code.asText(), labels, option.path("deleted").asBoolean(false)));
+        }
+        return new OptionSetDefinition(id, list);
     }
 
     /**

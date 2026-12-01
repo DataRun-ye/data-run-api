@@ -1,5 +1,5 @@
 -- The crosswalk (build step F10, contract 14): analytics' canonical_element_id to the feed's field_id, for re-pointing
--- downstream's existing models. One CSV line per canonical element of a field and field it maps to: the element's id,
+-- reporting's existing reports. One CSV line per canonical element of a field and field it maps to: the element's id,
 -- the form's id, the field's id (its data element's id) and the ids of the form versions where the field sits at one of
 -- the element's data paths. Several elements can map to one field (renames split today's keys); comparison.sql counts
 -- any element that maps to more than one. Ids only, never a value.

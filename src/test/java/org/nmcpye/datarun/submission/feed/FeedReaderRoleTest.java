@@ -21,7 +21,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * Downstream's reader role comes from one setting, from YAML or the environment, and only a plain role name is used;
+ * The reader role comes from one setting, from YAML or the environment, and only a plain role name is used;
  * with no role named, or a name that is not plain, the start logs one WARN and reaches no database.
  */
 class FeedReaderRoleTest {
@@ -45,31 +45,31 @@ class FeedReaderRoleTest {
         assertThat(FeedReaderRole.configured(new MockEnvironment())).isEmpty();
         assertThat(FeedReaderRole.configured(new MockEnvironment().withProperty(FeedReaderRole.PROPERTY, "  ")))
             .isEmpty();
-        assertThat(FeedReaderRole.configured(new MockEnvironment().withProperty(FeedReaderRole.PROPERTY, " airbyte ")))
-            .contains("airbyte");
+        assertThat(FeedReaderRole.configured(new MockEnvironment().withProperty(FeedReaderRole.PROPERTY,
+            " reporting "))).contains("reporting");
 
         StandardEnvironment fromHost = new StandardEnvironment();
         fromHost.getPropertySources().addFirst(new SystemEnvironmentPropertySource("host",
-            Map.of("DATARUN_FEED_READER_ROLE", "airbyte_reader")));
-        assertThat(FeedReaderRole.configured(fromHost)).contains("airbyte_reader");
+            Map.of("DATARUN_FEED_READER_ROLE", "reporting_reader")));
+        assertThat(FeedReaderRole.configured(fromHost)).contains("reporting_reader");
 
         StandardEnvironment fromYaml = new StandardEnvironment();
         fromYaml.getPropertySources().addFirst(new MapPropertySource("yaml",
-            Map.of("datarun.feed.reader-role", "Airbyte-Reader")));
-        assertThat(FeedReaderRole.configured(fromYaml)).contains("Airbyte-Reader");
+            Map.of("datarun.feed.reader-role", "Reporting-Reader")));
+        assertThat(FeedReaderRole.configured(fromYaml)).contains("Reporting-Reader");
     }
 
     @Test
     void onlyAPlainRoleNameIsUsed() {
-        assertThat(FeedReaderRole.isPlain("airbyte")).isTrue();
+        assertThat(FeedReaderRole.isPlain("reporting")).isTrue();
         assertThat(FeedReaderRole.isPlain("_reader-2")).isTrue();
         assertThat(FeedReaderRole.isPlain("a".repeat(63))).isTrue();
         assertThat(FeedReaderRole.isPlain("a".repeat(64))).as("longer than PostgreSQL keeps").isFalse();
         assertThat(FeedReaderRole.isPlain("2reader")).isFalse();
-        assertThat(FeedReaderRole.isPlain("air\"byte")).isFalse();
-        assertThat(FeedReaderRole.isPlain("air'byte")).isFalse();
-        assertThat(FeedReaderRole.isPlain("air byte")).isFalse();
-        assertThat(FeedReaderRole.isPlain("air%byte")).isFalse();
+        assertThat(FeedReaderRole.isPlain("rep\"orting")).isFalse();
+        assertThat(FeedReaderRole.isPlain("rep'orting")).isFalse();
+        assertThat(FeedReaderRole.isPlain("rep orting")).isFalse();
+        assertThat(FeedReaderRole.isPlain("rep%orting")).isFalse();
         assertThat(FeedReaderRole.isPlain(null)).isFalse();
     }
 
@@ -84,9 +84,9 @@ class FeedReaderRoleTest {
 
         verifyNoInteractions(jdbc, transactions);
         assertThat(lines.list).extracting(line -> line.getLevel() + " " + line.getFormattedMessage()).containsExactly(
-            "WARN Downstream's grant on schema feed is not made: no reader role is set (datarun.feed.reader-role); "
-                + "grants on feed are left as they are",
-            "WARN Downstream's grant on schema feed is not made: datarun.feed.reader-role is not a plain role name "
-                + "(letters, digits, _ and -, at most 63 characters); grants on feed are left as they are");
+            "WARN The reader role's grant on schema feed is not made: no reader role is set "
+                + "(datarun.feed.reader-role); grants on feed are left as they are",
+            "WARN The reader role's grant on schema feed is not made: datarun.feed.reader-role is not a plain role "
+                + "name (letters, digits, _ and -, at most 63 characters); grants on feed are left as they are");
     }
 }

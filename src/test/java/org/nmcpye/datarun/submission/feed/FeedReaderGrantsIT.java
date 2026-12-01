@@ -34,7 +34,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The grants on schema feed converge to downstream's reader role at start, against PostgreSQL 16: a role named and
+ * The grants on schema feed converge to the reader role at start, against PostgreSQL 16: a role named and
  * existing reads the feed and nothing more, and no other role keeps anything on it; naming another role moves the
  * grant; with no role, a role that does not exist or a name that is not plain, nothing changes; a name is quoted;
  * feed_ops is never touched.
@@ -143,14 +143,14 @@ class FeedReaderGrantsIT {
         "USAGE feed");
 
     @Test
-    void aRoleNamedThatExistsReadsTheFeedAndLaterStreams_andNothingMore() {
+    void aRoleNamedThatExistsReadsTheFeedAndLaterTables_andNothingMore() {
         grants.converge(Optional.of("feed_reader"));
 
         assertThat(privileges("feed_reader")).containsExactlyElementsOf(READS_THE_FEED);
         assertThat(defaults()).containsExactly("r feed_reader SELECT");
-        db.execute("CREATE TABLE feed.later_stream (id text)");
+        db.execute("CREATE TABLE feed.later_table (id text)");
         db.execute("CREATE TABLE feed_ops.later_bookkeeping (id text)");
-        assertThat(privileges("feed_reader")).contains("SELECT feed.later_stream")
+        assertThat(privileges("feed_reader")).contains("SELECT feed.later_table")
             .doesNotContain("SELECT feed_ops.later_bookkeeping", "USAGE feed_ops", "SEQUENCE feed.position_seq");
         assertThat(logged()).containsExactly(
             "INFO Schema feed is readable by reader role feed_reader, and by no other role (7 grants made or revoked)");
@@ -191,9 +191,9 @@ class FeedReaderGrantsIT {
 
         assertThat(privileges("other_reader")).containsExactlyElementsOf(READS_THE_FEED);
         assertThat(privileges("feed_reader")).isEmpty();
-        db.execute("CREATE TABLE feed.later_stream (id text)");
+        db.execute("CREATE TABLE feed.later_table (id text)");
         assertThat(privileges("feed_reader")).as("no default privilege left either").isEmpty();
-        assertThat(privileges("other_reader")).contains("SELECT feed.later_stream");
+        assertThat(privileges("other_reader")).contains("SELECT feed.later_table");
     }
 
     @Test
@@ -204,8 +204,8 @@ class FeedReaderGrantsIT {
         grants.converge(Optional.empty());
 
         assertThat(privileges("feed_reader")).containsExactlyElementsOf(READS_THE_FEED);
-        assertThat(logged()).containsExactly("WARN Downstream's grant on schema feed is not made: no reader role is set "
-            + "(datarun.feed.reader-role); grants on feed are left as they are");
+        assertThat(logged()).containsExactly("WARN The reader role's grant on schema feed is not made: no reader role "
+            + "is set (datarun.feed.reader-role); grants on feed are left as they are");
     }
 
     @Test
@@ -216,7 +216,7 @@ class FeedReaderGrantsIT {
         grants.converge(Optional.of("not_a_role"));
 
         assertThat(privileges("feed_reader")).containsExactlyElementsOf(READS_THE_FEED);
-        assertThat(logged()).containsExactly("WARN Downstream's grant on schema feed is not made: reader role "
+        assertThat(logged()).containsExactly("WARN The reader role's grant on schema feed is not made: reader role "
             + "not_a_role does not exist; grants on feed are left as they are");
     }
 
@@ -251,7 +251,7 @@ class FeedReaderGrantsIT {
 
         grants.converge(Optional.of("feed_reader"));
 
-        assertThat(logged()).containsExactly("WARN Downstream's grant on schema feed is not made: schema feed does not "
-            + "exist");
+        assertThat(logged()).containsExactly("WARN The reader role's grant on schema feed is not made: schema feed "
+            + "does not exist");
     }
 }

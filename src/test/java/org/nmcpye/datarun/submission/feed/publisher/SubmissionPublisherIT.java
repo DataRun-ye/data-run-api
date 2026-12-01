@@ -33,7 +33,7 @@ import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ASSIGNMEN
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.COUNT_FIELD;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.FORM_ID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ITEM_FIELD;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.NAME_FIELD;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ORG_UNIT_ID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.PARTS_SECTION;
@@ -120,10 +120,12 @@ class SubmissionPublisherIT {
             .containsEntry("deleted", false)
             .containsEntry("form_id", FORM_ID)
             .containsEntry("form_version_id", VERSION_2_ID)
+            .containsEntry("activity_id", ACTIVITY_ID)
+            .containsEntry("subject_type", "ORG_UNIT")
+            .containsEntry("subject_id", ORG_UNIT_ID)
             .containsEntry("assignment_id", ASSIGNMENT_ID)
             .containsEntry("team_id", TEAM_ID)
-            .containsEntry("org_unit_id", ORG_UNIT_ID)
-            .containsEntry("activity_id", ACTIVITY_ID)
+            .containsEntry("created_by_user_id", FeedFixture.ACTOR_ID)
             .containsEntry("unmapped_values", null);
         assertThat(parse(record.get("field_values")))
             .isEqualTo(parse("{\"" + NAME_FIELD + "\": \"first\", \"" + COUNT_FIELD + "\": 3}"));
@@ -216,6 +218,47 @@ class SubmissionPublisherIT {
     }
 
     /**
+     * Placement after decision A3: a submission whose assignment names nothing is published without an assignment or a
+     * team, and one whose org unit names nothing without a subject; only the activity is required.
+     */
+    @Test
+    void aRecordsPlacementRequiresOnlyItsActivity() {
+        Ids noAssignment = FeedFixture.nextIds();
+        fixture.createPlaced(noAssignment, document("no assignment", 1), FeedFixture.ACTIVITY_UID,
+            FeedFixture.ORG_UNIT_UID, FeedFixture.MISSING_ASSIGNMENT_UID);
+        Ids noOrgUnit = FeedFixture.nextIds();
+        fixture.createPlaced(noOrgUnit, document("no org unit", 1), FeedFixture.ACTIVITY_UID, "fpOrgUnitNo",
+            FeedFixture.ASSIGNMENT_UID);
+
+        drain();
+
+        assertThat(fixture.record(noAssignment)).containsEntry("activity_id", ACTIVITY_ID)
+            .containsEntry("subject_type", "ORG_UNIT").containsEntry("subject_id", ORG_UNIT_ID)
+            .containsEntry("assignment_id", null).containsEntry("team_id", null);
+        assertThat(fixture.record(noOrgUnit)).containsEntry("activity_id", ACTIVITY_ID)
+            .containsEntry("subject_type", null).containsEntry("subject_id", null)
+            .containsEntry("assignment_id", ASSIGNMENT_ID).containsEntry("team_id", TEAM_ID);
+        assertThat(fixture.pending(noAssignment)).isEmpty();
+        assertThat(fixture.pending(noOrgUnit)).isEmpty();
+    }
+
+    /**
+     * The creator, the user who first sent the submission, is published by the user id the submission stores; a
+     * submission that stores none, as for the submissions migrated from MongoDB, is published with an empty creator,
+     * even when its login names a user, and the submission still is.
+     */
+    @Test
+    void aSubmissionStoringNoCreatorIdIsPublishedWithAnEmptyCreator() {
+        Ids migrated = fixture.create(document("migrated", 1));
+        fixture.creator(migrated, null, "fp-actor");
+
+        drain();
+
+        assertThat(fixture.record(migrated)).containsEntry("version", 0L).containsEntry("created_by_user_id", null);
+        assertThat(fixture.pending(migrated)).isEmpty();
+    }
+
+    /**
      * Outbox rows processed out of order: the newest change's row first, then the older ones, which find the head
      * already held and write nothing.
      */
@@ -243,7 +286,7 @@ class SubmissionPublisherIT {
     @Test
     void aFeedFailureLeavesTallEventsAndTheRowsSuccessCommitted() {
         Ids submission = FeedFixture.nextIds();
-        fixture.create(submission, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(submission, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ACTIVITY_UID);
 
         drain();
 

@@ -20,13 +20,16 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ACTIVITY_ID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ASSIGNMENT_ID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ASSIGNMENT_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.FORM_ID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ORG_UNIT_ID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.ORG_UNIT_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.TEAM_ID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_ID;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
 
@@ -87,8 +90,9 @@ class StoredSubmissionJdbcReaderIT {
         assertThat(head.submission().formId()).as("the stored form uid, as its id").isEqualTo(FORM_ID);
         assertThat(head.submission().formVersionId()).as("the pinned version uid, as its id").isEqualTo(VERSION_2_ID);
         assertThat(head.submission().formData()).contains("second").doesNotContain("first");
-        assertThat(head.placement()).isEqualTo(new Placement(ASSIGNMENT_ID, TEAM_ID, ORG_UNIT_ID, ACTIVITY_ID));
-        assertThat(head.placement().complete()).isTrue();
+        assertThat(head.placement()).as("decision A3: activity, subject, assignment and the assignment's team")
+            .isEqualTo(new Placement(ACTIVITY_ID, Placement.ORG_UNIT, ORG_UNIT_ID, ASSIGNMENT_ID, TEAM_ID));
+        assertThat(head.placement().publishable()).isTrue();
         assertThat(head.createdAt()).isNotNull();
         assertThat(head.enteredStartAt()).isBefore(head.enteredEndAt());
         assertThat(head.changedAt()).isNotNull();
@@ -99,16 +103,81 @@ class StoredSubmissionJdbcReaderIT {
             .satisfies(deleted -> assertThat(deleted.deleted()).isTrue());
     }
 
+    /**
+     * A placement uid that names nothing leaves its part missing: an activity, the one part decision A3 requires, makes
+     * the placement unpublishable; an org unit leaves no subject; an assignment leaves no assignment and no team.
+     */
     @Test
-    void aPlacementUidThatNamesNothingLeavesItsIdMissing() {
-        Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+    void aPlacementUidThatNamesNothingLeavesItsPartMissing() {
+        Ids noActivity = FeedFixture.nextIds();
+        fixture.createPlaced(noActivity, document("no activity", 1), MISSING_ACTIVITY_UID, ORG_UNIT_UID,
+            ASSIGNMENT_UID);
+        Ids noOrgUnit = FeedFixture.nextIds();
+        fixture.createPlaced(noOrgUnit, document("no org unit", 1), ACTIVITY_UID, "fpOrgUnitNo", ASSIGNMENT_UID);
+        Ids noAssignment = FeedFixture.nextIds();
+        fixture.createPlaced(noAssignment, document("no assignment", 1), ACTIVITY_UID, ORG_UNIT_UID,
+            MISSING_ASSIGNMENT_UID);
 
-        Placement placement = read(() -> reader.head(unplaced.id())).orElseThrow().placement();
+        assertThat(placement(noActivity))
+            .isEqualTo(new Placement(null, Placement.ORG_UNIT, ORG_UNIT_ID, ASSIGNMENT_ID, TEAM_ID))
+            .satisfies(placement -> assertThat(placement.publishable()).isFalse());
+        assertThat(placement(noOrgUnit)).isEqualTo(new Placement(ACTIVITY_ID, null, null, ASSIGNMENT_ID, TEAM_ID))
+            .satisfies(placement -> assertThat(placement.publishable()).isTrue());
+        assertThat(placement(noAssignment))
+            .isEqualTo(new Placement(ACTIVITY_ID, Placement.ORG_UNIT, ORG_UNIT_ID, null, null))
+            .satisfies(placement -> assertThat(placement.publishable()).isTrue());
+    }
 
-        assertThat(placement.assignmentId()).isNull();
-        assertThat(placement.teamId()).isEqualTo(TEAM_ID);
-        assertThat(placement.complete()).isFalse();
+    /**
+     * Decision A3 stores no team: the placement's team is its assignment's, read when the head is read, whatever team
+     * the submission still stores.
+     */
+    @Test
+    void theTeamIsTheAssignmentsAtTheReadNotTheOneTheSubmissionStores() {
+        Ids submission = fixture.create(document("handed over", 1));
+        fixture.execute("""
+            INSERT INTO team (id, uid, code, name, activity_id, disabled, form_permissions, created_by)
+            VALUES ('fp-team-2', 'fpTeam00002', 'FPT2', 'fp team 2', 'fp-activity', false, '[]'::jsonb, 'fp-test')
+            ON CONFLICT (id) DO NOTHING""", Map.of());
+        fixture.execute("UPDATE assignment SET team_id = 'fp-team-2' WHERE id = :id", Map.of("id", ASSIGNMENT_ID));
+        try {
+            assertThat(placement(submission).teamId()).isEqualTo("fp-team-2");
+        } finally {
+            fixture.execute("UPDATE assignment SET team_id = :team WHERE id = :id",
+                Map.of("team", TEAM_ID, "id", ASSIGNMENT_ID));
+            fixture.execute("DELETE FROM team WHERE id = 'fp-team-2'", Map.of());
+        }
+    }
+
+    /**
+     * The creator is the user id the submission stores, and its login is not read: a stored id is the creator whatever
+     * login it stores beside it, and a submission that stores no id has none, even when its login names a user, as for
+     * the submissions migrated from MongoDB.
+     */
+    @Test
+    void theCreatorIsTheStoredUserIdAndItsLoginIsNotRead() {
+        Ids stored = fixture.create(document("stored", 1));
+        Ids otherLogin = fixture.create(document("other login", 1));
+        fixture.creator(otherLogin, FeedFixture.ACTOR_ID, "fp-other");
+        Ids noId = fixture.create(document("no id", 1));
+        fixture.creator(noId, null, "fp-actor");
+        fixture.execute("""
+            INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
+            VALUES ('fp-other', 'fpOther0001', 'fp-other', 'x', true, 'en', 'fp-test')""", Map.of());
+        try {
+            assertThat(read(() -> reader.head(stored.id())).orElseThrow().createdByUserId())
+                .as("the stored id").isEqualTo(FeedFixture.ACTOR_ID);
+            assertThat(read(() -> reader.head(otherLogin.id())).orElseThrow().createdByUserId())
+                .as("the stored id, not the user its login names").isEqualTo(FeedFixture.ACTOR_ID);
+            assertThat(read(() -> reader.head(noId.id())).orElseThrow().createdByUserId())
+                .as("no stored id, though its login names a user exactly").isNull();
+        } finally {
+            fixture.execute("DELETE FROM app_user WHERE id = 'fp-other'", Map.of());
+        }
+    }
+
+    private Placement placement(Ids submission) {
+        return read(() -> reader.head(submission.id())).orElseThrow().placement();
     }
 
     @Test

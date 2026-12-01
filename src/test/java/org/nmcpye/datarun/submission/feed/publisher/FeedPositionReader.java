@@ -8,36 +8,36 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * A consumer of the feed's two submission streams the way Airbyte reads them (contract 8, items 1 and 2): each stream
- * has its own cursor; a read takes the stream's records at or after its cursor, keeps the highest position of each key,
- * and moves the cursor to the highest position it saw. A record that committed with a position below a cursor already
- * passed is never read: the reader then holds an older position for that key than the table, which {@link #missed}
- * counts.
+ * A reader of the feed's two submission tables by position (contract 8, items 1 and 2): it keeps, for each table, the
+ * last position it read; a read takes the table's records at or after that position, keeps the highest position of
+ * each key, and keeps the highest position it saw as the last read. A record that committed with a position below one
+ * already read past is never read: the reader then holds an older position for that key than the table, which
+ * {@link #missed} counts.
  */
-final class FeedCursorReader {
+final class FeedPositionReader {
 
     private final Connection connection;
-    private long submissionCursor;
-    private long rowCursor;
+    private long submissionPosition;
+    private long rowPosition;
     private final Map<String, Long> seen = new HashMap<>();
 
-    FeedCursorReader(Connection connection) {
+    FeedPositionReader(Connection connection) {
         this.connection = connection;
     }
 
-    /** One incremental read of both streams, as one sync would make it. */
+    /** One read of both tables from the last positions read, as a reader of what changed makes it. */
     void read() throws SQLException {
-        submissionCursor = read("SELECT 's|' || id, position FROM feed.submission WHERE position >= ?",
-            submissionCursor);
-        rowCursor = read("""
+        submissionPosition = read("SELECT 's|' || id, position FROM feed.submission WHERE position >= ?",
+            submissionPosition);
+        rowPosition = read("""
             SELECT 'r|' || submission_id || '|' || id, position FROM feed.submission_row WHERE position >= ?""",
-            rowCursor);
+            rowPosition);
     }
 
-    private long read(String sql, long cursor) throws SQLException {
-        long highest = cursor;
+    private long read(String sql, long lastRead) throws SQLException {
+        long highest = lastRead;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setLong(1, cursor);
+            statement.setLong(1, lastRead);
             try (ResultSet rows = statement.executeQuery()) {
                 while (rows.next()) {
                     long position = rows.getLong(2);
@@ -65,9 +65,5 @@ final class FeedCursorReader {
             }
         }
         return missed;
-    }
-
-    long cursor() {
-        return Math.max(submissionCursor, rowCursor);
     }
 }

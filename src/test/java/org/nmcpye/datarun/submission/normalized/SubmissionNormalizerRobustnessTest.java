@@ -93,8 +93,9 @@ class SubmissionNormalizerRobustnessTest {
             seen.addAll(normalized.flags().keySet());
         }
         // the documents reached every condition but depth, which nestingDeeperThanTheWalkGoesIsKeptWholeAndFlagged
-        // covers
-        assertThat(seen).containsAll(EnumSet.complementOf(EnumSet.of(NormalizationFlag.NESTED_TOO_DEEP)));
+        // covers, and unresolved references, which ReferenceValues counts after the normalizer (ReferenceValuesTest)
+        assertThat(seen).containsAll(EnumSet.complementOf(
+            EnumSet.of(NormalizationFlag.NESTED_TOO_DEEP, NormalizationFlag.REFERENCE_UNRESOLVED)));
     }
 
     private static void flagsAgreeWithTheLists(NormalizedSubmission normalized, FormDefinition form, String pin) {

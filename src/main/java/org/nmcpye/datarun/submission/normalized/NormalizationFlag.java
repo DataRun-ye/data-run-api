@@ -3,7 +3,7 @@ package org.nmcpye.datarun.submission.normalized;
 /**
  * A condition in a stored submission that the normalizer met and handled without failing, counted per submission in
  * {@link NormalizedSubmission#flags()}, so that no caller fails on the data. The counts are server monitoring
- * (integrity check 12 and a metric, feed contract 4), never part of the feed: downstream sees what they count in the
+ * (integrity check 12 and a metric, feed contract 4), never part of the feed: a reader sees what they count in the
  * published values themselves, such as the unmapped values.
  */
 public enum NormalizationFlag {
@@ -41,7 +41,14 @@ public enum NormalizationFlag {
      */
     AMBIGUOUS_PATH,
     /** Rows whose id was already taken by an earlier row of the submission, given a derived id instead. */
-    DUPLICATE_ID;
+    DUPLICATE_ID,
+    /**
+     * Reference values that name nothing they should (an option, team, org unit, activity, user or list entry), and
+     * entity values, kept apart as unresolved values (feed contract 4); a multi-select counts once whatever number of
+     * its elements name nothing, and an empty text, which is no answer, is not counted. Counted by
+     * {@link ReferenceValues}, which publishes a normalized submission's references, not by the normalizer itself.
+     */
+    REFERENCE_UNRESOLVED;
 
     /** The flag that counts values unmapped for this reason. */
     static NormalizationFlag of(UnmappedReason reason) {

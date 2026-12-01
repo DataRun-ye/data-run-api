@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -229,7 +229,7 @@ class ReconcileIT {
         fixture.execute("UPDATE outbox SET status = 'dead', last_error = 'given up' WHERE submission_id = :id",
             Map.of("id", deadOutboxRow.id()));
         Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(unplaced, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ACTIVITY_UID);
         drain();
         runUntilIdle(publisher);
         assertThat(fixture.pending(unplaced)).containsEntry("attempts", 3);
@@ -252,7 +252,7 @@ class ReconcileIT {
     @Test
     void aPendingChangeThatIsNotDeadIsLeftToItsRetries() {
         Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(unplaced, document("unplaced", 1), VERSION_2_UID, MISSING_ACTIVITY_UID);
         drain();
         fixture.execute("UPDATE feed_ops.pending SET next_attempt_at = now() + interval '1 hour'", Map.of());
         fixture.fixPlacement();

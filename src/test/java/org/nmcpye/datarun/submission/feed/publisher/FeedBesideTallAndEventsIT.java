@@ -19,7 +19,7 @@ import java.sql.Statement;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ASSIGNMENT_UID;
+import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.MISSING_ACTIVITY_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.VERSION_2_UID;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.document;
 import static org.nmcpye.datarun.submission.feed.publisher.FeedFixture.row;
@@ -201,14 +201,14 @@ class FeedBesideTallAndEventsIT {
     }
 
     /**
-     * The feed part fails (its assignment is missing) and so does the recording of its pending change: only the feed's
+     * The feed part fails (its activity is missing) and so does the recording of its pending change: only the feed's
      * part rolls back. Tall and events commit, and the outbox row keeps the feed's failure and goes to its retry, so
      * the change is not lost to the feed.
      */
     @Test
     void aFeedFailureThatCannotBeRecordedLeavesTallAndEventsCommittedAndTheRowInRetry() {
         Ids unplaced = FeedFixture.nextIds();
-        fixture.create(unplaced, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ASSIGNMENT_UID);
+        fixture.create(unplaced, document("unplaced", 1, row("r1", "a")), VERSION_2_UID, MISSING_ACTIVITY_UID);
         fixture.failPendingWrites();
 
         drain();

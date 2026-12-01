@@ -17,26 +17,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The submission feed's contract, version 1, as code (owner, 2026-11-26: "we need to guard such things, and not just
  * stay as chat prose"). It reads the schema every changeset has migrated, as the application runs it, and holds it to
- * {@code docs/features/submission-feed/contract.md} as it stands: the five streams with exactly the contract's columns,
- * types and nullability (§2, §3, §6, §7), their keys (§1), the BRIN cursor index and fillfactor of the two submission
- * streams, and the shared position sequence with CACHE 1 (§8.1). Two rules hold whatever the contract says: no column
- * is a uid (§5), and no column is history (who changed a record, how, or who last modified it).
+ * {@code docs/features/submission-feed/contract.md} as it stands, revised before its first publication (2026-11-27):
+ * the five feed tables with exactly the contract's columns, types and nullability (§2, §3, §6, §7), their keys (§1),
+ * the BRIN index on position and fillfactor of the two submission tables, and the shared position sequence with CACHE 1
+ * (§8.1). Two rules hold whatever the contract says: no column is a uid (§5), and no column is history (who changed a
+ * record, how, or who last modified it). The creator, who first sent the submission, is not history: it is the one
+ * actor column the contract allows, by name.
  *
  * <p>Any drift fails, whichever changeset makes it, so a change to the contract is a change to this test, made
  * deliberately and reviewed with it. {@code FeedSchemaMigrationIT} tests the first changeset alone, which a later
  * revision does not change; this test follows the contract.</p>
  *
  * <p>BRIN and fillfactor are not in the contract's text: they come from the schema's physical design
- * ({@code changelog/feed/20261125-feed-schema.xml}), which the cursor's reads depend on.</p>
+ * ({@code changelog/feed/20261125-feed-schema.xml}), which reads by position depend on.</p>
  */
 @IntegrationTest
 class FeedContractIT {
 
     /**
-     * The streams, column by column, as the contract types them: name, type, then {@code null} or {@code not null}.
+     * The feed tables, column by column, as the contract types them: name, type, then {@code null} or {@code not null}.
      * Types are the contract's: timestamptz is {@code timestamp with time zone}.
      */
-    static final Map<String, List<String>> STREAMS = Map.of(
+    static final Map<String, List<String>> FEED_TABLES = Map.of(
         "submission", List.of(
             "position bigint not null",
             "id text not null",
@@ -44,17 +46,20 @@ class FeedContractIT {
             "deleted boolean not null",
             "form_id text not null",
             "form_version_id text null",
-            "assignment_id text not null",
-            "team_id text not null",
-            "org_unit_id text not null",
             "activity_id text not null",
+            "subject_type text null",
+            "subject_id text null",
+            "assignment_id text null",
+            "team_id text null",
+            "created_by_user_id text null",
             "created_at timestamptz not null",
             "entered_start_at timestamptz null",
             "entered_end_at timestamptz null",
             "changed_at timestamptz not null",
             "published_at timestamptz not null",
             "field_values jsonb not null",
-            "unmapped_values jsonb null"),
+            "unmapped_values jsonb null",
+            "unresolved_values jsonb null"),
         "submission_row", List.of(
             "position bigint not null",
             "submission_id text not null",
@@ -67,7 +72,8 @@ class FeedContractIT {
             "changed_in_version bigint not null",
             "published_at timestamptz not null",
             "field_values jsonb not null",
-            "unmapped_values jsonb null"),
+            "unmapped_values jsonb null",
+            "unresolved_values jsonb null"),
         "form_field", List.of(
             "form_id text not null",
             "form_version_id text not null",
@@ -109,8 +115,9 @@ class FeedContractIT {
             "checked_at timestamptz not null"));
 
     /**
-     * Every index of the feed's tables: the keys of §1, and the BRIN cursor index of each submission stream (a range of
-     * 4 pages, summarized as rows come). No other index: a btree on position would make every rewrite a non-HOT update.
+     * Every index of the feed's tables: the keys of §1, and the BRIN index on position of each submission table (a
+     * range of 4 pages, summarized as rows come). No other index: a btree on position would make every rewrite a
+     * non-HOT update.
      */
     static final Set<String> INDEXES = Set.of(
         "submission: primary key btree (id)",
@@ -121,7 +128,7 @@ class FeedContractIT {
         "form_section: primary key btree (form_version_id, section_id)",
         "freshness: primary key btree (feed)");
 
-    /** The tables' storage options: headroom for in-place rewrites on the submission streams, none elsewhere. */
+    /** The tables' storage options: headroom for in-place rewrites on the submission tables, none elsewhere. */
     static final Map<String, String> TABLE_OPTIONS = Map.of(
         "submission", "fillfactor=80",
         "submission_row", "fillfactor=80",
@@ -129,16 +136,16 @@ class FeedContractIT {
         "form_section", "",
         "freshness", "");
 
-    /** Every relation of schema feed but the indexes: the five streams and the position sequence (§8.1). */
+    /** Every relation of schema feed but the indexes: the five feed tables and the position sequence (§8.1). */
     static final Set<String> RELATIONS = Set.of(
         "submission table", "submission_row table", "form_field table", "form_section table", "freshness table",
         "position_seq sequence");
 
     /**
-     * The actor columns the contract allows: none in version 1. The creator's user id is the one the contract will
-     * allow, in a later revision; it is added here then, by name.
+     * The actor columns the contract allows, by name: the creator's user id, who first sent the submission (owner,
+     * 2026-11-26, N36). Editors, commands and actors of changes stay unpublished.
      */
-    static final Set<String> ACTOR_COLUMNS_ALLOWED = Set.of();
+    static final Set<String> ACTOR_COLUMNS_ALLOWED = Set.of("submission.created_by_user_id");
 
     /** A uid, by name: the column {@code uid}, or one ending in {@code _uid}. */
     static boolean isUid(String column) {
@@ -159,7 +166,7 @@ class FeedContractIT {
     private NamedParameterJdbcTemplate jdbc;
 
     @Test
-    void theStreamsHaveExactlyTheContractsColumnsTypesAndNullability() {
+    void theFeedTablesHaveExactlyTheContractsColumnsTypesAndNullability() {
         Map<String, Set<String>> migrated = new TreeMap<>();
         jdbc.query("""
             SELECT table_name, column_name, data_type, is_nullable
@@ -172,12 +179,12 @@ class FeedContractIT {
         });
 
         Map<String, Set<String>> contract = new TreeMap<>();
-        STREAMS.forEach((stream, columns) -> contract.put(stream, new TreeSet<>(columns)));
+        FEED_TABLES.forEach((table, columns) -> contract.put(table, new TreeSet<>(columns)));
         assertThat(migrated).isEqualTo(contract);
     }
 
     @Test
-    void theStreamsHaveExactlyTheContractsKeysAndCursorIndexes() {
+    void theFeedTablesHaveExactlyTheContractsKeysAndPositionIndexes() {
         Set<String> migrated = new TreeSet<>(jdbc.queryForList("""
             SELECT t.relname || ': '
                    || CASE WHEN x.indisprimary THEN 'primary key '
@@ -202,7 +209,7 @@ class FeedContractIT {
     }
 
     @Test
-    void theSubmissionStreamsKeepFillfactorHeadroomAndTheOthersNoOptions() {
+    void theSubmissionTablesKeepFillfactorHeadroomAndTheOthersNoOptions() {
         Map<String, String> migrated = new TreeMap<>();
         jdbc.query("""
             SELECT c.relname, coalesce((SELECT string_agg(o, ',' ORDER BY o) FROM unnest(c.reloptions) AS o), '')
@@ -217,7 +224,7 @@ class FeedContractIT {
     }
 
     @Test
-    void theSchemaHoldsTheFiveStreamsAndOneSharedPositionSequenceCachingOneValue() {
+    void theSchemaHoldsTheFiveFeedTablesAndOneSharedPositionSequenceCachingOneValue() {
         Set<String> relations = new TreeSet<>(jdbc.queryForList("""
             SELECT c.relname || ' ' || CASE c.relkind WHEN 'r' THEN 'table' WHEN 'p' THEN 'partitioned table'
                                                      WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized view'
@@ -262,11 +269,16 @@ class FeedContractIT {
         assertThat(List.of("last_modified_by", "modified_by", "created_by", "updated_by", "edited_by", "editor",
             "editor_id", "actor_user_id", "command", "command_id", "on_behalf_of", "revision", "user_id"))
             .allMatch(FeedContractIT::isHistory);
-        List<String> contractColumns = STREAMS.values().stream().flatMap(List::stream)
-            .map(column -> column.split(" ", 2)[0]).distinct().toList();
+        List<String> contractColumns = FEED_TABLES.entrySet().stream()
+            .flatMap(table -> table.getValue().stream()
+                .map(column -> table.getKey() + "." + column.split(" ", 2)[0]))
+            .filter(column -> !ACTOR_COLUMNS_ALLOWED.contains(column))
+            .map(column -> column.split("\\.", 2)[1]).distinct().toList();
         assertThat(contractColumns).noneMatch(FeedContractIT::isUid).noneMatch(FeedContractIT::isHistory)
             .as("columns that look like history, and are not").contains("changed_at", "changed_in_version",
                 "last_changed_at", "last_published_at", "unpublished");
+        assertThat(ACTOR_COLUMNS_ALLOWED).as("the creator is found by the rule, and allowed by name only")
+            .allMatch(column -> isHistory(column.split("\\.", 2)[1]));
     }
 
     /** Every column of every table in schema feed, as {@code table.column}. */

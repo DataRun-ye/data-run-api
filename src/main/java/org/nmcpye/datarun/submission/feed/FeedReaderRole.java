@@ -6,9 +6,9 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * Downstream's reader role: the database role Airbyte reads schema {@code feed} as, named by the setting
+ * The reader role: the database role DataRun's reporting reads schema {@code feed} as, named by the setting
  * {@value #PROPERTY} ({@code DATARUN_FEED_READER_ROLE} in the environment). {@link FeedReaderGrants} converges the
- * grants on the schema to it at every start.
+ * grants on the schema to it at every start, so naming a reporting role here is how it is granted the feed.
  *
  * <p>Only a plain role name is used: letters, digits, {@code _} and {@code -}, at most 63 characters. Anything else is
  * treated as no name and logged; the name is still quoted wherever it reaches SQL.</p>

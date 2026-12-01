@@ -12,6 +12,7 @@ import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -41,8 +42,11 @@ final class FeedFixture {
     static final String TEAM_UID = "fpTeam00001";
     static final String ASSIGNMENT_ID = "fp-assignment";
     static final String ASSIGNMENT_UID = "fpAssign001";
-    /** An assignment uid that names no assignment: a placement the feed cannot publish. */
+    /** An activity uid that names no activity: a placement the feed cannot publish (decision A3 requires it). */
+    static final String MISSING_ACTIVITY_UID = "fpActivNo01";
+    /** An assignment uid that names no assignment: published without an assignment or a team. */
     static final String MISSING_ASSIGNMENT_UID = "fpAssignNo1";
+    /** The creator every submission of the fixture stores by id, beside its login in other case ({@code FP-Actor}). */
     static final String ACTOR_ID = "fp-actor";
 
     static final String NAME_FIELD = "01FDDE00000000000000000001";
@@ -238,14 +242,34 @@ final class FeedFixture {
     /** Creates a submission with this document, pinned to version 2, committed. */
     Ids create(String document) {
         Ids ids = nextIds();
-        create(ids, document, VERSION_2_UID, ASSIGNMENT_UID);
+        create(ids, document, VERSION_2_UID, ACTIVITY_UID);
         return ids;
     }
 
-    /** Creates a submission, committed. */
-    void create(Ids ids, String document, String versionUid, String assignmentUid) {
+    /** Creates a submission of this activity, by uid, in the fixture's org unit and on its assignment, committed. */
+    void create(Ids ids, String document, String versionUid, String activityUid) {
+        create(ids, document, versionUid, activityUid, ORG_UNIT_UID, ASSIGNMENT_UID);
+    }
+
+    /** Creates a submission pinned to version 2, placed by these uids, committed. */
+    void createPlaced(Ids ids, String document, String activityUid, String orgUnitUid, String assignmentUid) {
+        create(ids, document, VERSION_2_UID, activityUid, orgUnitUid, assignmentUid);
+    }
+
+    /** Creates a submission of another form, by its uid and its version's, placed as the fixture's, committed. */
+    void createOfForm(Ids ids, String formUid, String versionUid, String document) {
+        create(ids, document, formUid, versionUid, ACTIVITY_UID, ORG_UNIT_UID, ASSIGNMENT_UID);
+    }
+
+    private void create(Ids ids, String document, String versionUid, String activityUid, String orgUnitUid,
+                        String assignmentUid) {
+        create(ids, document, FORM_UID, versionUid, activityUid, orgUnitUid, assignmentUid);
+    }
+
+    private void create(Ids ids, String document, String formUid, String versionUid, String activityUid,
+                        String orgUnitUid, String assignmentUid) {
         try (Change change = new Change()) {
-            create(change, ids, document, versionUid, assignmentUid);
+            create(change, ids, document, formUid, versionUid, activityUid, orgUnitUid, assignmentUid);
             change.commit();
         } catch (SQLException e) {
             throw new IllegalStateException(e);
@@ -255,28 +279,30 @@ final class FeedFixture {
     /** Creates a submission in a change left open. */
     Change createOpen(Ids ids, String document) throws SQLException {
         Change change = new Change();
-        create(change, ids, document, VERSION_2_UID, ASSIGNMENT_UID);
+        create(change, ids, document, FORM_UID, VERSION_2_UID, ACTIVITY_UID, ORG_UNIT_UID, ASSIGNMENT_UID);
         return change;
     }
 
-    private void create(Change change, Ids ids, String document, String versionUid, String assignmentUid)
-        throws SQLException {
+    private void create(Change change, Ids ids, String document, String formUid, String versionUid,
+                        String activityUid, String orgUnitUid, String assignmentUid) throws SQLException {
         try (PreparedStatement insert = change.connection.prepareStatement("""
             INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
                                          assignment_uid, activity_uid, team_uid, org_unit_uid, status, form_data,
-                                         lock_version, created_by, created_date, last_modified_by,
-                                         last_modified_date, deleted, start_entry_time, finished_entry_time)
-            VALUES (?, ?, ?, ?, 2, ?, ?, ?, ?, NULL, CAST(? AS jsonb), 0, 'fp-test', timezone('UTC', now()),
-                    'fp-test', timezone('UTC', now()), false, timezone('UTC', now()) - interval '10 minutes',
+                                         lock_version, created_by, created_by_user_id, created_date,
+                                         last_modified_by, last_modified_date, deleted, start_entry_time,
+                                         finished_entry_time)
+            VALUES (?, ?, ?, ?, 2, ?, ?, ?, ?, NULL, CAST(? AS jsonb), 0, 'FP-Actor', 'fp-actor',
+                    timezone('UTC', now()), 'fp-test', timezone('UTC', now()), false,
+                    timezone('UTC', now()) - interval '10 minutes',
                     timezone('UTC', now()) - interval '5 minutes')""")) {
             insert.setString(1, ids.id());
             insert.setString(2, ids.uid());
-            insert.setString(3, FORM_UID);
+            insert.setString(3, formUid);
             insert.setString(4, versionUid);
             insert.setString(5, assignmentUid);
-            insert.setString(6, ACTIVITY_UID);
+            insert.setString(6, activityUid);
             insert.setString(7, TEAM_UID);
-            insert.setString(8, ORG_UNIT_UID);
+            insert.setString(8, orgUnitUid);
             insert.setString(9, document);
             insert.executeUpdate();
         }
@@ -350,27 +376,17 @@ final class FeedFixture {
         }
     }
 
-    /**
-     * Stores the assignment that {@link #MISSING_ASSIGNMENT_UID} names (in an org unit of its own, since one team has
-     * one assignment per org unit), so submissions placed on it become publishable.
-     */
+    /** Stores the activity that {@link #MISSING_ACTIVITY_UID} names, so submissions of it become publishable. */
     void fixPlacement() {
-        tx.executeWithoutResult(status -> {
-            update("""
-                INSERT INTO org_unit (id, uid, code, name, path, parent_id, created_by)
-                VALUES ('fp-org-unit-2', 'fpOrgUnit02', 'FPOU2', 'fp org unit 2', ',fpOrgUnit02', NULL, 'fp-test')
-                ON CONFLICT (id) DO NOTHING""");
-            update("""
-                INSERT INTO assignment (id, uid, team_id, activity_id, org_unit_id, forms, deleted, created_by)
-                VALUES ('fp-assignment-2', 'fpAssignNo1', 'fp-team', 'fp-activity', 'fp-org-unit-2',
-                        '["fpForm00001"]'::jsonb, false, 'fp-test')
-                ON CONFLICT (id) DO NOTHING""");
-        });
+        tx.executeWithoutResult(status -> update("""
+            INSERT INTO activity (id, uid, name, project_id, disabled, created_by)
+            VALUES ('fp-activity-2', 'fpActivNo01', 'fp activity 2', 'fp-project', false, 'fp-test')
+            ON CONFLICT (id) DO NOTHING"""));
     }
 
     /** Removes what {@link #fixPlacement} stored. */
     void unfixPlacement() {
-        tx.executeWithoutResult(status -> update("DELETE FROM assignment WHERE id = 'fp-assignment-2'"));
+        tx.executeWithoutResult(status -> update("DELETE FROM activity WHERE id = 'fp-activity-2'"));
     }
 
     /**
@@ -443,8 +459,9 @@ final class FeedFixture {
     /** The feed's record of the submission, or an empty map. */
     Map<String, Object> record(Ids ids) {
         List<Map<String, Object>> records = jdbc.queryForList("""
-                SELECT position, version, deleted, form_id, form_version_id, assignment_id, team_id, org_unit_id,
-                       activity_id, field_values::text AS field_values, unmapped_values::text AS unmapped_values,
+                SELECT position, version, deleted, form_id, form_version_id, activity_id, subject_type, subject_id,
+                       assignment_id, team_id, created_by_user_id, field_values::text AS field_values,
+                       unmapped_values::text AS unmapped_values, unresolved_values::text AS unresolved_values,
                        created_at, entered_start_at, entered_end_at, changed_at, published_at
                 FROM feed.submission WHERE id = :id""",
             Map.of("id", ids.id()));
@@ -455,7 +472,8 @@ final class FeedFixture {
     List<Map<String, Object>> rows(Ids ids) {
         return jdbc.queryForList("""
                 SELECT id, position, changed_in_version, deleted, id_origin, parent_row_id, section_id, row_index,
-                       field_values::text AS field_values, unmapped_values::text AS unmapped_values
+                       field_values::text AS field_values, unmapped_values::text AS unmapped_values,
+                       unresolved_values::text AS unresolved_values
                 FROM feed.submission_row WHERE submission_id = :id ORDER BY id""",
             Map.of("id", ids.id()));
     }
@@ -477,6 +495,19 @@ final class FeedFixture {
     long count(String sql, Map<String, ?> params) {
         Long n = jdbc.queryForObject(sql, params, Long.class);
         return n == null ? 0 : n;
+    }
+
+    /**
+     * Stores another creator for the submission: its user id, or none, as for a submission migrated from MongoDB, and
+     * its login text.
+     */
+    void creator(Ids ids, String userId, String login) {
+        Map<String, String> params = new HashMap<>();
+        params.put("userId", userId);
+        params.put("login", login);
+        params.put("id", ids.id());
+        execute("UPDATE data_submission SET created_by_user_id = CAST(:userId AS varchar), created_by = :login "
+            + "WHERE id = :id", params);
     }
 
     /** Runs SQL in a committed transaction of its own. */
@@ -516,7 +547,7 @@ final class FeedFixture {
 
     /**
      * Removes everything the publisher's tests read or write: the outbox and the ETL's bookkeeping (as the ETL's own
-     * tests do), the fixture's tall rows and events, the feed's submission streams and freshness, feed_ops, and the
+     * tests do), the fixture's tall rows and events, the feed's submission tables and freshness, feed_ops, and the
      * fixture's submissions.
      */
     void clean() {
