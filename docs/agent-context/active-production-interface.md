@@ -327,9 +327,12 @@ A held submission runs the same checks, Reference resolution and upsert, then
 its transaction is rolled back and the upload is stored as received in
 `held_submission`, so nothing reaches `data_submission`, the outbox or the
 Reference lists. An admin release replays it through this same path on
-behalf of its original submitter (the checks read that user's access, the
-audit columns name them, and `decided_by` names the admin), saving it in the
-same transaction as the decision that releases it: if a re-send changed the
+behalf of its original submitter, found by the id the held upload stores
+(`submitted_by_user_id`; by the login only where that is NULL): the checks
+read that user's access, the audit columns name them, the new submission is
+credited to them (`created_by_user_id`), and `decided_by` and
+`decided_by_user_id` name the admin. It is saved in the same transaction as
+the decision that releases it: if a re-send changed the
 held copy after the release read it, nothing is saved and the upload is
 reported as changed. A held copy of a uid already in the real data is marked
 superseded. A release by filter takes only uploads still held before a
