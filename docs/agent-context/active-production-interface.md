@@ -517,8 +517,8 @@ Deploy, rollback and history:
   submission it wrote (check 11g counts them).
 - Never run the Liquibase rollback of the journal once the application wrote
   a revision: it is their only record, and its rollback refuses.
-- The analytics copy does not see the journal: its schema is not one the copy
-  syncs. Nothing in `data_submission`, tall or events changed.
+- Nothing downstream reads the journal; DataRun publishes data only through
+  schema `feed`. Nothing in `data_submission`, tall or events changed.
 - Production's migration role must be able to create a schema. On staging
   (2026-11-25) it owns the database and is not a superuser, so it can.
 
@@ -768,7 +768,7 @@ voids, delete markers) belongs to the projector work, not to this runtime.
   (repeat and parent instance, template version and element, `value_ref_uid`,
   `updated_at`; 81 MB). Its `DROP INDEX` waits at most 30 s for its lock
   (Liquibase parameter `tallIndexLockTimeout`), so check that no dump or
-  Airbyte read holds `analytics.tall_canonical` right before deploying.
+  other long read holds `analytics.tall_canonical` right before deploying.
 - **Before a deploy that changes the ETL.** Update the production host's
   `compose.yml` from `deploy/production/compose.yml` (`release-boundary.md`,
   step 3). Both JDBC URLs there carry `logServerErrorDetail=false`. The pool

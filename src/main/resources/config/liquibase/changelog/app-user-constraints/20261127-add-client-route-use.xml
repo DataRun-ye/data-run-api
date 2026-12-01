@@ -12,9 +12,9 @@
       X-App-Version. Engineering reads it with SQL (scripts/ops/client-route-use.sql) to learn which installed client
       contracts are still called, and by which app releases, before one is retired behind a version gate.
 
-      Its own schema, telemetry: what each person's client calls is engineering's evidence, never part of the
-      analytics copy, which reads the public, analytics and pivot schemas; a new table in public would also change the
-      copy's source schema, which can pause its connection.
+      Its own schema, telemetry: internal evidence about the API's clients, kept apart from the domain model.
+      DataRun publishes data to downstream only through schema feed (docs/features/submission-feed); no other
+      schema is an interface.
 
       Ids and patterns only: user_id is app_user.id, as in user_last_seen; no login, name, uid or raw path is stored.
       A route family is the method and the route pattern MVC matched, then ' #' and the handler method's name when MVC
@@ -35,7 +35,7 @@
     <changeSet author="datarunapi" id="20261127-01-client-route-use">
         <sql>CREATE SCHEMA telemetry</sql>
         <sql>
-            COMMENT ON SCHEMA telemetry IS 'Telemetry about the API''s clients (client route use), read with SQL by engineering. Not domain data: never part of the analytics copy.'
+            COMMENT ON SCHEMA telemetry IS 'Telemetry about the API''s clients (client route use), read with SQL by engineering. Internal, not domain data: DataRun publishes data only through schema feed.'
         </sql>
         <sql>
             CREATE TABLE telemetry.client_route_use (

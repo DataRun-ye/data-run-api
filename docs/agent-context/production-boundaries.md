@@ -71,8 +71,7 @@ the system is; they are not, by themselves, reasons to keep its design.
   `20261125-05-drop-analytics-etl-runs` (6.5.5) drops `analytics.etl_runs`, an
   old copy of the ETL's run log (5 rows, the last from 2026-02-10) that no
   changelog creates and no code names; the run log is `public.etl_runs`.
-  Airbyte syncs the dropped table, but nothing downstream uses it: refresh the
-  source schema if the connection pauses.
+  No downstream copy reads it: Airbyte has been disabled (owner, 2026-12-01).
 
 ## Migration Rules
 
