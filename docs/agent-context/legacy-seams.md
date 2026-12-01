@@ -129,7 +129,9 @@ Where today's seams serve new code poorly:
 | SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team; the teams, org units and activities a stored value names, by uid or id, into ids |
 | SQL: `reference_entry` | `submission.normalized.jdbc.ReferenceEntryJdbcResolver` | the list entries a stored value names, by uid or id, into ids |
 
-Engineering planned the last two (2026-11-26); the feed built them.
+Engineering planned `StoredSubmissionJdbcReader` and `PlacementJdbcResolver` (2026-11-26), and the feed built them;
+the feed's contract revision (2026-11-27) added `UserJdbcResolver`, `ReferenceEntryJdbcResolver` and the stored-value
+reads of the placement resolver.
 
 ## Exceptions
 
@@ -145,17 +147,21 @@ of `etl`.
 
 Uids in new code and `outbox.processing` (owner, 2026-11-26: new work keys by ids, and the 11-character uid is an
 alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid until a
-named change removes it, and none is listed now. A creator's login text is adapted the same way, at the same edge:
-new code names users by id.
+named change removes it, and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
+for a uid, uid accessor calls, uid columns in SQL (`uid` or ending in `_uid`), and a uid column or JSON key read by
+its name. A creator's login text is adapted the same way, at the same edge, so new code names users by id; G2 sees
+uids only, so the login row is not checked by it, and it goes once the creator is stored by id.
 
 | Class | Members | Kind | Why |
 | --- | --- | --- | --- |
 | `PlacementJdbcResolver.StoredPlacement` | `activityUid`, `orgUnitUid`, `assignmentUid` | edge | the placement uids a revision stores, which the resolver turns into ids; decision A3 reads no team uid, and takes the team from the assignment |
-| `FormDefinitionJdbcReader` | `ids(formUid, versionUid)` | edge | turns the form and version uids a stored submission names into ids |
+| `FormDefinitionJdbcReader` | `ids(formUid, versionUid)`; SQL `uid` | edge | turns the form and version uids a stored submission names, and the data element and option set uids a version's fields name, into ids |
 | `FormVersionDefinition` | `parse(fieldIdForUid, optionSetIdForUid)` | edge | turn the data element and option set uids a template's fields name into ids |
-| `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |
+| `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`, and both read by name; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |
 | `StoredSubmissionJdbcReader`, `UserJdbcResolver` | SQL `created_by`, `app_user.login`; `ids(logins)` | edge | turn the login text a submission's creator, or a `Username` value, names a user by into the user's id; the creator's login never reaches Java |
-| `PlacementJdbcResolver`, `ReferenceEntryJdbcResolver`, `ByUidOrId` | SQL `uid`; `teamIds(stored)`, `orgUnitIds(stored)`, `activityIds(stored)`, `ids(stored)` | edge | turn the uid or id a stored value names a team, an org unit, an activity or a list entry by into the row's id |
+| `PlacementJdbcResolver` | SQL `uid`; reads `activity_uid`, `org_unit_uid`, `assignment_uid` by name | edge | reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or team a stored uid or id names, to turn them into ids |
+| `ReferenceEntryJdbcResolver` | SQL `uid` | edge | finds the list entry a stored uid or id names, to turn it into its id |
+| `ByUidOrId` | reads `uid` by name | edge | reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id |
 
 ## Gaps
 
