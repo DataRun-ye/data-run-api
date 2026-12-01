@@ -7,7 +7,7 @@ or deployment authority.
 
 ## Now
 
-- ITN 2026 campaign (from the week of 2026-11-23) on server 6.5.8 and app
+- ITN 2026 campaign (from the week of 2026-11-23) on server 6.5.9 and app
   6.1.2, with the household lists loaded in production (see
   `reference-boundary.md`). A campaign-wide go-live rule holds every upload
   until operations set the real start; operations own the campaign's dates,
@@ -26,7 +26,10 @@ or deployment authority.
     5 s. Conflict detection, the feed's schema and dictionary, and the v2 foundation shipped switched off;
   - in 6.5.8, the feed's publisher and its first-publication tooling, switched off, and tall and events applied
     through the `outbox.processing` seam, each in its own savepoint. Conflict detection's rehearsal passed on a
-    production clone; switching it on is a separate decision.
+    production clone; switching it on is a separate decision;
+  - in 6.5.9: a used assignment keeps its team, org unit and activity (400 `E1124`), under a row lock shared by
+    uploads; the deprecated assignment path maintenance removed; the conflict cause `SUBMISSION_DELETED`; and the
+    client route use record in schema `telemetry`, every switch still off.
 
   Next, sequenced by engineering, with no delivery deadline:
   - the feed, DataRun's own current-state read model of submissions for its reporting and analytics, in its own

@@ -146,6 +146,13 @@ deployment authority.
   - tall counts a repeat row under the submission that now holds it;
   - switched off: conflict detection (`submission_review.conflict`, review commands in the journal's check), the feed's
     schemas `feed` and `feed_ops` with its dictionary job, and the v2 foundation (`api.idempotency_key`).
+- `v6.5.9` / `6432b562`: deployed 2026-12-01 (GitHub release `v6.5.9`). Assignments and client contracts:
+  - a used assignment keeps its team, org unit and activity: 400 `E1124`. The admin save locks the row and uploads
+    share it, both bounded at 5 s. Integrity check 13 counts diverging copies;
+  - the 3 AM assignment path job and `updatePaths` removed; `path` and `level` deprecated and no longer written;
+  - the client route use record, per user, route family and user agent, in schema `telemetry`;
+  - the conflict cause `SUBMISSION_DELETED`, and an old app's assignment list no longer fails beside a Reference
+    form.
 - `v6.5.8` / `d9d6b806`: deployed 2026-11-26 (GitHub release `v6.5.8`). The feed's publisher, switched off, and a
   safer ETL:
   - tall and events are applied through the `outbox.processing` seam, each output in its own savepoint;
