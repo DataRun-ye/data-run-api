@@ -214,6 +214,26 @@ class ReferenceValuesTest {
     }
 
     /**
+     * An unmapped value whose field is known to be a username is published as the marker, never as its login text; one
+     * whose field is of another type, and one at a path no version defines, of no known type, are published as stored.
+     */
+    @Test
+    void anUnmappedValueOfAUsernameFieldIsTheMarkerAndOthersAreAsStored() {
+        assertThat(ReferenceValues.publishedUnmapped(new UnmappedValue("main.old_user", json("\"collector\""),
+            UnmappedReason.FIELD_ALREADY_HAS_VALUE, ValueType.Username)))
+            .as("a second value of a username field").isEqualTo(json("\"LOGIN_WITHHELD\""));
+        assertThat(ReferenceValues.publishedUnmapped(new UnmappedValue("gone", json("{\"login\": \"collector\"}"),
+            UnmappedReason.FIELD_WITHOUT_ID, ValueType.Username)))
+            .as("a username field whose data element is gone, of any shape").isEqualTo(json("\"LOGIN_WITHHELD\""));
+        assertThat(ReferenceValues.publishedUnmapped(new UnmappedValue("main.old_name", json("\"a\""),
+            UnmappedReason.FIELD_ALREADY_HAS_VALUE, ValueType.Text)))
+            .as("a field of another type").isEqualTo(json("\"a\""));
+        assertThat(ReferenceValues.publishedUnmapped(new UnmappedValue("loose", json("\"collector\""),
+            UnmappedReason.PATH_NOT_IN_FORM)))
+            .as("a path no version defines: no known type, as stored").isEqualTo(json("\"collector\""));
+    }
+
+    /**
      * An empty text is no answer, not a broken reference: in every reference type, and as a multi-select's element, it
      * is published as no value, never looked up, and not counted.
      */

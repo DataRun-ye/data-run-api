@@ -32,9 +32,11 @@ import java.util.function.Function;
  *       when the pinned version does not place the field ({@link OptionSetDefinition});</li>
  *   <li>{@code Team}, {@code OrganisationUnit}, {@code Activity}, and {@code Reference} (a list entry): a uid or an
  *       id, through the caller's {@link Lookup};</li>
- *   <li>{@code Username}: the user's id: exactly that login, else the one login matching it ignoring case. No login
- *       text is ever published: a value that names no user, whatever its shape, is kept apart as the marker
- *       {@value #LOGIN_WITHHELD};</li>
+ *   <li>{@code Username}: the user's id: exactly that login, else the one login matching it ignoring case. A value
+ *       that names no user, whatever its shape, is kept apart as the marker {@value #LOGIN_WITHHELD}, and so is an
+ *       unmapped value whose field is a {@code Username} ({@link #publishedUnmapped}), so no login text a
+ *       {@code Username} field holds is published. A value at a path no form version defines has no known type, and
+ *       is kept as stored;</li>
  *   <li>{@code Entity}: no target is defined, so every value is kept apart, never published as an id.</li>
  * </ul>
  * <p>Other types are published as stored.</p>
@@ -246,6 +248,16 @@ public final class ReferenceValues {
         }
         boolean resolvedSome = !ids.isEmpty() || apart.isEmpty();
         return new Published(resolvedSome ? ids : null, apart.isEmpty() ? null : apart);
+    }
+
+    /**
+     * An unmapped value as the feed publishes it: whole, as stored, except one whose field is known to be a
+     * {@code Username} (its row already has a value for that field, or its data element no longer exists), which is
+     * the marker {@value #LOGIN_WITHHELD} in place of its login text. A value at a path no form version defines has no
+     * known type, and is published as stored.
+     */
+    public static JsonNode publishedUnmapped(UnmappedValue value) {
+        return value.valueType() == ValueType.Username ? NODES.textNode(LOGIN_WITHHELD) : value.value();
     }
 
     /** Whether a stored value is the empty text: no answer, in a reference field. */

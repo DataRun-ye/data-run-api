@@ -139,7 +139,9 @@ path.
 
 **Unmapped values**:
 Stored values no field keys, kept whole at their data path and never dropped: mostly values at paths no version of
-the form defines, also a second value for a field that already has one.
+the form defines, also a second value for a field that already has one. Where that field is known and is a username,
+the value is published as the marker `LOGIN_WITHHELD`, never as its login; a value at a path no version defines has no
+known type, and is kept as stored.
 
 ### The dictionary and freshness
 

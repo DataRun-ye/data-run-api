@@ -86,8 +86,9 @@ contract.
     (investigation §13, D5b, D5c);
   - a team, an org unit, an activity, a list entry: its id, whether stored by uid or by id;
   - a username: the user's id, the user with exactly that login, else the one user whose login matches it ignoring
-    case. No login text is ever published: a value that names no user, of any shape, is kept apart as the marker
-    `"LOGIN_WITHHELD"` in place of its text;
+    case. A value that names no user, of any shape, is kept apart as the marker `"LOGIN_WITHHELD"` in place of its
+    text, and so is an unmapped value whose field is a username (below), so no login text a username field holds is
+    published. A value at a path no form version defines has no known type, and is kept as stored;
   - an entity: no target is defined, so every value is kept apart in `unresolved_values`, never published as an id.
 
   No field of the last three types exists in any form version, so no such value is stored (staging clone of
@@ -111,6 +112,9 @@ contract.
   its path, and is never dropped (engineering default, open to the owner): mostly values at paths no version defines
   (`PATH_NOT_IN_FORM`; about 5,900 values in two forms today), also a second value for a field that already has one
   (`FIELD_ALREADY_HAS_VALUE`). A stored document that is not a JSON object is kept whole under the empty path `""`.
+  Where the field is known (a second value, or a field whose data element no longer exists) and is a username, the
+  value is published as the marker `"LOGIN_WITHHELD"`, never as its login; a value at a path no version defines has
+  no known type, and is published as stored.
 - **Never a failure on data.** The normalizer flags what it meets and counts the flags per submission; the publisher
   never fails a change because of the data. The flag counts are server monitoring, reported for reference by
   integrity check 12 (§8) and as a metric, not part of the feed: a reader already sees `unmapped_values` and

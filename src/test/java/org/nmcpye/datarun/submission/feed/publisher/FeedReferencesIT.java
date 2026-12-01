@@ -80,7 +80,8 @@ class FeedReferencesIT {
     /**
      * The form: version 1 places the single-select with one option set, version 2 with another; version 2 adds a
      * multi-select with translated labels, a team, an org unit, a list entry, and a single-select in a repeating
-     * section. Also one list entry in the fixture's org unit.
+     * section. Version 1 also names the username field {@code fp_ref_user_old}, version 2 {@code fp_ref_user}. Also one
+     * list entry in the fixture's org unit.
      */
     private void ensureReferencesForm() {
         Integer present = jdbc.queryForObject("SELECT count(*) FROM data_template WHERE uid = :uid",
@@ -132,7 +133,8 @@ class FeedReferencesIT {
             version("01FDREFFORMVER000000000001", "fpRefVer001", 1, """
                 [{"id": "main", "name": "main", "path": "main", "repeatable": false}]""", """
                 [{"id": "fpRefDe0001", "name": "fp_ref_choice", "path": "main.fpRefDe0001", "type": "SelectOne",
-                  "optionSet": "fpRefOsOld1"}]""");
+                  "optionSet": "fpRefOsOld1"},
+                 {"id": "fpRefDe0008", "name": "fp_ref_user_old", "path": "main.fpRefDe0008", "type": "Username"}]""");
             version("01FDREFFORMVER000000000002", "fpRefVer002", 2, """
                 [{"id": "main", "name": "main", "path": "main", "repeatable": false},
                  {"id": "rows", "name": "rows", "path": "main.rows", "parent": "main", "repeatable": true}]""", """
@@ -244,6 +246,26 @@ class FeedReferencesIT {
         assertThat(String.valueOf(unresolved.get("field_values")) + unresolved.get("unresolved_values"))
             .as("no column holds the login").doesNotContain("nobody-here");
         assertThat(flagged(unknown)).isEqualTo(1);
+    }
+
+    /**
+     * A username field's second value, stored under the name version 1 gave the field, has no field to key it, so it is
+     * unmapped; it is published as the marker, never as its login text.
+     */
+    @Test
+    void aUsernameFieldsSecondValueIsUnmappedAsTheMarker() {
+        Ids submission = FeedFixture.nextIds();
+        fixture.createOfForm(submission, FORM_UID, VERSION_2_UID, """
+            {"main": {"fp_ref_user": "FP-ACTOR", "fp_ref_user_old": "a-second-login"}}""");
+
+        drain();
+
+        Map<String, Object> record = fixture.record(submission);
+        assertThat(parse(record.get("field_values"))).isEqualTo(parse("{\"%s\": \"fp-actor\"}".formatted(USER)));
+        assertThat(parse(record.get("unmapped_values")))
+            .isEqualTo(parse("{\"main.fp_ref_user_old\": \"LOGIN_WITHHELD\"}"));
+        assertThat(record.values().toString()).as("no column holds the login").doesNotContain("a-second-login");
+        assertThat(flagged(submission)).as("unmapped, not unresolved").isZero();
     }
 
     /**

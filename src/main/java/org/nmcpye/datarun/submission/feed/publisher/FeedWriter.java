@@ -329,7 +329,10 @@ final class FeedWriter {
         };
     }
 
-    /** One container's unmapped values, keyed by their path in the container; {@code null} when it has none. */
+    /**
+     * One container's unmapped values, keyed by their path in the container, a {@code Username} field's as the marker
+     * ({@link ReferenceValues#publishedUnmapped}); {@code null} when it has none.
+     */
     private static ObjectNode unmapped(List<UnmappedValue> values, UnaryOperator<String> pathInContainer) {
         if (values.isEmpty()) {
             return null;
@@ -340,7 +343,7 @@ final class FeedWriter {
             if (object.has(path)) {
                 throw new IllegalStateException("two unmapped values at one path in one container");
             }
-            object.set(path, value.value());
+            object.set(path, ReferenceValues.publishedUnmapped(value));
         }
         return object;
     }

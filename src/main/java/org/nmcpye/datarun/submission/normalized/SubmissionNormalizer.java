@@ -3,6 +3,7 @@ package org.nmcpye.datarun.submission.normalized;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -214,7 +215,7 @@ public final class SubmissionNormalizer {
             } else if (resolution != null && resolution.isField()) {
                 FieldDefinition field = resolution.field();
                 if (field.id() == null) {
-                    unmapped(container, path, value, UnmappedReason.FIELD_WITHOUT_ID);
+                    unmapped(container, path, value, UnmappedReason.FIELD_WITHOUT_ID, field.valueType());
                 } else {
                     value(container, new FieldValue(
                         field.id(),
@@ -246,13 +247,19 @@ public final class SubmissionNormalizer {
                 container.values.set(taken, value);
                 other = kept;
             }
-            unmapped(container, other.path(), other.value(), UnmappedReason.FIELD_ALREADY_HAS_VALUE);
+            unmapped(container, other.path(), other.value(), UnmappedReason.FIELD_ALREADY_HAS_VALUE,
+                other.valueType());
         }
 
-        /** Keeps a value no field keys, whole. */
+        /** Keeps a value no field keys, whole; its path resolves to no field, so its type is not known. */
         void unmapped(Container container, String path, JsonNode value, UnmappedReason reason) {
+            unmapped(container, path, value, reason, null);
+        }
+
+        /** Keeps a value whole that the field its path resolves to, of this declared type, cannot key. */
+        void unmapped(Container container, String path, JsonNode value, UnmappedReason reason, ValueType valueType) {
             flags.merge(NormalizationFlag.of(reason), 1, Integer::sum);
-            container.unmapped.add(new UnmappedValue(path, value, reason));
+            container.unmapped.add(new UnmappedValue(path, value, reason, valueType));
         }
 
         private void rows(JsonNode array, String sectionPath, SectionDefinition section, RowKey parent, int depth) {

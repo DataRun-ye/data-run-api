@@ -155,6 +155,8 @@ class SubmissionNormalizerTest {
                 tuple("items", UnmappedReason.REPEATING_SECTION_HOLDS_NON_ROWS, "{\"count\":1}"),
                 tuple("loose", UnmappedReason.PATH_NOT_IN_FORM, "7"),
                 tuple("other", UnmappedReason.SECTION_HOLDS_VALUE, "[]"));
+        assertThat(normalized.unmapped()).as("no field is known at these paths, so no type")
+            .allMatch(value -> value.valueType() == null);
     }
 
     @Test
@@ -327,8 +329,10 @@ class SubmissionNormalizerTest {
 
         assertThat(normalized.values()).extracting(FieldValue::path, FieldValue::fromPinnedVersion, FieldValue::fieldId)
             .containsExactly(tuple("details.new_name", true, fieldId("deUidRename")));
-        assertThat(normalized.unmapped()).extracting(UnmappedValue::path, UnmappedValue::reason, u -> u.value().asText())
-            .containsExactly(tuple("details.old_name", UnmappedReason.FIELD_ALREADY_HAS_VALUE, "a"));
+        assertThat(normalized.unmapped())
+            .extracting(UnmappedValue::path, UnmappedValue::reason, u -> u.value().asText(), UnmappedValue::valueType)
+            .as("the field is known, so is its type")
+            .containsExactly(tuple("details.old_name", UnmappedReason.FIELD_ALREADY_HAS_VALUE, "a", ValueType.Text));
         assertThat(normalized.flags()).containsExactly(entry(NormalizationFlag.FIELD_ALREADY_HAS_VALUE, 1));
     }
 
@@ -495,8 +499,9 @@ class SubmissionNormalizerTest {
             FormDefinition.of(FORM, List.of(version)));
 
         assertThat(normalized.values()).isEmpty();
-        assertThat(normalized.unmapped()).extracting(UnmappedValue::path, UnmappedValue::reason)
-            .containsExactly(tuple("gone", UnmappedReason.FIELD_WITHOUT_ID));
+        assertThat(normalized.unmapped())
+            .extracting(UnmappedValue::path, UnmappedValue::reason, UnmappedValue::valueType)
+            .containsExactly(tuple("gone", UnmappedReason.FIELD_WITHOUT_ID, ValueType.Text));
         assertThat(normalized.flags()).containsExactly(entry(NormalizationFlag.FIELD_WITHOUT_ID, 1));
     }
 
