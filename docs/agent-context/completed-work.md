@@ -146,6 +146,12 @@ deployment authority.
   - tall counts a repeat row under the submission that now holds it;
   - switched off: conflict detection (`submission_review.conflict`, review commands in the journal's check), the feed's
     schemas `feed` and `feed_ops` with its dictionary job, and the v2 foundation (`api.idempotency_key`).
+- `v6.5.10` / `26fa8ffc`: deployed 2026-12-02 (GitHub release `v6.5.10`). Actors by id, and the feed's revision:
+  - `data_submission.created_by_user_id`, and `held_submission.submitted_by_user_id` and `decided_by_user_id`,
+    keyed to `app_user`, filled from the journal's CREATE revision first, then the login. A held release finds its
+    uploader by id, and `StoredSubmissionGuard.madeBy` compares by id, so a login rename breaks no attribution;
+  - the feed's contract revision (d05): placement after A3, the stored creator, reference values as ids with
+    `unresolved_values`, written in DataRun's own terms. The feed stays switched off.
 - `v6.5.9` / `6432b562`: deployed 2026-12-01 (GitHub release `v6.5.9`). Assignments and client contracts:
   - a used assignment keeps its team, org unit and activity: 400 `E1124`. The admin save locks the row and uploads
     share it, both bounded at 5 s. Integrity check 13 counts diverging copies;

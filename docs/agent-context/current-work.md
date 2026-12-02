@@ -7,7 +7,7 @@ or deployment authority.
 
 ## Now
 
-- ITN 2026 campaign (from the week of 2026-11-23) on server 6.5.9 and app
+- ITN 2026 campaign (from the week of 2026-11-23) on server 6.5.10 and app
   6.1.2, with the household lists loaded in production (see
   `reference-boundary.md`). A campaign-wide go-live rule holds every upload
   until operations set the real start; operations own the campaign's dates,
@@ -29,13 +29,16 @@ or deployment authority.
     production clone; switching it on is a separate decision;
   - in 6.5.9: a used assignment keeps its team, org unit and activity (400 `E1124`), under a row lock shared by
     uploads; the deprecated assignment path maintenance removed; the conflict cause `SUBMISSION_DELETED`; and the
-    client route use record in schema `telemetry`, every switch still off.
+    client route use record in schema `telemetry`, every switch still off;
+  - in 6.5.10: actors stored by user id where the submission chain stored logins (a submission's creator, a held
+    upload's uploader and decider), filled from the journal first; and the feed's one contract revision before its
+    first publication, still switched off.
 
   Next, sequenced by engineering, with no delivery deadline:
   - the feed, DataRun's own current-state read model of submissions for its reporting and analytics, in its own
     schema. It replaces tall, events and pivots, which retire on DataRun's own schedule. Before its first publication:
-    the contract in DataRun's own terms, the placement columns, the creator as a user id, and reference values as
-    ids, in one contract revision;
+    the contract revision shipped in 6.5.10 (DataRun's own terms, placement after A3, the stored creator, reference
+    values as ids); next, dimension tables for names and labels, then the first publication;
   - submission review: operations find and open any form's submissions and change them through edits with a reason,
     moves, splits, and delete and restore, over a v2 API. The admin tools use it first, then a screen for the
     operations room.
