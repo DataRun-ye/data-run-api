@@ -51,8 +51,9 @@ all of them.
   parameter is ever a bare `status` (naming rule R9 of
   [submission review](../features/submission-review/spec.md#9-api-conventions)).
 - Status use: 400 malformed; 401; 403; 404; 405; 409 the same request may
-  succeed later; 412 stale; 422 well formed but not applicable; 428 missing
-  precondition; 5xx server faults.
+  succeed later; 412 stale; 422 well formed but not applicable, a final state
+  that no retry changes included (a withdrawn note, an ended role line); 428
+  missing precondition; 5xx server faults.
 - Every answer is one log line: INFO for 4xx, ERROR for 5xx, with method,
   route pattern, status, code, exception types (for a 5xx 6.5.5's
   `FailureShape`: types, SQLState, first application frames) and request id,
@@ -145,10 +146,11 @@ all of them.
 - A v2 handler that needs to know who is asking takes `web.v2.caller.ApiCaller`:
   the account's durable user id and its current authorities, as the v2 chain
   loaded them for this request; commands receive it in their context.
-- It is the seam for access decisions, not a decision. No permission for
-  changing data is wired in v2 yet: operations divide work by action
-  (monitoring, auditing and reviewing, making changes, feedback), so the model
-  will be per action and scoped by activity, designed after the glossary.
+- It is the seam for access decisions, not a decision. Access is the access
+  model's: one access check decides from the caller's current role lines
+  ([access scope](../features/access-scope/CONTEXT.md); designed with
+  submission review's step 3, not built yet). A handler hands it the user id
+  and whether the account is an admin, never `ApiCaller` itself.
 - Records name the caller by user id, never by login.
 
 ## Methods And Actions
@@ -157,8 +159,10 @@ The API naming rules of [submission review's specification](../features/submissi
 (§9, R1 to R15) apply; the domain nouns and verbs come from each feature's
 glossary under `docs/features/`.
 
-- Reads are `GET`; standard creates are `POST` on a collection and revokes
-  `DELETE`. A change is a named action, never `PUT` or `PATCH`:
+- Reads are `GET`; standard creates are `POST` on a collection. Nothing is
+  deleted through v2 so far: a role line is ended (`:end`) and a note withdrawn
+  (`:withdraw`), each a named action that keeps the record. A change is a
+  named action, never `PUT` or `PATCH`:
   `POST /api/v2/<resources>/{id}:<verb>` (AIP-136), verbs in camelCase;
   actions on a collection are `POST /api/v2/<resources>:<verb>`, such as
   `:search`, a safe read with a large filter body.
@@ -237,7 +241,7 @@ body, which each method's request defines; E0 builds no shared body type.
   headers (the key and `If-Match`), which are checked the same way, including
   412 when stale, but it never runs through `execute`, so it claims nothing and
   writes nothing; the change itself may follow with the same key.
-- A create of a resource with no version yet (a note, a grant) takes
+- A create of a resource with no version yet (a note, a role line) takes
   `CreateRequest`: an `Idempotency-Key` and no `If-Match` (one sent is 400
   `invalid-if-match`). `IdempotentCommands.create` claims and replays like a
   change and answers 201 with `Location` and the first version's `ETag`.
