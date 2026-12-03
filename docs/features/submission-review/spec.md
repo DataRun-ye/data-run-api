@@ -523,8 +523,9 @@ I5 refuses the opposite order, and refuses to restore the new submission while i
 - **`entriesOutsidePlacement`** lists the rows whose entry belongs to another org unit than the submission's, in
   answers, dry runs and history. A small table, `submission_review.entry_outside_placement` (submission, row, field,
   entry), tracks them: maintained in the transaction of every move, split and accept that leaves such rows, and
-  cleared by the `setEntry`, removal or move back that resolves them. Entry searches include the submissions it
-  lists (engineering, 2026-11-25).
+  cleared by the `setEntry`, removal or move back that resolves them. Search does not need it: a condition on an
+  entry finds the rows that hold it wherever they are now, through the feed (§3.1). Whether the table is still needed
+  for answers and history is decided with build step 5 (engineering, 2026-12-03).
 - **After a move or split,** `setEntry` re-points rows to the destination's entries where they exist. Entries left
   without rows stay on phones, as after today's re-entry workaround; retiring and linking them is the lists
   feature's work.
