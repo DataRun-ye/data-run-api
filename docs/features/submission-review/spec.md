@@ -93,7 +93,7 @@ their own.
 | 4 | Record every change with who (a durable user id), when, why (a required reason) and its version | owner, November 2026; engineering (a required reason, as in clinical data capture) |
 | 5 | Keep a phone's changed copy aside after a server-side change, for a person to resolve; an unchanged re-send changes nothing; the phone is answered `updated` | owner, 2026-11-24; refined by engineering, 2026-11-25 |
 | 6 | Run no form rules on the server; validate value types, option codes, mandatory fields, row shape and list entries | owner, 2026-11-24 |
-| 7 | Who may review an activity is access, on the server: a dated reviewer role line by ids, one per activity to start, with room for reviewers limited to an area; no hardcoded approval workflow | owner, 2026-11-25; 2026-11-30 (N49); 2026-12-03 |
+| 7 | Who may review an activity is access, on the server: a reviewer role line by ids, current from when it is written until it is ended, both recorded with who, when and why; one per activity to start, with room for reviewers limited to an area; no hardcoded approval workflow | owner, 2026-11-25; 2026-11-30 (N49); 2026-12-03 (N52, N54) |
 | 8 | Move and split for any form; no moving rows into an existing submission | owner, 2026-11-25 |
 | 9 | DataRun's reporting reads the current state through the feed, deleted records included | owner, 2026-11-25; 2026-12-01 |
 | 10 | Ids are opaque strings, never the uid | owner, 2026-11-24; engineering, 2026-11-25 |
@@ -705,20 +705,22 @@ replaces it too, like any copy kept aside; a copy refused outright, a Reference 
 
 Who may search, view and, later, change an activity's submissions is access. Access belongs to DataRun's access
 model: on the server, authoritative, and apart from anything a phone shows (owner, 2026-11-30, N49); it derives from
-dated lines by ids (owner, 2026-12-01, decision B). Submission review builds the model's first slice, role lines.
+lines by ids (owner, 2026-12-01, decision B). Submission review builds the model's first slice, role lines.
 Its words are in [access scope's glossary](../access-scope/CONTEXT.md). Until access scope has a specification of
 its own, this section is the slice's design; it moves there then, and this section keeps only what review asks of it.
 
-**The starting point** (owner, 2026-12-03): one reviewer line per activity, dated, by ids. Reviewers limited to an
+**The starting point** (owner, 2026-12-03, N52): one reviewer line per activity, by ids. Reviewers limited to an
 area come later, on decision B's lines, and the design leaves room for them (below).
 
-**A role line** gives one user one role in one activity: `user` (`app_user.id`), `role`, `activity` (`activity.id`),
-`validFrom` and `validTo` (an instant, or none for open-ended). It applies from `validFrom` up to, not including,
-`validTo`. One role exists, `REVIEWER`.
+**A role line** gives one user one role in one activity: `user` (`app_user.id`), `role`, `activity` (`activity.id`).
+One role exists, `REVIEWER`. A line is current from when the admin writes it until it is ended, and gives access to
+the activity's submissions of any time.
 
-**Its dates bound the access, not the data** (engineering, 2026-12-03): a line grants access while it is current, to
-the activity's submissions of any time. Limiting a reviewer to the submissions of a period would be one more scope
-predicate in the access check later, with no change to the API.
+**No validity dates** (owner, 2026-12-03, N54: "time for access is not required, we have activities that aren't
+bounded by time and so is the roles reviewing"). Writing a line and ending it are recorded history, each with who,
+when and why; they are not scheduling, so a line has no `validFrom` or `validTo` and cannot be written for the
+future. An ended line stays ended; giving the role again writes a new line. A time-bounded line, if ever needed, would
+be one more optional scope predicate in the access check, with no change to the API.
 
 **What a reviewer may do** in the activity they review (owner, 2026-12-03; engineering):
 
@@ -736,7 +738,7 @@ objected to by the owner).
 **The access check** (engineering, 2026-12-03). One service decides, and every v2 route that touches an activity's
 submissions asks it; no route decides on its own.
 - It takes the caller's user id and whether they are an admin, the action, the activity and the place the request
-  concerns, and reads the role lines current at the request's time. The web layer reads the first two from
+  concerns, and reads the caller's current role lines, those not ended. The web layer reads the first two from
   `ApiCaller`; the check itself depends on no web type. The place is unused until area-limited lines exist.
 - It caches nothing, so a line ended takes effect at the next request, as v2 already reads the account's authority
   from the database on every request ([api-v2.md, Authentication](../../agent-context/api-v2.md#authentication)).
@@ -761,30 +763,26 @@ and note names a person who held a role in that activity.
 | --- | --- |
 | `id` | The line's id, a new ULID text (`CodeGenerator.nextUlid`), as the conflict table's |
 | `user_id`, `role`, `activity_id` | Who, which role, where: keys to `app_user` and `activity` |
-| `valid_from`, `valid_to` | When it applies; `valid_to` null while open-ended |
 | `version` | 0 when written, 1 once ended; the `ETag` |
-| `created_by_user_id`, `created_at` | The admin who wrote it, and when |
-| `ended_by_user_id`, `ended_at`, `end_reason` | Who ended it, when and why; null until then |
+| `created_by_user_id`, `created_at`, `reason` | The admin who wrote it, when (the transaction's time) and why |
+| `ended_by_user_id`, `ended_at`, `end_reason` | Who ended it, when and why; null while it is current |
 
-- **No overlap:** an exclusion constraint (`btree_gist`) refuses two lines of the same user, role and activity that
-  cover a common moment, so ending a line always ends that access. When area lines arrive, the constraint gains the
-  line's scope, so that one user may review two areas of one activity at once.
-- **`btree_gist`** is a trusted extension since PostgreSQL 13, which a role with `CREATE` on the database may create;
-  the migration role already creates schemas. The build verifies it on the staging clone, and the release rehearsal
-  again; if it cannot be created, the build stops and reports.
-- **The past is never rewritten:** a guard trigger refuses any delete, and any update other than the one end, which
-  may only move `valid_to` earlier and never before the transaction's time. Ending a line not yet started leaves it
-  never current (`valid_to` = `valid_from`).
-- **Rollback** of the changeset refuses once a line exists: lines are the record of who could review what, and when.
+- **One current line** per user, role and activity: a partial unique index on (`user_id`, `role`, `activity_id`)
+  where `ended_at` is null. Ending a line therefore always ends that access. When area lines arrive, the index gains
+  the line's scope, so that one user may review two areas of one activity at once.
+- **History is never rewritten:** a guard trigger refuses any delete, and any update other than the one end, which
+  sets the end's columns and the version once, at the transaction's time.
+- **Rollback** of the changeset refuses once a line exists: lines are the record of who could review what, and since
+  when.
 
 **The API** (engineering, 2026-12-03), every route complete in the OpenAPI document:
 
 | Route | Who | Answer |
 | --- | --- | --- |
-| `GET /api/v2/role-lines` | An admin: every line, filtered by `user`, `activity`, `role`, `currentAt`; anyone else: their own lines only (another `user` answers 403) | A page of lines, newest first |
+| `GET /api/v2/role-lines` | An admin: every line, filtered by `user`, `activity`, `role`, `current`; anyone else: their own lines only (another `user` answers 403) | A page of lines, newest first |
 | `GET /api/v2/role-lines/{id}` | An admin, or the line's user | The line, with `ETag` |
-| `POST /api/v2/role-lines` | An admin; `Idempotency-Key` (a create, [api-v2.md](../../agent-context/api-v2.md#changing-requests)) | 201 with `Location` and `ETag: "0"`; 409 `role-line-overlaps` naming the line it overlaps; 422 `validation-failed` for an unknown user or activity, or `validTo` not after `validFrom` |
-| `POST /api/v2/role-lines/{id}:end` | An admin; `If-Match`, `Idempotency-Key`, `reason`, optional `at` (default now) and `dryRun` | The line at version 1; 422 `role-line-ended` when it has already stopped, a final state |
+| `POST /api/v2/role-lines` | An admin; `Idempotency-Key` (a create, [api-v2.md](../../agent-context/api-v2.md#changing-requests)); `{user, role, activity, reason}` | 201 with `Location` and `ETag: "0"`; 409 `role-line-already-current`, naming the current line; 422 `validation-failed` for an unknown user or activity |
+| `POST /api/v2/role-lines/{id}:end` | An admin; `If-Match`, `Idempotency-Key`, `reason` and an optional `dryRun` | The line at version 1, ended now; 422 `role-line-ended` when it is already ended, a final state |
 
 A line's representation names the user and the activity as `{id, name}` and `{id, code, name}`, never a login.
 Activation: the switch `role-lines` (§12), which may go on before gate A so that the admin writes the reviewer lines
@@ -828,7 +826,8 @@ from a study of operations' words, field data platforms and API design guides (e
   one deliberate reuse of a standard verb: it needs a required reason in a body, and content in a DELETE request has
   no defined meaning (RFC 9110). The colon keeps actions apart from sub-collections; ids never contain one.
 - **R4. Every changing method takes the same four things:** `If-Match`, an `Idempotency-Key` (a UUID), a required
-  `reason`, and an optional `dryRun`; `:withdraw` and `:end` included. A create takes an `Idempotency-Key` only.
+  `reason`, and an optional `dryRun`; `:withdraw` and `:end` included. A create takes an `Idempotency-Key` and no
+  `If-Match`; a role line's create also takes a `reason`, since writing it is recorded history.
 - **R5. An edit's list is `operations`, and each item has an `op`** (JSON Patch's names): a camelCase verb and noun.
   Operations apply in order, all or none, against the `If-Match` version. `op`, not `type`, because `type` is the
   problem type in errors that point into the same body.
@@ -840,8 +839,8 @@ from a study of operations' words, field data platforms and API design guides (e
 - **R9. One name per state, and never a bare `status`.** States: `deleted` (a boolean, as in the table, the journal
   and the feed) and `hasOpenConflict`. `version` is the submission's revision number and `formVersion` the form's;
   the API's own version appears only in the path. Times: `created…` for when the server stored the submission,
-  `entered…` for the phone's times, `validFrom` and `validTo` for a role line. `place` filters one place, `area` a
-  place and everything under it; `creator` is a user id.
+  `entered…` for the phone's times. `place` filters one place, `area` a place and everything under it; `creator` is a
+  user id.
 - **R10. Spelling follows the word's role:** enumeration values UPPER_SNAKE; verbs and ops camelCase; problem codes
   kebab-case.
 - **R11. Errors are RFC 9457 problems with a `code` from one registry.** A code names the problem, not the remedy.
@@ -862,7 +861,7 @@ from a study of operations' words, field data platforms and API design guides (e
 | --- | --- |
 | Search | `search-timeout`, `search-unavailable` (503) |
 | Notes | `note-by-another-user` (403); `note-withdrawn` (422) |
-| Role lines | `role-line-overlaps` (409); `role-line-ended` (422) |
+| Role lines | `role-line-already-current` (409); `role-line-ended` (422) |
 | Validation (422) | `mandatory-field-empty`; `not-an-integer` and the other value-type codes; `not-an-option-code`; `field-not-in-form-version` |
 | Entries (422) | `entry-outside-placement` (`setEntry`); `entry-already-in-submission` (`setEntry`, `restoreRow`) |
 | Rows | `row-not-top-level`, `split-takes-all-rows`, `top-level-field-unstated` (422); `row-live-elsewhere` (409) |
@@ -876,8 +875,8 @@ Every code in this table is new to the registry (`ProblemCode`). Already there: 
 no value repeated.
 
 **409 or 422** (engineering, 2026-12-03, following [api-v2.md](../../agent-context/api-v2.md#errors)): 409 when the
-same request may succeed later, as an overlapping role line may once the other is ended; 422 for a final state that
-no retry changes, as a withdrawn note or an ended role line.
+same request may succeed later, as a role line for a user who holds a current one may once that one is ended; 422 for
+a final state that no retry changes, as a withdrawn note or an ended role line.
 
 **The published contract** (engineering, 2026-12-03). The admin learns the API from its OpenAPI document, so every
 route of build step 3 is complete there before it merges: each parameter and member described, with its type,
