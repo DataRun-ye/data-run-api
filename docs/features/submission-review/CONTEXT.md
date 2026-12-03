@@ -289,7 +289,7 @@ Operations never see these: they see history and "deleted".
 | **Publisher** | The feed's single writer |
 | **Position** | The feed's order: one number per published record, in commit order. A row's place among its siblings is its row index |
 | **Tombstone** | In prose only: a feed record with `deleted = true`, which keeps its last values |
-| **Activation switch** | A setting, off by default, that turns on one method or edit operation ([api-v2.md](../../agent-context/api-v2.md)) |
+| **Activation switch** | A setting, off by default, that turns on one or more methods, or one edit operation ([api-v2.md](../../agent-context/api-v2.md)); step 3's are in spec §12 |
 | **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability; gate B when DataRun's own derived data handles a removed or cleared value (spec §12) |
 
 ## Words to avoid
