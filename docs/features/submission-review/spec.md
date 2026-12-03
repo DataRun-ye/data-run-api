@@ -850,7 +850,8 @@ from a study of operations' words, field data platforms and API design guides (e
 - **R12. `reason` is only ever a person's text;** codes the server assigns are `cause`.
 - **R13. Paging** is `limit` and `cursor`, answered with `{items, next}` and `Link: rel="next"`, without totals.
   `:search` takes them as query parameters too, its filters in the body, and sends no `Link`: the next page is the same
-  POST with the cursor.
+  POST with the cursor. A cursor binds its query with a keyed digest (an HMAC under a server key), so a cursor in a
+  logged URL reveals nothing of the filters it is bound to.
 - **R14. Batches, if the tools need them,** are `:batchEdit`, `:batchMove` and so on, all or none like single
   requests. v2 never says "bulk".
 - **R15. Long-running work is a job,** never an operation.
@@ -859,9 +860,9 @@ from a study of operations' words, field data platforms and API design guides (e
 
 | Area | Codes |
 | --- | --- |
-| Search | `search-too-broad` (422); `search-timeout`, `search-unavailable` (503) |
-| Notes | `note-by-another-user` (403); `note-withdrawn` (409) |
-| Role lines | `role-line-overlaps`, `role-line-ended` (409) |
+| Search | `search-timeout`, `search-unavailable` (503) |
+| Notes | `note-by-another-user` (403); `note-withdrawn` (422) |
+| Role lines | `role-line-overlaps` (409); `role-line-ended` (422) |
 | Validation (422) | `mandatory-field-empty`; `not-an-integer` and the other value-type codes; `not-an-option-code`; `field-not-in-form-version` |
 | Entries (422) | `entry-outside-placement` (`setEntry`); `entry-already-in-submission` (`setEntry`, `restoreRow`) |
 | Rows | `row-not-top-level`, `split-takes-all-rows`, `top-level-field-unstated` (422); `row-live-elsewhere` (409) |
@@ -869,9 +870,14 @@ from a study of operations' words, field data platforms and API design guides (e
 | State (409) | `already-deleted` (delete, move, split or accept on a deleted submission); `not-deleted` (restore) |
 | Phone copies (409) | `phone-copy-rows-without-ids` |
 
-The switches' codes, `method-not-enabled` and `operation-not-enabled`, are already in the registry, and so are
-`forbidden`, `not-found` and `validation-failed`. A refused search condition is a `validation-failed` finding pointing
-at it (`#/where/2/op`), with no value repeated.
+Every code in this table is new to the registry (`ProblemCode`). Already there: the switches' codes,
+`method-not-enabled` and `operation-not-enabled`, and `forbidden`, `not-found`, `validation-failed` and
+`payload-too-large`. A refused search condition is a `validation-failed` finding pointing at it (`#/where/2/op`), with
+no value repeated.
+
+**409 or 422** (engineering, 2026-12-03, following [api-v2.md](../../agent-context/api-v2.md#errors)): 409 when the
+same request may succeed later, as an overlapping role line may once the other is ended; 422 for a final state that
+no retry changes, as a withdrawn note or an ended role line.
 
 **The published contract** (engineering, 2026-12-03). The admin learns the API from its OpenAPI document, so every
 route of build step 3 is complete there before it merges: each parameter and member described, with its type,
