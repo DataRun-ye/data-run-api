@@ -62,7 +62,7 @@ tracked; `setEntry` picks an entry of the submission's current org unit.
 
 **C3. Placement is an assignment.** It binds a team, an org unit and an activity, and an org unit can have two
 teams' assignments. Phones authorize by team scope and team form grants.
-So: a move stays inside one activity, as access grants are per activity, and its destination is an assignment
+So: a move stays inside one activity, as review access is per activity (§8), and its destination is an assignment
 that carries the form.
 
 **C4. Tall and events are DataRun's derived tables until the feed replaces them.** For each change the ETL upserts every present
@@ -76,9 +76,10 @@ row ids are unique across live submissions, so only split rows move. Clears and 
 transaction. So a split writes a revision and an outbox row for each of its two submissions in one transaction,
 history shows lineage, and the base version comes from the journal.
 
-**C6. Permissions.** Today only the admin role changes submissions, and it also changes users, teams and forms;
-team form grants drive phones. So: one access grant per part of the work, scoped by activity, apart from team form
-grants; admins grant themselves what they use.
+**C6. Access.** Today only the admin role changes submissions, and it also changes users, teams and forms;
+team form grants drive phones. So: who may review an activity is access, decided on the server by DataRun's access
+model from dated role lines by ids, apart from team form grants (§8); an admin reviews only through a role line of
+their own.
 
 ## 2. Requirements
 
@@ -222,7 +223,7 @@ filters and the submission normalizer select the same submissions and rows.
   unless `showDeleted` is set, and the feed publishes it as deleted. On a deleted submission: 409 `already-deleted`.
 - `:restore` makes it live again. On a live submission: 409 `not-deleted`. While one of its rows is live in another
   submission of its lineage: 409 `row-live-elsewhere` (I5).
-- The v1 admin delete (`DELETE /api/v1/dataSubmission/{uid}`) records no reason and acts outside the access grants.
+- The v1 admin delete (`DELETE /api/v1/dataSubmission/{uid}`) records no reason and acts outside the access check.
   It retires once `:delete` is on and the logs show its callers have moved (engineering, 2026-11-25).
 
 ### 3.4 Not built, by decision (owner, 2026-11-25)
@@ -494,7 +495,8 @@ a re-send, keeps the first receipt time and raises the conflict's own version, w
 made on the old view answers 412 `precondition-failed`. A copy that step 3 keeps aside after an access refusal
 replaces it too, like any copy kept aside; a copy refused outright, a Reference refusal included, never does.
 
-**Resolution** (decided with `submissions.change`; read with it or `submissions.viewHistory`):
+**Resolution** (read and decided by the activity's reviewers, unless build step 4 gives changing a role of its own,
+§8):
 
 - **The view** shows three columns, the base version, the current state and the phone copy, with each value and row
   marked as changed on the phone, on the server, or both. Its base column is the state at `base_version`.
@@ -515,27 +517,96 @@ replaces it too, like any copy kept aside; a copy refused outright, a Reference 
   server-side change exists after its base version (an operation addressed to a row, a removal, a restore or a
   split). Keep is the only resolution.
 
-## 8. Permissions
+## 8. Access: who may review
 
-| Part of the work (owner, 2026-11-25) | Permission | Allows |
+Who may search, view and, later, change an activity's submissions is access. Access belongs to DataRun's access
+model: on the server, authoritative, and apart from anything a phone shows (owner, 2026-11-30, N49); it derives from
+dated lines by ids (owner, 2026-12-01, decision B). Submission review builds the model's first slice, role lines.
+Its words are in [access scope's glossary](../access-scope/CONTEXT.md). Until access scope has a specification of
+its own, this section is the slice's design; it moves there then, and this section keeps only what review asks of it.
+
+**The starting point** (owner, 2026-12-03): one reviewer line per activity, dated, by ids. Reviewers limited to an
+area come later, on decision B's lines, and the design leaves room for them (below).
+
+**A role line** gives one user one role in one activity: `user` (`app_user.id`), `role`, `activity` (`activity.id`),
+`validFrom` and `validTo` (an instant, or none for open-ended). It applies from `validFrom` up to, not including,
+`validTo`. One role exists, `REVIEWER`.
+
+**What a reviewer may do** in the activity they review (owner, 2026-12-03; engineering):
+
+| Action | Where |
+| --- | --- |
+| Search the activity's submissions, deleted ones on request | §3.1 |
+| View one, read its history | §3.2 |
+| Read the form dictionary of any form | §3.2 |
+| Read the activity's notes, write notes, withdraw their own | §3.2 |
+| Change submissions: edit, move, split, delete, restore, decide conflicts | Decided with build step 4: the reviewer role, or a role of its own |
+
+Notes need no separate right: writing them is part of the reviewer role (engineering default, 2026-12-03, not
+objected to by the owner).
+
+**The access check** (engineering, 2026-12-03). One service decides, and every v2 route that touches an activity's
+submissions asks it; no route decides on its own.
+- It takes the caller's user id, the action, the activity and the place the request concerns, and reads the role lines
+  current at the request's time. The place is unused until area-limited lines exist.
+- It caches nothing, so a line ended takes effect at the next request, as v2 already reads the account's authority
+  from the database on every request ([api-v2.md, Authentication](../../agent-context/api-v2.md#authentication)).
+- For one submission (view, history, notes), the activity is the submission's own, from its stored placement. An
+  unknown id answers 404 `not-found`; a known one outside the caller's lines answers 403 `forbidden`.
+- For a search, the activity is required and checked first (§3.1); the check also gives the search its access
+  filter, so that once lines can be limited to places, the search narrows by them without a second decision.
+- A submission whose stored activity names no activity is in no reviewer's scope.
+
+**Admins** (engineering, 2026-11-25, kept). An admin, an account with `ROLE_ADMIN`, writes and ends role lines.
+`ROLE_ADMIN` gives no reviewer right: an admin who reviews holds a role line like anyone else, so that every change
+and note names a person who held a role in that activity.
+
+**Team form grants stay separate.** Role lines never reach phones, and a team form grant (`EDIT_SUBMISSIONS`,
+`APPROVE_SUBMISSIONS`, …) gives no reviewer right.
+
+**Storage** (engineering, 2026-12-03): `access.role_line`, in a schema of the access model's own, not this feature's.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | The line's id, a ULID like every new id |
+| `user_id`, `role`, `activity_id` | Who, which role, where: keys to `app_user` and `activity` |
+| `valid_from`, `valid_to` | When it applies; `valid_to` null while open-ended |
+| `version` | 0 when written, 1 once ended; the `ETag` |
+| `created_by_user_id`, `created_at` | The admin who wrote it, and when |
+| `ended_by_user_id`, `ended_at`, `end_reason` | Who ended it, when and why; null until then |
+
+- **No overlap:** an exclusion constraint (`btree_gist`) refuses two lines of the same user, role and activity that
+  cover a common moment, so ending a line always ends that access.
+- **The past is never rewritten:** a guard trigger refuses any delete, and any update other than the one end, which
+  may only move `valid_to` earlier and never before the transaction's time. Ending a line not yet started leaves it
+  never current (`valid_to` = `valid_from`).
+- **Rollback** of the changeset refuses once a line exists: lines are the record of who could review what, and when.
+
+**The API** (engineering, 2026-12-03), every route complete in the OpenAPI document:
+
+| Route | Who | Answer |
 | --- | --- | --- |
-| Monitoring | `submissions.view` | Search, view (deleted submissions included), the form dictionary, reading notes |
-| Auditing and reviewing | `submissions.viewHistory` | History, conflicts, actors' names |
-| Making changes | `submissions.change` | Edit, move, split, delete, restore; keep and accept conflicts |
-| Feedback | `submissions.addNotes` | Adding notes |
+| `GET /api/v2/role-lines` | An admin: every line, filtered by `user`, `activity`, `role`, `currentAt`; anyone else: their own lines only (another `user` answers 403) | A page of lines, newest first |
+| `GET /api/v2/role-lines/{id}` | An admin, or the line's user | The line, with `ETag` |
+| `POST /api/v2/role-lines` | An admin; `Idempotency-Key` (a create, [api-v2.md](../../agent-context/api-v2.md#changing-requests)) | 201 with `Location` and `ETag: "0"`; 409 `role-line-overlaps` naming the line it overlaps; 422 `validation-failed` for an unknown user or activity, or `validTo` not after `validFrom` |
+| `POST /api/v2/role-lines/{id}:end` | An admin; `If-Match`, `Idempotency-Key`, `reason`, optional `at` (default now) and `dryRun` | The line at version 1; 409 `role-line-ended` when it has already stopped |
 
-Engineering, 2026-11-25:
+A line's representation names the user and the activity as `{id, name}` and `{id, code, name}`, never a login.
+Activation: the switch `role-lines` (§12), which may go on before gate A so that the admin writes the reviewer lines
+in advance; nothing reads them until review's own switches are on.
 
-- **Access grants** live in `submission_review.access_grant`, unique while live on (user, permission, activity), and
-  admins manage them through `/api/v2/access-grants`. A revoked grant is kept.
-- **One predicate per permission:** the activity is among the caller's live grants of it. Holding `change` or
-  `addNotes` implies `view` on the same scope.
-- **Admins** manage grants and hold no permission they have not granted themselves.
-- **Team form grants** stay separate: they drive phones.
-- **No approval workflow** (owner, 2026-11-25). Marks, if ever wanted, add one permission (§3.4).
-- **Later scopes:** an area (by ancestor paths, with a pattern index on `org_unit.path`), a form, a team. A move or
-  split then needs `change` on both placements.
-- **Everything stored** names the caller by user id, never by login.
+**Room for area-limited reviewers** (owner, 2026-12-03; decision B). A role line will be able to carry one of decision
+B's lines: an area line, which follows the place map, or a village line or a named list, which stays as written.
+- The table gains a nullable reference to that line, and the access check derives the places it allows.
+- Callers do not change: the check already takes the place, and the search already takes its access filter from the
+  check.
+- Which map judges a submission, the current one or the one at capture, is designed with that slice, on the dated
+  place map.
+- A move or split then needs the reviewer to cover both placements.
+
+**No approval workflow** (owner, 2026-11-25). Marks, if ever wanted, add one action to a role (§3.4).
+
+**Everything stored names users by id,** never by login.
 
 ## 9. API conventions
 
@@ -710,7 +781,7 @@ Invented ids and values. Team T312 has assignment A7 in village V7 and assignmen
    `updated`.
 8. **The team leader edits S on the phone and re-sends it.** Its base version is 0, and server-side changes came
    after it, so a conflict `…c1` opens (`OPEN`); the phone is answered `updated`, and S shows
-   `"hasOpenConflict": true`. A user with `submissions.change` views `GET /api/v2/submissions/…7f3a/conflicts/…c1`
+   `"hasOpenConflict": true`. A reviewer of the activity views `GET /api/v2/submissions/…7f3a/conflicts/…c1`
    and sees the base version, the current state and the phone copy side by side. The copy still holds the 23 rows
    now in …9c2e, so a plain accept would answer 409 `row-live-elsewhere`. Seeing nothing in the copy to take, the
    user sends `POST …/conflicts/…c1:keep` with `If-Match` set to the conflict's `ETag` from that view, and a
