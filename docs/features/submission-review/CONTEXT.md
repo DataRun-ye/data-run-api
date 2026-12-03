@@ -90,15 +90,16 @@ API: `entriesOutsidePlacement`; problem `entry-outside-placement`.
 ### Searching and reading
 
 **Search** (بحث):
-Listing one activity's submissions, of one form or all, by team, place or area, created time and creator, and by
-field values, inside repeated rows too; deleted ones only on request. It reads the feed, so it shows each submission
-as of `asOf`. A condition other than an equality also needs an equality, a team, a place, the creator, a small area or
-a short created range. API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
+Listing the submissions the caller may review, by anything, at any time: activity, form, team, place or area, created
+time, creator and field values, inside repeated rows too; deleted ones only on request. Every filter is optional, and
+the caller's scope, their current role lines, applies by itself: a filter outside it matches nothing. It reads the
+feed, so it shows each submission as of `asOf`. API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
 _Avoid_: find, query, filter (as the name of the action), browse
 
 **Condition** (شرط):
-One test of a field's value in a search: a field id, an op and a value, references by id. Conditions on fields of
-the same repeating section hold in the same row; a nested section's in a row under it. API: `where[]`, each
+One test of a field's value in a search: a field id, an op and a value, references by id. It applies to every form
+version that places the field, each submission's value typed by its own form version. Conditions on fields of the
+same repeating section hold in the same row; a nested section's in a row under it. API: `where[]`, each
 `{field, op, value}`.
 _Avoid_: filter (a search's placement and time members), predicate, clause, criterion
 
@@ -290,7 +291,7 @@ Operations never see these: they see history and "deleted".
 | **Position** | The feed's order: one number per published record, in commit order. A row's place among its siblings is its row index |
 | **Tombstone** | In prose only: a feed record with `deleted = true`, which keeps its last values |
 | **Activation switch** | A setting, off by default, that turns on one or more methods, or one edit operation ([api-v2.md](../../agent-context/api-v2.md)); step 3's are in spec §12 |
-| **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability; gate B when DataRun's own derived data handles a removed or cleared value (spec §12) |
+| **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability, its search once the feed's first publication is complete; gate B when DataRun's own derived data handles a removed or cleared value (spec §12) |
 
 ## Words to avoid
 

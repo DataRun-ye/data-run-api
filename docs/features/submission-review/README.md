@@ -37,8 +37,9 @@ What each step proves is in [spec.md §12](spec.md#12-build-order-and-activation
    `develop`), and the write direction back to stored places.
 2. Upload-path safety, in its own release: the submission lock first; conflict detection shipped switched off; the
    ETL's split re-attribution.
-3. Reading: reviewer role lines and the access check, search on the feed's tables, view, history, the form
-   dictionary, notes.
+3. Reading: first four prerequisites (two feed changes before its first publication, one published-state builder,
+   cursors bound by an HMAC); then reviewer role lines and the access check, search on the feed's tables, view,
+   history, the form dictionary, notes.
 4. Changes inside one submission: edits, delete and restore, conflict decisions, validation, dry run, the journal
    changeset.
 5. Move and split.
@@ -52,7 +53,7 @@ Deployment and activation are separate. Nothing is on by default, and each gate 
 | Gate | Turns on | When |
 | --- | --- | --- |
 | First | Conflict detection | Before any change; users see nothing new |
-| A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the ETL's split re-attribution is in production |
+| A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the ETL's split re-attribution is in production; search once the feed is on and its first publication complete ([spec §12](spec.md#12-build-order-and-activation)) |
 | B | `clearValue`, `removeRow` | Server-wide, when DataRun's own derived data handles a removed or cleared value: the feed does; tall and events either apply removals in their loader or are retired first ([spec §12](spec.md#12-build-order-and-activation)) |
 | Then | The v1 admin delete retired | Once `:delete` is on and the logs show its callers have moved |
 
