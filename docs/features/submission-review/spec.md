@@ -946,7 +946,7 @@ There is no delivery deadline, and no search-only release: searching is of no us
 | 0 | The revision journal in production (6.5.6); the v2 foundation on `develop` | — |
 | 1 | The submission normalizer (reading by row id and field id, typed values: on `develop`) and the write direction back to stored places | Agreement with the feed spike on every submission |
 | 2 | Its own release, reviewed: the submission lock first on the upload paths; conflict detection shipped switched off, with the tagging of copies without row ids and the never-fail handling of copies refused after a move; the journal changeset of submission review's commands, so detection recognises them; the ETL's split re-attribution (shipped in step 2's first phase, `3c65b55f`) | Goldens unchanged with the switch off. With it on, on a clone: unchanged re-sends of live submissions, with and without row ids, give 0 conflicts and 0 failures for every holder; copies to deleted submissions, those deleted before the journal began included, are counted separately (one equal to its holder's base version's state changes nothing; any other is kept aside, once per uploader, then counted); changed copies after seeded server-side changes are all kept aside. ETL test: split rows re-attributed |
-| 3 | Role lines and the access check (§8); search on the feed's tables, with its indexes, the guard, the timeout, row conditions and `asOf` (§3.1); view, history, notes, and the form dictionary built with the feed's (§3.2); their switches | The clone measurements below, recorded before the merge. Refusals: no line, an ended line, a line not yet started, another activity, another author's note. Search equal to the reference evaluator over normalized submissions; the rows of deleted submissions; the dictionary equal to the feed's; view's values equal to the feed's records. The publisher's cost with the indexes. Goldens unchanged with every switch off and on. Every route complete in the OpenAPI document |
+| 3 | First its prerequisites, each its own commit (below). Then role lines and the access check (§8); search on the feed's tables, with its indexes, the scope, the timeout, row conditions and `asOf` (§3.1); view, history, notes, and the form dictionary built with the feed's (§3.2); their switches | The prerequisites' own tests. The clone measurements below, recorded before the merge. Refusals: no line, an ended line, another activity, another author's note; a search outside the caller's scope answers an empty page. Search equal to the reference evaluator over published states; a deleted submission's rows; the dictionary equal to the feed's; view equal to the feed's record of the same version. The publisher's and the ETL's cost with the indexes. Goldens unchanged with every switch off and on. Every route complete in the OpenAPI document |
 | 4 | Edits; delete and restore with lineage checks; the conflict view, keep, accept, accept and re-apply; validation; dry run; the journal's second changeset (the kind `RESTORE`, required reasons, `detail`). The conflict view takes its base from `base_version` and never reads the cause and `base_version` as a pair (§7) | I1, I2, I5, I8, I10; 428, 412, 422 and replays; integrity check 11 reads 0 |
 | 5 | Move and split: destination rules, top-level choices, entry tracking, the two-submission transaction, lineage, accept's split rules; the randomized sequences | I2–I7 and I9 on the clone; rows and top-level values conserved |
 | 6 | The scaled measurement on the feed's tables: about 30,000 village-shaped submissions of about 70 rows, and about a million submissions without rows | p50 and p95, warm and cold, for every search shape the guard allows; the guard's limits; the publisher's cost with the search indexes at that size |
@@ -957,27 +957,37 @@ There is no delivery deadline, and no search-only release: searching is of no us
 | Gate | Turns on | When |
 | --- | --- | --- |
 | First | Conflict detection | Before any change; users see nothing new |
-| A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the split re-attribution is in production; search once the feed is on, its first publication complete and integrity check 12's publication lines at 0 |
+| A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the split re-attribution is in production; search once the feed is on, its first publication complete (it has a complete-through time) and integrity check 12's publication lines at 0 |
 | B | `clearValue`, `removeRow` | When DataRun's own derived data handles a removed or cleared value: the feed does; tall and events either apply removals in their loader or are retired first. DataRun decides it, as its own release management |
 | Then | The v1 admin delete retired | Once `:delete` is on and the logs show its callers have moved |
 
 Gate B is server-wide (engineering, 2026-11-25; revised 2026-12-01). No gate waits on an outside party: activation is
 DataRun's own release management, decided by DataRun's readiness (owner, 2026-12-01).
 
-**Step 3's switches** (engineering, 2026-12-03), each an `ActivationSwitch`, off by default, with a
-`DATARUN_ACTIVATION_…` variable in both compose files and `.env.example`:
+**Step 3's prerequisites** (engineering, 2026-12-03, from the design review), each its own commit and reviewed, ahead
+of step 3 proper. The first two change the feed before its first publication, when its contract may still change
+(owner, 2026-11-26, N37); each changes the contract, the code and integrity check 12 together.
+
+| # | Change | Why |
+| --- | --- | --- |
+| 3a | **A row's `deleted` means only "not in its submission's current state."** The publisher stops copying a submission's deletion into its rows, so a delete or a restore rewrites the submission's record only. Contract §9 and check 12 follow: 12d (live rows of a deleted submission) goes, and 12f counts deleted submissions' rows too | Readers already join `NOT s.deleted` (contract §8, §13). Search then matches a deleted submission's rows as view shows them, without reading the publisher's internals |
+| 3b | **A complete-through time in `feed.freshness`:** set only when the publisher measures, meaning every change recorded up to it is published, the backlog, pending changes and reconcile considered; null until the first publication completes | Search's `asOf`, read in the same snapshot as its results; DataRun's reports can show it as "data as of" |
+| 3c | **One published-state builder** in `submission.normalized`: from a stored state to the published values (the normalizer, references as ids, unmapped and unresolved values, the username marker), taken out of the feed's writer and used by it, view, history and a revision's detail | View equals the feed by construction, and the username marker applies everywhere |
+| 3d | **Cursors bound by an HMAC** under a server key, in place of the bare SHA-256 digest in `QueryBinding`; `api-v2.md`'s Paging follows | Search's cursor travels in a URL, and a bare digest of a few likely filter values can be reversed by trying them |
+
+**Step 3's switches** (engineering, 2026-12-03; three, after the design review), each an `ActivationSwitch`, off by
+default, with a `DATARUN_ACTIVATION_…` variable in both compose files and `.env.example`:
 
 | Switch | Turns on | Requires |
 | --- | --- | --- |
 | `role-lines` | The role-line routes | — |
-| `submission-view` | View, history, the form dictionary | `role-lines` |
-| `submission-notes` | Notes | `submission-view` |
+| `submission-view` | View, history, the form dictionary, notes | `role-lines` |
 | `submission-search` | Search | `role-lines`, `submission-feed` |
 
 - A switched-off route exists in the OpenAPI document and answers 422 `method-not-enabled`
   ([api-v2.md, Activation Switches](../../agent-context/api-v2.md#activation-switches)).
-- `role-lines` may go on before gate A, so that the admin writes reviewer lines ahead of it. The other three go on
-  with gate A.
+- `role-lines` may go on before gate A, so that the admin writes reviewer lines ahead of it. The other two go on with
+  gate A.
 - Switching the feed off turns search off with it; view, history and notes stay.
 - Rollback is the switch: role lines and notes stay stored, and their changesets refuse to roll back once a row
   exists.
@@ -985,18 +995,25 @@ DataRun's own release management, decided by DataRun's readiness (owner, 2026-12
 **What step 3 measures on a production clone** (engineering, 2026-12-03), read-only, with the feed's first publication
 run on that clone; the record keeps plans and counts only:
 1. the feed's first publication there, if not already measured by the feed's own rehearsal;
-2. each search index's size and build time, and the publisher's WAL per change, HOT share and time per change with
-   them, against the feed's figures without them;
-3. `EXPLAIN (ANALYZE, BUFFERS)`, p50 and p95, warm and cold, for every search shape: activity alone; with form,
-   team, place, area, creator and created range; equality conditions on a common value, a rare value and a list
-   entry; a range condition under each narrowing; row conditions in one section and in nested sections; deleted
-   submissions; with `work_mem` 8MB and no spill;
-4. the guard's limits from those: the largest areas by number of places, the created range, the timeout;
+2. each search index's size and build time; with and without them, the publisher's WAL per change, HOT share and time
+   per change, and the ETL's throughput, since the feed writes in the ETL's transaction;
+3. `EXPLAIN (ANALYZE, BUFFERS)`, p50 and p95, warm and cold, against the target of p95 under 1 s for common shapes:
+   - `{}` for a reviewer of the largest activity, and for a reviewer of every activity;
+   - the largest area;
+   - each filter alone and in pairs;
+   - a range on a common row field;
+   - a rare equality across forms, and an equality on a common option and on a list entry;
+   - an unfiltered text `contains`;
+   - row conditions in one section and in nested sections;
+   - `showDeleted` with a row condition;
+
+   with `work_mem` 8MB and no spill. A shape that misses the target names the index or physical change that would
+   meet it, which is then built and measured again;
+4. the statement timeout's setting, from 3;
 5. counts that shape the rules: submissions whose activity names nothing; fields whose values sit in different
-   containers across versions; values that do not parse as their type, by type; the stored forms of date and
-   date-time values; the most revisions on one submission;
-6. view and history: time to read, normalize and resolve the largest submission, and its longest history;
-7. that the migration role can create `btree_gist`.
+   containers across versions, or in several forms with different types; values that do not parse as their type, by
+   type; the stored forms of date and date-time values; the most revisions on one submission;
+6. view and history: time to read and build the published state of the largest submission, and its longest history.
 
 **The operations screen, with its browser login, follows the API.** The owner decided on 2026-11-25: the API first,
 used by the administrator's tools, then the screen. On 2026-11-27 he added that the campaign needs the screen.
