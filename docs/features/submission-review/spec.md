@@ -913,8 +913,10 @@ the write direction, from field id and row id back to the stored place.
 **The feed** ([submission feed](../submission-feed/README.md)) publishes each submission's current state.
 It is DataRun's own current-state read model for its reporting (owner, 2026-12-01). It carries the creator by user
 id (owner, 2026-11-26, N36) and no editor, reason or command; history stays in the journal. A split's two
-submissions are published in one feed transaction. A deleted submission, a removed row and a row split away all show
-`deleted = true`.
+submissions are published in one feed transaction. A deleted submission's record shows `deleted = true`, and its
+rows stay as they are; a removed row and a row split away show `deleted = true`. A row's `deleted` means only that the
+row is not in its submission's current state: a change the feed makes before its first publication (§12, step 3's
+prerequisites), since readers already join `NOT s.deleted`.
 
 **This feature's tables** live in schema `submission_review`: conflicts with their phone copies, notes, and, with
 build step 5, entry tracking. Role lines belong to the access model, in schema `access` (§8). Both are internal:
@@ -927,8 +929,9 @@ DataRun publishes data only through the feed (owner, 2026-12-01).
   move, copies without row ids, detection errors, and held and practice uploads (unaffected).
 - **Derived tables.** The load is small: about 800 changes a day, against the ETL's capacity of about 40,000 an hour.
 - **The feed.** Search reads it (§3.1), so it gains a second reader inside DataRun beside reporting, and its tables
-  gain search indexes that its publisher maintains; their cost is measured in step 3. The contract's columns do not
-  change; its evolution rules protect search as they protect reporting.
+  gain search indexes that its publisher maintains; their cost is measured in step 3. Before its first publication it
+  changes twice, each in its own commit (§12): a row's `deleted` means only "not in the current state", and
+  `freshness` gains a complete-through time. Its evolution rules then protect search as they protect reporting.
 - **Privacy.** Logs carry ids, versions, commands and counts only; problems never repeat a value or a reason.
 - **v1.** The v1 admin delete retires as its own step (§12). `/objects` keeps its answer to old apps until they
   retire.
