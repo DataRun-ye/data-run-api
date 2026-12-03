@@ -275,11 +275,13 @@ current-state read model of submissions, read as its contract publishes them
 - **Placement by ids.** Activity, team, place, assignment and creator are id columns of `feed.submission`; rows are
   records of `feed.submission_row` with their section and parent, so row conditions are joins.
 - **Indexes on the read model, never on the upload path.** The publisher maintains them, after the upload's
-  transaction; `data_submission` gains none. Planned, in the feed's schema: B-trees on `feed.submission` (activity,
-  created, id), (activity, form, created, id), (team, created, id), (subject, that is the place, created, id) and (creator,
-  created, id),
-  on columns a rewrite never changes, so the publisher's in-place updates stay HOT; `jsonb_path_ops` GIN indexes on
-  `field_values` of both tables, for equality. Each is kept only if build step 3's measurement holds.
+  transaction; `data_submission` gains none. Planned, in the feed's schema:
+  - B-trees on `feed.submission`: (activity, created, id), (activity, form, created, id), (team, created, id),
+    (subject, which is the place, created, id) and (creator, created, id). They hold only columns that a rewrite
+    leaves alone, so the publisher's in-place updates stay HOT;
+  - `jsonb_path_ops` GIN indexes on `field_values` of both tables, for equality conditions.
+
+  Each is kept only if build step 3's measurement holds.
 - **What it costs.** Results trail committed changes by the feed's lag (target: 2 minutes at p95 at a campaign peak;
   the ETL's own lag is 28 s at p95), which `asOf` shows. Search needs the feed switched on and its first publication
   complete: before that it answers 503 `search-unavailable`, and gate A waits for it (§12).
@@ -308,7 +310,8 @@ marked `deleted: true`.
 - **The answer:**
   - `id`, `version`, `deleted`, `hasOpenConflict` (an open conflict exists), `noteCount` (notes not withdrawn);
   - `form`, `activity`, `team` and `place` as `{id, code, name}`, `formVersion` as `{id, number}`, `assignment` as
-    `{id}`, `creator` as `{id, name}` or null; `created`, `enteredStart`, `enteredEnd`;
+    `{id}`, `creator` as `{id, name}`, each null when the stored submission names none; `created`, `enteredStart`,
+    `enteredEnd`;
   - `values`: the top-level values, keyed by field id; `rows`: each `{id, idOrigin, section, parent, index, values}`
     in stored order, nested rows naming their parent row;
   - `unmappedValues` (by data path) and `unresolvedValues` (by field id), for the top level and in each row, as the
@@ -339,7 +342,7 @@ marked `deleted: true`.
 - **`…/revisions/{version}`** answers that revision with the submission's state at that version, as view would have
   shown it then.
 - **Read** from the journal through its own package, each revision's state normalized once; placements read through
-  the placement resolver, actors' names through the user reader. A page holds at most 50 revisions.
+  the placement resolver, actors' names through the user reader. Pages are v2's, 50 revisions by default.
 
 **Notes** (engineering defaults, 2026-12-03, not objected to by the owner):
 - **A note** is a reviewer's plain remark on a submission, or on one of its rows (`row`), of at most 2,000 characters,
