@@ -771,23 +771,26 @@ The v2 conventions apply as built ([api-v2.md](../../agent-context/api-v2.md)). 
 from a study of operations' words, field data platforms and API design guides (engineering, 2026-11-25):
 
 - **R1. Nouns come from the glossary.** Collections are plural, path segments kebab-case, JSON members and query
-  parameters camelCase. Resources: `submissions`; `submissions/{id}/revisions/{version}`; `submissions/{id}/notes`;
-  `submissions/{id}/conflicts/{conflictId}`; `conflicts` (the open conflicts across submissions);
-  `forms/{id}/versions/{number}`; `access-grants`.
-- **R2. Standard methods where they fit.** List and get read; create makes notes and access grants; delete revokes an
-  access grant, which stays recorded. Submissions get no PUT and no PATCH: every change is a named method with its
-  own validation, permission, switch and journal command. Rejected: JSON Patch on the representation (it cannot
+  parameters camelCase. Resources: `submissions`; `submissions/{id}/revisions/{version}`;
+  `submissions/{id}/notes/{noteId}`; `submissions/{id}/conflicts/{conflictId}`; `conflicts` (the open conflicts
+  across submissions); `forms/{id}/versions/{number}`; `role-lines` (the access model's, [its
+  glossary](../access-scope/CONTEXT.md)).
+- **R2. Standard methods where they fit.** List and get read; create makes notes and role lines. Nothing is deleted
+  through the API: a note is withdrawn and a role line ended, each by a named method, and both stay recorded.
+  Submissions get no PUT and no PATCH: every change is a named method with its own validation, access check, switch
+  and journal command. Rejected: JSON Patch on the representation (it cannot
   express a split, and leaves intent to be inferred from paths) and a full replace (history must diff, and dropped
   fields are deleted). A JSON Patch media type can be added to `:edit` later.
 - **R3. Custom methods carry intent:** `POST /api/v2/{resource}:{verb}`, verbs from the glossary in camelCase, with
   no prepositions. Submissions: `:edit`, `:move`, `:split`, `:delete`, `:restore`. Conflicts: `:keep`, `:accept`.
   `submissions:search` is a safe read sent as a POST because its filter body is large. Each changing method is one
   permission check, one switch (plus one per edit operation inside `:edit`) and one journal command of the same
-  name: `EDIT`, `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, `CONFLICT_ACCEPT`. Keep writes no revision. `:delete` is the
+  name: `EDIT`, `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, `CONFLICT_ACCEPT`. Keep writes no revision. A note is
+  withdrawn with `:withdraw` and a role line ended with `:end`; neither touches a submission. `:delete` is the
   one deliberate reuse of a standard verb: it needs a required reason in a body, and content in a DELETE request has
   no defined meaning (RFC 9110). The colon keeps actions apart from sub-collections; ids never contain one.
 - **R4. Every changing method takes the same four things:** `If-Match`, an `Idempotency-Key` (a UUID), a required
-  `reason`, and an optional `dryRun`.
+  `reason`, and an optional `dryRun`; `:withdraw` and `:end` included. A create takes an `Idempotency-Key` only.
 - **R5. An edit's list is `operations`, and each item has an `op`** (JSON Patch's names): a camelCase verb and noun.
   Operations apply in order, all or none, against the `If-Match` version. `op`, not `type`, because `type` is the
   problem type in errors that point into the same body.
@@ -795,11 +798,12 @@ from a study of operations' words, field data platforms and API design guides (e
   request leaves out is untouched.
 - **R7. Targets by id only:** `field`, `row`, `entry`, `assignment`, `submission`; never names, section paths or
   array indexes. Move and split name their target `destination`. Responses expand references as `{id, code, name}`.
-- **R8. No write masks; reads use `fields`** to limit which fields' values come back.
+- **R8. No write masks; reads use `fields`** to limit which fields' values come back (search, §3.1).
 - **R9. One name per state, and never a bare `status`.** States: `deleted` (a boolean, as in the table, the journal
   and the feed) and `hasOpenConflict`. `version` is the submission's revision number and `formVersion` the form's;
   the API's own version appears only in the path. Times: `created…` for when the server stored the submission,
-  `entered…` for the phone's times. `orgUnit` filters one org unit, `area` an org unit and everything under it.
+  `entered…` for the phone's times, `validFrom` and `validTo` for a role line. `place` filters one place, `area` a
+  place and everything under it; `creator` is a user id.
 - **R10. Spelling follows the word's role:** enumeration values UPPER_SNAKE; verbs and ops camelCase; problem codes
   kebab-case.
 - **R11. Errors are RFC 9457 problems with a `code` from one registry.** A code names the problem, not the remedy.
@@ -807,6 +811,8 @@ from a study of operations' words, field data platforms and API design guides (e
   be mistaken for a submission's conflict. Published codes are contract.
 - **R12. `reason` is only ever a person's text;** codes the server assigns are `cause`.
 - **R13. Paging** is `limit` and `cursor`, answered with `{items, next}` and `Link: rel="next"`, without totals.
+  `:search` takes them as query parameters too, its filters in the body, and sends no `Link`: the next page is the same
+  POST with the cursor.
 - **R14. Batches, if the tools need them,** are `:batchEdit`, `:batchMove` and so on, all or none like single
   requests. v2 never says "bulk".
 - **R15. Long-running work is a job,** never an operation.
@@ -815,7 +821,9 @@ from a study of operations' words, field data platforms and API design guides (e
 
 | Area | Codes |
 | --- | --- |
-| Search | `search-too-broad` (422); `search-timeout` (503) |
+| Search | `search-too-broad` (422); `search-timeout`, `search-unavailable` (503) |
+| Notes | `note-by-another-user` (403); `note-withdrawn` (409) |
+| Role lines | `role-line-overlaps`, `role-line-ended` (409) |
 | Validation (422) | `mandatory-field-empty`; `not-an-integer` and the other value-type codes; `not-an-option-code`; `field-not-in-form-version` |
 | Entries (422) | `entry-outside-placement` (`setEntry`); `entry-already-in-submission` (`setEntry`, `restoreRow`) |
 | Rows | `row-not-top-level`, `split-takes-all-rows`, `top-level-field-unstated` (422); `row-live-elsewhere` (409) |
@@ -823,7 +831,16 @@ from a study of operations' words, field data platforms and API design guides (e
 | State (409) | `already-deleted` (delete, move, split or accept on a deleted submission); `not-deleted` (restore) |
 | Phone copies (409) | `phone-copy-rows-without-ids` |
 
-The switches' codes, `method-not-enabled` and `operation-not-enabled`, are already in the registry.
+The switches' codes, `method-not-enabled` and `operation-not-enabled`, are already in the registry, and so are
+`forbidden`, `not-found` and `validation-failed`. A refused search condition is a `validation-failed` finding pointing
+at it (`#/where/2/op`), with no value repeated.
+
+**The published contract** (engineering, 2026-12-03). The admin learns the API from its OpenAPI document, so every
+route of build step 3 is complete there before it merges: each parameter and member described, with its type,
+limits and nullability; every enumeration, open where responses may add values; each operation's own answers listed
+with their problem codes (403, 404, 409, 412, 422, 428, 503) beside the default problem; request examples with invented
+ids; the `ETag` header on every versioned answer. The snapshot (`docs/api/openapi-v2.json`) changes in the same
+commit as the route.
 
 ## 10. The journal and the feed
 
