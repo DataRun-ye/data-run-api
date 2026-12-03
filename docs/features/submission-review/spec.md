@@ -85,7 +85,7 @@ their own.
 
 | # | Requirement | Origin |
 | --- | --- | --- |
-| 1 | Search any form's submissions by activity, form, team, assignment, org unit, area, created and entered times, deleted, open conflict and any field's value; keyset paging, no totals | owner, 2026-11-25; engineering |
+| 1 | Search an activity's submissions of any form by form, team, place or area, created time, creator and any field's value, inside repeated rows too; deleted ones on request; keyset paging, no totals | owner, 2026-11-25; 2026-12-03; engineering |
 | 2 | View one submission: current state, version as `ETag`, history, notes and conflicts | owner, 2026-11-25 |
 | 3 | Change any element: values, rows, the picked entry, the placement (move), rows into a new submission (split), delete and restore | owner, 2026-11-24 and 2026-11-25 |
 | 4 | Record every change with who (a durable user id), when, why (a required reason) and its version | owner, November 2026; engineering (a required reason, as in clinical data capture) |
@@ -114,7 +114,7 @@ Conflict detection is a requirement of every change switch, so no change can be 
 
 | Capability | Method | Permission | Revision: kind / command | Gate |
 | --- | --- | --- | --- | --- |
-| Search | `GET /api/v2/submissions`; `POST /api/v2/submissions:search` | view | — | A |
+| Search | `POST /api/v2/submissions:search` | reviewer | — | A |
 | View | `GET /api/v2/submissions/{id}` | view | — | A |
 | Form dictionary | `GET /api/v2/forms`; `GET /api/v2/forms/{id}/versions/{number}` | view | — | A |
 | History | `GET /api/v2/submissions/{id}/revisions`; `…/revisions/{version}` | viewHistory | — | A |
@@ -166,45 +166,127 @@ Conflict detection is a requirement of every change switch, so no change can be 
 
 ### 3.1 Search
 
-**Contract** (engineering, 2026-11-25; one set of names for both forms):
+A reviewer finds an activity's submissions of any form, by where and when they were recorded, by who recorded them,
+and by any field's value, inside repeated rows too (owner, 2026-11-25; 2026-12-03). Search is a safe read and
+changes nothing.
 
-- `GET /api/v2/submissions` takes `form` (required); `activity`, `team`, `assignment`; `orgUnit` (one org unit) or
-  `area` (an org unit and everything under it); `createdFrom`, `createdTo`; `enteredFrom`, `enteredTo`;
-  `showDeleted`; `hasOpenConflict`; `fields`; `limit`, `cursor`. No bare `status`.
-- **Deleted submissions** are left out unless `showDeleted` is `true` (a boolean, `false` by default); then they
-  are included, each marked `deleted: true`. There is no three-value `deleted` parameter (engineering,
-  2026-11-25, following AIP-164).
-- `POST /api/v2/submissions:search` takes the same names as JSON members, plus `where`: conditions
-  `{"field", "op", "value"}` with `op` one of `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `isNull`, `notNull`,
-  `contains`. Values are typed JSON, compared by the field's value type. It is a safe read.
-- **Row semantics:** conditions on one repeating section hold in the same row; a condition on a nested section holds
-  in a row under that row; conditions on unrelated sections each need some row. Matching row ids come back with each
-  submission.
-- **Values out** are typed by the pinned form version. A stored value that does not parse is returned raw and listed
-  in `valueIssues`.
-- **`created`** is `data_submission.created_date`, when the server stored the submission: an upload's receipt, a
-  go-live release's time (the phone's earlier receipt stays with the held upload), or a split's time for a
-  split-off. **`entered`** is the phone's start and end times (engineering, 2026-11-25).
+**The request** (owner, 2026-12-03, for the filters; engineering, 2026-12-03, for the rest):
 
-**The guard** (engineering, 2026-11-25). A field filter or an entered-time filter needs one indexed narrowing: a
-team, an assignment or an org unit; an `area` of at most a set number of org units; or a created range of at most a
-set number of days, which maps to a `serial_number` range through the serial index. Otherwise the answer is 422
-`search-too-broad`. A form listed newest first needs no narrowing.
-Every search runs under a timeout (proposed 5 s) and answers 503 `search-timeout` when it fires. An entry search is
-narrowed by the entry's org unit and also includes the submissions tracked as holding the entry outside their
-placement (§4.3), so it finds rows moved or split elsewhere.
+```http
+POST /api/v2/submissions:search?limit=50
+{"activity": "…c4", "form": "…a1", "area": "…d2", "createdFrom": "2026-12-03T00:00:00Z",
+ "where": [{"field": "…m1", "op": "ge", "value": 8}, {"field": "…e5", "op": "eq", "value": "…n7"}],
+ "fields": ["…h3"]}
+```
 
-**Why the guard:** `data_submission` has no index on team, activity or dates. A field filter across one form
-visited every row (209 ms, about 3 µs a row); narrowed to one village by an index it took about 1 ms.
+| Member | Meaning |
+| --- | --- |
+| `activity` | Required. The caller must be one of its reviewers (§8), else 403 `forbidden` |
+| `form` | One form. Required when `where` is given, since conditions are typed by the form's fields |
+| `team` | The team of the assignment the work was done under (decision A3), never the team the submission stores |
+| `place` | Exactly this place |
+| `area` | This place and every place under it, on the place map as it is now; not with `place` |
+| `createdFrom`, `createdTo` | Created at or after, and before (`created`, below) |
+| `creator` | The creator's user id. A submission that stores no creator (the 8,018 migrated from MongoDB) never matches one |
+| `showDeleted` | `false` by default; `true` includes deleted submissions, each marked `deleted: true` |
+| `where` | Conditions on field values, below |
+| `fields` | Up to 20 field ids whose values come back with each submission and each matching row |
 
-**How** (engineering, 2026-11-25). Now: SQL on `data_submission` under the guard, with B-tree indexes on (form,
-serial), (form, team, serial) and (form, org unit, serial), the assignment index, and a pattern index on
-`org_unit.path`; field filters are predicates on the data paths each form version gives a field. The scaled
-measurement (build step 6) decides whether a `jsonb_path_ops` GIN is added for form-wide equality. Later: a
-server-owned read model in schema `submission_review`, written by the feed's publisher from the same normalized
-submissions. Rejected: a read model written in the upload transaction (load on the phones' path), and the feed's
-tables (they would tie this feature's indexes to the feed's additive-only contract). A test proves that the SQL
-filters and the submission normalizer select the same submissions and rows.
+- **Paging** is v2's ([api-v2.md, Paging](../../agent-context/api-v2.md#paging)): `limit` and `cursor` are query
+  parameters, the body holds the filters, and a cursor is bound to them. The order is newest created first, then by
+  id; a submission's `created` never changes, so pages stay stable while new submissions arrive. No totals.
+- **Only a POST.** Conditions hold submitted values, and a URL reaches the proxy's and the server's access logs. One
+  route also keeps one contract: there is no `GET /api/v2/submissions` list (engineering, 2026-12-03).
+- **`created`** is when the server stored the submission, `data_submission.created_date`: an upload's receipt, a
+  go-live release's time, or a split-off's split time. Entered times (the phone's) are shown, not filtered, for now.
+
+**The answer:** `{"items": [...], "next": …, "asOf": …}`.
+- Each item: `id`, `version`, `deleted`; `form` and `activity` as `{id, code, name}`, `formVersion` as
+  `{id, number}`; `team` and `place` as `{id, code, name}`, `assignment` as `{id}`, each null when the placement names
+  none; `creator` as `{id, name}` or null; `created`, `enteredStart`, `enteredEnd`; `values`, the top-level values of
+  `fields`; and `matchedRows`, each `{id, section, values}`.
+- **`version`** is the version search last saw, which may trail the submission's own by the feed's lag; view (§3.2)
+  always shows the current one.
+- **`asOf`:** every change recorded before this instant is in the results, apart from a change the feed has given up
+  on, which the feed's own alerting reports.
+
+**Conditions** (engineering, 2026-12-03). Each is `{"field", "op", "value"}`, at most 20 of them, all of which must
+hold. Values are the feed's: references by id (an option, a list entry, a team, a place, a user), never by code,
+label or uid.
+
+| Field value type | Ops | `value` |
+| --- | --- | --- |
+| Numbers and integers | `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `in`, `isNull`, `notNull` | A number; an array for `in` |
+| Dates, date-times, times | `eq`, `ne`, `lt`, `le`, `gt`, `ge`, `isNull`, `notNull` | Text in the type's ISO form |
+| Booleans and yes/no | `eq`, `isNull`, `notNull` | `true` or `false` |
+| Texts | `eq`, `ne`, `in`, `contains`, `isNull`, `notNull` | Text; `contains` ignores case |
+| One option; a list entry, team, place or user | `eq`, `ne`, `in`, `isNull`, `notNull` | An id; an array of ids for `in` |
+| Several options | `contains` (holds this option), `in` (holds any of these), `isNull`, `notNull` | An option id; an array for `in` |
+| Any other type | `isNull`, `notNull` | none |
+
+- A field's type is its type in the newest version of the form that defines it.
+- `ne` and the comparisons need a value: an absent value satisfies only `isNull`.
+- A value that does not parse as its type, or a reference that names nothing (kept apart, as the feed keeps it),
+  satisfies only `notNull`.
+- Dates and times compare as the phone wrote them, without time zones: a date by its calendar date, a date-time by
+  its date and time.
+- `in` takes at most 100 values.
+- A field the form does not define, an op its type does not take, or a value of another type answers 422
+  `validation-failed`, pointing at the condition. The value is never repeated.
+
+**Inside repeated rows** (owner, 2026-12-03: from the start; engineering, 2026-11-25, kept):
+- A condition holds in a container that holds a value of its field: the submission's top level, or one row.
+- Conditions on fields of the same repeating section hold in the same row.
+- A condition on a nested section's field holds in a row under a row that satisfies the enclosing section's
+  conditions, when there are any.
+- Conditions on unrelated sections each need some row.
+- Only live rows match. In a deleted submission, searched with `showDeleted`, the rows it held when it was deleted
+  match.
+- `matchedRows` lists the rows that satisfy their section's conditions in a match.
+- "No row such that" is not built; it is an additive op later.
+
+Example, with invented ids. A household form has a repeating section of households (members `…m1`, list entry
+`…e5`) and, under each, a repeating section of persons (age `…g2`). Then:
+- `members ge 8` and `entry eq …n7` hold only in a household row that has both;
+- `members ge 8` and `age lt 1` hold only when a household of 8 or more has a person under one in its own rows;
+- `entry eq …n7` alone finds the household wherever its rows are now, after a move or a split included.
+
+**The guard** (engineering, 2026-12-03). Search never scans without bound:
+- An activity is always named.
+- Equality conditions (`eq`, `in`, and `contains` on several options) are served by indexes across a whole form.
+- Any other condition needs an equality condition in the same search, or one narrowing: a team, a place, the creator,
+  an area of at most a set number of places, or a created range of at most a set number of days. Otherwise 422
+  `search-too-broad`.
+- An area of more places than the setting allows answers 422 `search-too-broad`, pointing at `area`.
+- Every search runs in a read-only transaction under a statement timeout (proposed 5 s), and answers 503
+  `search-timeout` when it fires.
+- The limits are settings, set from the measurements of build step 3 (§12).
+
+**Where it reads** (engineering, 2026-12-03): the [feed](../submission-feed/README.md)'s tables, DataRun's own
+current-state read model of submissions, read as its contract publishes them
+([contract §13](../submission-feed/contract.md#13-reading-the-feed)).
+- **One value model.** Values are the submission normalizer's, references resolved to ids, exactly as reporting reads
+  them and as view shows them (§3.2). No second reading of stored values is written in SQL.
+- **Placement by ids.** Activity, team, place, assignment and creator are id columns of `feed.submission`; rows are
+  records of `feed.submission_row` with their section and parent, so row conditions are joins.
+- **Indexes on the read model, never on the upload path.** The publisher maintains them, after the upload's
+  transaction; `data_submission` gains none. Planned, in the feed's schema: B-trees on `feed.submission` (activity,
+  created, id), (activity, form, created, id), (team, created, id), (subject, that is the place, created, id) and (creator,
+  created, id),
+  on columns a rewrite never changes, so the publisher's in-place updates stay HOT; `jsonb_path_ops` GIN indexes on
+  `field_values` of both tables, for equality. Each is kept only if build step 3's measurement holds.
+- **What it costs.** Results trail committed changes by the feed's lag (target: 2 minutes at p95 at a campaign peak;
+  the ETL's own lag is 28 s at p95), which `asOf` shows. Search needs the feed switched on and its first publication
+  complete: before that it answers 503 `search-unavailable`, and gate A waits for it (§12).
+- **Areas** expand to their places through the placement resolver's seam, on the place map as it is now.
+- **Rejected** (engineering, 2026-12-03):
+  - SQL on `data_submission`: a second reading of stored values in SQL (option labels, codes and uids, value types,
+    rows inside each document), uid-keyed placement, and new indexes that every upload would maintain;
+  - narrowing on `data_submission` and filtering with the normalizer in Java: no second reading, but every candidate's
+    whole document is read and normalized, so a page costs as many documents as it scans;
+  - a read model of this feature's own: a second copy of the feed's current state, with a second publisher.
+- **A test** holds the search's results, submissions and matching rows, equal to a reference evaluator that applies the
+  same conditions to normalized submissions, on generated and clone-shaped data.
 
 ### 3.2 View, history, notes and the form dictionary
 
@@ -676,7 +758,7 @@ The switches' codes, `method-not-enabled` and `operation-not-enabled`, are alrea
 | History | Revisions: kind, command, actor, on behalf of, reason, time; split lineage in `detail` | Differences between consecutive states |
 | Changes | One writer: the submission, its revision and its outbox row in one transaction (two of each for a split) | The write direction: from field id and row id to the stored place |
 | Conflicts | Base versions, server-side changes, the operations to re-apply | None: the comparison is structural |
-| Search | — | The data paths each form version gives a field now; a read model later |
+| Search | — | The feed's tables: the normalizer's values, references as ids, rows as records (§3.1) |
 | Derived tables | Each change is revisions and outbox rows | The ETL's split re-attribution now; the feed later |
 
 **The journal grows additively** in this feature's changesets (engineering, 2026-11-25). Build step 2's adds the
@@ -754,7 +836,8 @@ server-owned read model for search.
 Invented ids and values. Team T312 has assignment A7 in village V7 and assignment A9 in village V9. Submission S
 (`…7f3a`) was sent for A7 with 64 rows; 23 of them are households of V9.
 
-1. **Search.** `GET /api/v2/submissions?form=…a1&team=…t3&orgUnit=…v7` returns S at version 0.
+1. **Search.** `POST /api/v2/submissions:search` with `{"activity": "…c4", "form": "…a1", "team": "…t3", "place":
+   "…v7"}` returns S at version 0.
 2. **View.** `GET /api/v2/submissions/…7f3a` answers with `ETag: "0"`.
 3. **Split.** The request of §4.2, with the 23 rows and the destination A9. The answer is `201 Created` with
    `Location: /api/v2/submissions/…9c2e`. S is at version 1 with 41 rows; the new submission is at version 0 with
