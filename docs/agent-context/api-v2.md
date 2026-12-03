@@ -43,7 +43,7 @@ all of them.
 - Extension members (for example `currentVersion` on a 412) sit beside these;
   clients ignore members and codes they do not know.
 - Codes are kebab-case and name the problem, not the remedy
-  (`search-too-broad`, `request-in-progress`); the generic ones keep their
+  (`search-timeout`, `request-in-progress`); the generic ones keep their
   HTTP status's name. A 409 never carries a bare `conflict` code.
 - The registry is open: modules add codes with their glossary's words; a
   published code is never renamed, repurposed or given another status.
