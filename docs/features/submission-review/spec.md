@@ -86,7 +86,7 @@ their own.
 | # | Requirement | Origin |
 | --- | --- | --- |
 | 1 | Search an activity's submissions of any form by form, team, place or area, created time, creator and any field's value, inside repeated rows too; deleted ones on request; keyset paging, no totals | owner, 2026-11-25; 2026-12-03; engineering |
-| 2 | View one submission: current state, version as `ETag`, history, notes and conflicts | owner, 2026-11-25 |
+| 2 | View one submission: current state, version as `ETag`, history from the journal with actors by user id, and notes | owner, 2026-11-25; 2026-12-03 |
 | 3 | Change any element: values, rows, the picked entry, the placement (move), rows into a new submission (split), delete and restore | owner, 2026-11-24 and 2026-11-25 |
 | 4 | Record every change with who (a durable user id), when, why (a required reason) and its version | owner, November 2026; engineering (a required reason, as in clinical data capture) |
 | 5 | Keep a phone's changed copy aside after a server-side change, for a person to resolve; an unchanged re-send changes nothing; the phone is answered `updated` | owner, 2026-11-24; refined by engineering, 2026-11-25 |
@@ -112,20 +112,23 @@ R4). Every method has one activation switch, and a switched-off method answers 4
 operation is refused whole with 422 `operation-not-enabled`, pointing at that operation (engineering, 2026-11-25).
 Conflict detection is a requirement of every change switch, so no change can be turned on before it.
 
-| Capability | Method | Permission | Revision: kind / command | Gate |
+Who may use each capability is decided by the access check (§8). "Changers" are the activity's reviewers, unless
+build step 4 gives changing a role of its own.
+
+| Capability | Method | Who | Revision: kind / command | Gate |
 | --- | --- | --- | --- | --- |
 | Search | `POST /api/v2/submissions:search` | reviewer | — | A |
-| View | `GET /api/v2/submissions/{id}` | view | — | A |
-| Form dictionary | `GET /api/v2/forms`; `GET /api/v2/forms/{id}/versions/{number}` | view | — | A |
-| History | `GET /api/v2/submissions/{id}/revisions`; `…/revisions/{version}` | viewHistory | — | A |
-| Notes | `GET`, `POST /api/v2/submissions/{id}/notes` | view to read; addNotes to add | none | A |
-| Edit | `POST /api/v2/submissions/{id}:edit` | change | `UPDATE` / `EDIT` | per operation |
-| Move | `POST …/{id}:move` | change | `UPDATE` / `MOVE` | A |
-| Split | `POST …/{id}:split` | change | source `UPDATE` / `SPLIT`; new `CREATE` / `SPLIT` | A, once the split re-attribution is in production |
-| Delete | `POST …/{id}:delete` | change | `DELETE` / `DELETE` | A |
-| Restore | `POST …/{id}:restore` | change | `RESTORE` / `RESTORE` | A |
-| Conflicts | `GET /api/v2/conflicts`; `GET …/{id}/conflicts/{conflictId}`; `POST …:keep`; `POST …:accept` | read: change or viewHistory; decide: change | accept: `UPDATE` / `CONFLICT_ACCEPT`; keep: none | A |
-| Access grants | `GET`, `POST /api/v2/access-grants`; `DELETE /api/v2/access-grants/{id}` | admin | — | — |
+| View | `GET /api/v2/submissions/{id}` | reviewer | — | A |
+| Form dictionary | `GET /api/v2/forms`; `GET /api/v2/forms/{id}/versions/{number}` | any reviewer; admin | — | A |
+| History | `GET /api/v2/submissions/{id}/revisions`; `…/revisions/{version}` | reviewer | — | A |
+| Notes | `GET`, `POST /api/v2/submissions/{id}/notes`; `GET …/notes/{noteId}`; `POST …/notes/{noteId}:withdraw` | reviewer; withdraw: the note's author | none | A |
+| Edit | `POST /api/v2/submissions/{id}:edit` | changer | `UPDATE` / `EDIT` | per operation |
+| Move | `POST …/{id}:move` | changer | `UPDATE` / `MOVE` | A |
+| Split | `POST …/{id}:split` | changer | source `UPDATE` / `SPLIT`; new `CREATE` / `SPLIT` | A, once the split re-attribution is in production |
+| Delete | `POST …/{id}:delete` | changer | `DELETE` / `DELETE` | A |
+| Restore | `POST …/{id}:restore` | changer | `RESTORE` / `RESTORE` | A |
+| Conflicts | `GET /api/v2/conflicts`; `GET …/{id}/conflicts/{conflictId}`; `POST …:keep`; `POST …:accept` | reviewer reads; changer decides | accept: `UPDATE` / `CONFLICT_ACCEPT`; keep: none | A |
+| Role lines | `GET`, `POST /api/v2/role-lines`; `GET …/{id}`; `POST …/{id}:end` | admin; a user reads their own | — | its own switch, before gate A |
 
 | Edit operation | What it does | Gate |
 | --- | --- | --- |
@@ -290,14 +293,86 @@ current-state read model of submissions, read as its contract publishes them
 
 ### 3.2 View, history, notes and the form dictionary
 
-- **View** answers the current state with values typed by field id, rows with their ids, entries expanded with name
-  and org unit, `version` (also the `ETag`), `hasOpenConflict` and the note count.
-- **History** lists revisions with their command, actor, on-behalf-of user, reason and time, and the differences
-  between consecutive states by field id and row id; a split shows in both submissions' histories. Submissions
-  stored before the journal started begin with one baseline revision.
-- **Notes** are plain remarks on a submission or one of its rows (`row` optional), with author and time. They make
-  no revision and never cause a conflict. There is no question-and-answer workflow (owner, 2026-11-25).
-- **The form dictionary** gives each form version's field ids, names, labels, value types, option codes and sections.
+Every route here asks the access check (§8) with the submission's own activity: 404 `not-found` for an unknown id,
+403 `forbidden` for a submission outside the caller's reviewer lines. Deleted submissions are viewed like any other,
+marked `deleted: true`.
+
+**View:** `GET /api/v2/submissions/{id}` (engineering, 2026-12-03).
+- **Read** from the submission's head in the journal, through the reader the feed's publisher uses
+  (`StoredSubmissionJdbcReader`), then the submission normalizer and the resolution of references to ids. So it is
+  always current, and its values are exactly those the feed publishes for that version.
+- **Version:** the head's version (equal to `lock_version`), as a strong `ETag: "4"` and as `version`. It is the
+  version every change of build step 4 sends back in `If-Match`.
+- **The answer:**
+  - `id`, `version`, `deleted`, `hasOpenConflict` (an open conflict exists), `noteCount` (notes not withdrawn);
+  - `form`, `activity`, `team` and `place` as `{id, code, name}`, `formVersion` as `{id, number}`, `assignment` as
+    `{id}`, `creator` as `{id, name}` or null; `created`, `enteredStart`, `enteredEnd`;
+  - `values`: the top-level values, keyed by field id; `rows`: each `{id, idOrigin, section, parent, index, values}`
+    in stored order, nested rows naming their parent row;
+  - `unmappedValues` (by data path) and `unresolvedValues` (by field id), for the top level and in each row, as the
+    feed keeps them;
+  - `valueIssues`: `{field, row, issue}` for each value that does not parse as its type, the value itself shown as
+    stored;
+  - `references`: each option, list entry, team, place and user that a value names, once, as `{code, name}` by kind
+    and id.
+- **Ids** are opaque strings, never a uid ([api-v2.md, Ids](../../agent-context/api-v2.md#ids)). The submission's own
+  references are expanded in place; values hold only ids, as in the feed, with their names in `references`. A user is
+  `{id, name}`, never a login.
+- **Row ids** are as the feed shows them: stored, or derived (`idOrigin: "DERIVED"`) for a row without a unique stored
+  one. A derived id changes when an earlier sibling leaves, until build step 4's first change of the submission
+  stores it.
+
+**History:** `GET /api/v2/submissions/{id}/revisions`, newest first, paged by version; `…/revisions/{version}`
+(engineering, 2026-12-03).
+- **Each revision:** `version`; `kind` and `command`, open enumerations to which build steps 4 and 5 add values;
+  `actor`, the user as `{id, name}`, or null with `system` (`MIGRATION`) for a system command; `onBehalfOf`, the
+  uploader a release or an accept acted for; `reason`; `recorded`; and `differences`.
+- **Differences** against the revision before it, by field id and row id: each value set, changed or cleared, with
+  `before` and `after` (null for no value); rows added and removed; placement, deleted state, progress status and form
+  version where they changed. A baseline that starts the history has none; a gap repair's baseline shows what changed
+  across the gap, by no known actor.
+- **What it shows as it was:** an unchanged re-send is a revision with no differences. A copy sent without row ids
+  (apps 5.2 and 5.3, on the legacy route) got new row ids at each re-send, so history shows every row removed and
+  added again.
+- **`…/revisions/{version}`** answers that revision with the submission's state at that version, as view would have
+  shown it then.
+- **Read** from the journal through its own package, each revision's state normalized once; placements read through
+  the placement resolver, actors' names through the user reader. A page holds at most 50 revisions.
+
+**Notes** (engineering defaults, 2026-12-03, not objected to by the owner):
+- **A note** is a reviewer's plain remark on a submission, or on one of its rows (`row`), of at most 2,000 characters,
+  with its author's user id and the time.
+- **Who:** every reviewer of the submission's activity reads its notes and writes notes; there is no separate right
+  (§8).
+- **Append-only:** a note is never edited or deleted. Its author may withdraw it, with a reason. A withdrawn note
+  stays, with its text, marked `withdrawn` with when and why, and lists with the others.
+- **Not a change:** a note makes no revision, changes no version and causes no conflict. There is no
+  question-and-answer workflow (owner, 2026-11-25).
+- **A row** is named by its id at the time. A row that later leaves the current state keeps its notes.
+- **Routes:** `GET /api/v2/submissions/{id}/notes` (oldest first, paged; `row` filters one row's);
+  `GET …/notes/{noteId}`; `POST …/notes` with `{text, row}` and an `Idempotency-Key`, answering 201 with `Location`
+  and `ETag: "0"`; `POST …/notes/{noteId}:withdraw` with `If-Match`, an `Idempotency-Key`, `reason` and an optional
+  `dryRun`, answering the note at version 1. Withdrawing another user's note answers 403 `note-by-another-user`, a
+  withdrawn one 409 `note-withdrawn`, a `row` the submission's current state lacks 422 `validation-failed`.
+- **Stored** in `submission_review.note`: id, submission, row, author, time, text, version, and the withdrawal's time
+  and reason. A guard trigger refuses any delete and any update other than the author's one withdrawal.
+- **Never logged:** a note's text and a withdrawal's reason appear in no log line and no problem, and the idempotency
+  record keeps only the request's hash.
+
+**The form dictionary:** `GET /api/v2/forms`; `GET /api/v2/forms/{id}/versions/{number}` (engineering, 2026-12-03).
+- **What it gives:** the forms, each with its versions' ids and numbers; and for one version, its sections (`id`,
+  `parent`, `name`, `label`, `repeatable`, `order`), its fields (`id`, `section`, `repeatSection`, `name`, `label`,
+  `valueType`, `optionSet`, `mandatory`, `order`) and its option sets with their options (`id`, `code`, `name`,
+  `deleted`). Search conditions and view's values use these ids.
+- **One dictionary.** The feed's dictionary and this one are the same records from the same builder
+  (`FormDictionary`), over the same definitions (`FormDefinitionJdbcReader`): the same derived section ids, the same
+  fields left out, the same placements. The builder moves out of the feed's publisher into the normalizer's package;
+  the feed writes its records as tables, and the API serves them with the option sets. A test holds the API's records
+  equal to `feed.form_field` and `feed.form_section` for every form version.
+- **Read from the definitions, not from the feed's tables:** those are written only while the feed is on, up to a
+  minute after a form version changes, and carry no options.
+- **Who:** any reviewer, of any activity, and an admin. Form definitions are configuration that phones already
+  receive; they hold no submitted value.
 
 ### 3.3 Delete and restore
 
@@ -780,9 +855,9 @@ id (owner, 2026-11-26, N36) and no editor, reason or command; history stays in t
 submissions are published in one feed transaction. A deleted submission, a removed row and a row split away all show
 `deleted = true`.
 
-**This feature's tables** live in schema `submission_review`: conflicts with their phone copies, notes, access
-grants and entry tracking. It is internal: DataRun publishes data only through the feed (owner,
-2026-12-01).
+**This feature's tables** live in schema `submission_review`: conflicts with their phone copies, notes, and, with
+build step 5, entry tracking. Role lines belong to the access model, in schema `access` (§8). Both are internal:
+DataRun publishes data only through the feed (owner, 2026-12-01).
 
 ## 11. Effects
 
