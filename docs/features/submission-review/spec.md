@@ -2,7 +2,9 @@
 
 Status: build step 2 (§12) is released: the submission lock, and conflict detection behind its switch, since 6.5.7;
 the deleted-copy rule and the exact read of the stored document since 6.5.8. Switched on, detection passed a live
-check on staging on 2026-11-27. Steps 3 to 7 are designed, not built. The words are those of [CONTEXT.md](CONTEXT.md).
+check on staging on 2026-11-27. Steps 3 to 7 are designed, not built; step 3 (§3.1, §3.2, §8) was designed again on
+2026-12-03 from the owner's later decisions. The words are those of [CONTEXT.md](CONTEXT.md) and, for access, of
+[access scope's glossary](../access-scope/CONTEXT.md).
 The v2 conventions this feature uses are built on `develop` and described in [api-v2.md](../../agent-context/api-v2.md);
 this document adds what is particular to the feature.
 
@@ -91,7 +93,7 @@ their own.
 | 4 | Record every change with who (a durable user id), when, why (a required reason) and its version | owner, November 2026; engineering (a required reason, as in clinical data capture) |
 | 5 | Keep a phone's changed copy aside after a server-side change, for a person to resolve; an unchanged re-send changes nothing; the phone is answered `updated` | owner, 2026-11-24; refined by engineering, 2026-11-25 |
 | 6 | Run no form rules on the server; validate value types, option codes, mandatory fields, row shape and list entries | owner, 2026-11-24 |
-| 7 | One permission per part of the work, scoped by activity; no hardcoded approval workflow | owner, 2026-11-25 |
+| 7 | Who may review an activity is access, on the server: a dated reviewer role line by ids, one per activity to start, with room for reviewers limited to an area; no hardcoded approval workflow | owner, 2026-11-25; 2026-11-30 (N49); 2026-12-03 |
 | 8 | Move and split for any form; no moving rows into an existing submission | owner, 2026-11-25 |
 | 9 | DataRun's reporting reads the current state through the feed, deleted records included | owner, 2026-11-25; 2026-12-01 |
 | 10 | Ids are opaque strings, never the uid | owner, 2026-11-24; engineering, 2026-11-25 |
@@ -896,10 +898,10 @@ There is no delivery deadline, and no search-only release: searching is of no us
 | 0 | The revision journal in production (6.5.6); the v2 foundation on `develop` | — |
 | 1 | The submission normalizer (reading by row id and field id, typed values: on `develop`) and the write direction back to stored places | Agreement with the feed spike on every submission |
 | 2 | Its own release, reviewed: the submission lock first on the upload paths; conflict detection shipped switched off, with the tagging of copies without row ids and the never-fail handling of copies refused after a move; the journal changeset of submission review's commands, so detection recognises them; the ETL's split re-attribution (shipped in step 2's first phase, `3c65b55f`) | Goldens unchanged with the switch off. With it on, on a clone: unchanged re-sends of live submissions, with and without row ids, give 0 conflicts and 0 failures for every holder; copies to deleted submissions, those deleted before the journal began included, are counted separately (one equal to its holder's base version's state changes nothing; any other is kept aside, once per uploader, then counted); changed copies after seeded server-side changes are all kept aside. ETL test: split rows re-attributed |
-| 3 | Access grants; search (both forms, the guard, the timeout, row semantics, entry tracking, `created`); view; history; the form dictionary; notes | Plans use the indexes; refusals for missing grants and other activities; the test of SQL against the normalizer; entry searches return split rows |
+| 3 | Role lines and the access check (§8); search on the feed's tables, with its indexes, the guard, the timeout, row conditions and `asOf` (§3.1); view, history, notes, and the form dictionary built with the feed's (§3.2); their switches | The clone measurements below, recorded before the merge. Refusals: no line, an ended line, a line not yet started, another activity, another author's note. Search equal to the reference evaluator over normalized submissions; the rows of deleted submissions; the dictionary equal to the feed's; view's values equal to the feed's records. The publisher's cost with the indexes. Goldens unchanged with every switch off and on. Every route complete in the OpenAPI document |
 | 4 | Edits; delete and restore with lineage checks; the conflict view, keep, accept, accept and re-apply; validation; dry run; the journal's second changeset (the kind `RESTORE`, required reasons, `detail`). The conflict view takes its base from `base_version` and never reads the cause and `base_version` as a pair (§7) | I1, I2, I5, I8, I10; 428, 412, 422 and replays; integrity check 11 reads 0 |
 | 5 | Move and split: destination rules, top-level choices, entry tracking, the two-submission transaction, lineage, accept's split rules; the randomized sequences | I2–I7 and I9 on the clone; rows and top-level values conserved |
-| 6 | The scaled measurement: about 30,000 village-shaped submissions of about 70 rows, and about a million submissions without rows | p50 and p95, warm and cold, for every search shape the guard allows; whether the GIN is added |
+| 6 | The scaled measurement on the feed's tables: about 30,000 village-shaped submissions of about 70 rows, and about a million submissions without rows | p50 and p95, warm and cold, for every search shape the guard allows; the guard's limits; the publisher's cost with the search indexes at that size |
 | 7 | After activation: the v1 admin delete retired | Logs show no callers; goldens adjusted with intent |
 
 **Activation in production,** each gate on the owner's go:
@@ -907,12 +909,46 @@ There is no delivery deadline, and no search-only release: searching is of no us
 | Gate | Turns on | When |
 | --- | --- | --- |
 | First | Conflict detection | Before any change; users see nothing new |
-| A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the split re-attribution is in production |
+| A | Search, view, history, notes; `setValue`, `setEntry`, `restoreRow`, move, split, delete, restore, conflict decisions | With the capability; split once the split re-attribution is in production; search once the feed is on, its first publication complete and integrity check 12's publication lines at 0 |
 | B | `clearValue`, `removeRow` | When DataRun's own derived data handles a removed or cleared value: the feed does; tall and events either apply removals in their loader or are retired first. DataRun decides it, as its own release management |
 | Then | The v1 admin delete retired | Once `:delete` is on and the logs show its callers have moved |
 
 Gate B is server-wide (engineering, 2026-11-25; revised 2026-12-01). No gate waits on an outside party: activation is
 DataRun's own release management, decided by DataRun's readiness (owner, 2026-12-01).
+
+**Step 3's switches** (engineering, 2026-12-03), each an `ActivationSwitch`, off by default, with a
+`DATARUN_ACTIVATION_…` variable in both compose files and `.env.example`:
+
+| Switch | Turns on | Requires |
+| --- | --- | --- |
+| `role-lines` | The role-line routes | — |
+| `submission-view` | View, history, the form dictionary | `role-lines` |
+| `submission-notes` | Notes | `submission-view` |
+| `submission-search` | Search | `role-lines`, `submission-feed` |
+
+- A switched-off route exists in the OpenAPI document and answers 422 `method-not-enabled`
+  ([api-v2.md, Activation Switches](../../agent-context/api-v2.md#activation-switches)).
+- `role-lines` may go on before gate A, so that the admin writes reviewer lines ahead of it. The other three go on
+  with gate A.
+- Switching the feed off turns search off with it; view, history and notes stay.
+- Rollback is the switch: role lines and notes stay stored, and their changesets refuse to roll back once a row
+  exists.
+
+**What step 3 measures on a production clone** (engineering, 2026-12-03), read-only, with the feed's first publication
+run on that clone; the record keeps plans and counts only:
+1. the feed's first publication there, if not already measured by the feed's own rehearsal;
+2. each search index's size and build time, and the publisher's WAL per change, HOT share and time per change with
+   them, against the feed's figures without them;
+3. `EXPLAIN (ANALYZE, BUFFERS)`, p50 and p95, warm and cold, for every search shape: activity alone; with form,
+   team, place, area, creator and created range; equality conditions on a common value, a rare value and a list
+   entry; a range condition under each narrowing; row conditions in one section and in nested sections; deleted
+   submissions; with `work_mem` 8MB and no spill;
+4. the guard's limits from those: the largest areas by number of places, the created range, the timeout;
+5. counts that shape the rules: submissions whose activity names nothing; fields whose values sit in different
+   containers across versions; values that do not parse as their type, by type; the stored forms of date and
+   date-time values; the most revisions on one submission;
+6. view and history: time to read, normalize and resolve the largest submission, and its longest history;
+7. that the migration role can create `btree_gist`.
 
 **The operations screen, with its browser login, follows the API.** The owner decided on 2026-11-25: the API first,
 used by the administrator's tools, then the screen. On 2026-11-27 he added that the campaign needs the screen.
@@ -920,8 +956,8 @@ used by the administrator's tools, then the screen. On 2026-11-27 he added that 
 - Its build starts once step 3's read API is merged.
 - It uses only the v2 API.
 
-**Later, by need:** marks as data; `addRow`; creating a submission through the API; area, form and team scopes; the
-server-owned read model for search.
+**Later, by need:** marks as data; `addRow`; creating a submission through the API; reviewers limited to an area,
+on decision B's lines (§8); search filters by assignment, entered times, open conflict and value issues.
 
 ## 13. Example, end to end
 
@@ -970,5 +1006,5 @@ Invented ids and values. Team T312 has assignment A7 in village V7 and assignmen
 
 ## 14. Open
 
-- **Switch names** are kebab-case, from the glossary, chosen with each build step.
+- **Switch names** are kebab-case, from the glossary, chosen with each build step; step 3's are in §12.
 - **The Arabic words** are to confirm with operations ([CONTEXT.md](CONTEXT.md)).
