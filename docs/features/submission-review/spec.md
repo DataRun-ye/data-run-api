@@ -317,8 +317,11 @@ marked `deleted: true`.
 
 **View:** `GET /api/v2/submissions/{id}` (engineering, 2026-12-03).
 - **Read** from the submission's head in the journal, through the reader the feed's publisher uses
-  (`StoredSubmissionJdbcReader`), then the submission normalizer and the resolution of references to ids. So it is
-  always current, and its values are exactly those the feed publishes for that version.
+  (`StoredSubmissionJdbcReader`), then through the **published-state builder**: the one module, in
+  `submission.normalized`, that turns a stored state into published values (the normalizer, references resolved to
+  ids, unmapped and unresolved values kept apart, the username marker). The feed's publisher, view, history and a
+  revision's detail all use it (§12, step 3's prerequisites). So view is always current, and equal to the feed's
+  record of that version by construction.
 - **Version:** the head's version (equal to `lock_version`), as a strong `ETag: "4"` and as `version`. It is the
   version every change of build step 4 sends back in `If-Match`.
 - **The answer:**
@@ -329,7 +332,7 @@ marked `deleted: true`.
   - `values`: the top-level values, keyed by field id; `rows`: each `{id, idOrigin, section, parent, index, values}`
     in stored order, nested rows naming their parent row;
   - `unmappedValues` (by data path) and `unresolvedValues` (by field id), for the top level and in each row, as the
-    feed keeps them;
+    feed keeps them; a username that names no user shows the marker `LOGIN_WITHHELD`, as in the feed;
   - `valueIssues`: `{field, row, issue}` for each value that does not parse as its type, the value itself shown as
     stored;
   - `references`: each option, list entry, team, place and user that a value names, once, as `{code, name}` by kind
@@ -355,8 +358,9 @@ marked `deleted: true`.
   added again.
 - **`…/revisions/{version}`** answers that revision with the submission's state at that version, as view would have
   shown it then.
-- **Read** from the journal through its own package, each revision's state normalized once; placements read through
-  the placement resolver, actors' names through the user reader. Pages are v2's, 50 revisions by default.
+- **Read** from the journal through its own package, each revision's state built once by the published-state
+  builder; placements read through the placement resolver, actors' names through the user reader. Pages are v2's, 50
+  revisions by default.
 
 **Notes** (engineering defaults, 2026-12-03, not objected to by the owner):
 - **A note** is a reviewer's plain remark on a submission, or on one of its rows (`row`), of at most 2,000 characters,
@@ -367,22 +371,25 @@ marked `deleted: true`.
   stays, with its text, marked `withdrawn` with when and why, and lists with the others.
 - **Not a change:** a note makes no revision, changes no version and causes no conflict. There is no
   question-and-answer workflow (owner, 2026-11-25).
-- **A row** is named by its id at the time. A row that later leaves the current state keeps its notes.
+- **A row** is named by its id at the time. A row that later leaves the current state keeps its notes. A note on a
+  row that a split moves stays on the source submission, where it was written; whether build step 5 also shows it on
+  the split-off is that step's decision, and this is the seam it uses.
 - **Routes:** `GET /api/v2/submissions/{id}/notes` (oldest first, paged; `row` filters one row's);
   `GET …/notes/{noteId}`; `POST …/notes` with `{text, row}` and an `Idempotency-Key`, answering 201 with `Location`
   and `ETag: "0"`; `POST …/notes/{noteId}:withdraw` with `If-Match`, an `Idempotency-Key`, `reason` and an optional
   `dryRun`, answering the note at version 1. Withdrawing another user's note answers 403 `note-by-another-user`, a
-  withdrawn one 409 `note-withdrawn`, a `row` the submission's current state lacks 422 `validation-failed`.
+  withdrawn one 422 `note-withdrawn` (a final state, which a retry cannot change), a `row` the submission's current
+  state lacks 422 `validation-failed`.
 - **Stored** in `submission_review.note`: id, submission, row, author, time, text, version, and the withdrawal's time
   and reason. A guard trigger refuses any delete and any update other than the author's one withdrawal.
 - **Never logged:** a note's text and a withdrawal's reason appear in no log line and no problem, and the idempotency
   record keeps only the request's hash.
 
 **The form dictionary:** `GET /api/v2/forms`; `GET /api/v2/forms/{id}/versions/{number}` (engineering, 2026-12-03).
-- **What it gives:** the forms, each with its versions' ids and numbers; and for one version, its sections (`id`,
-  `parent`, `name`, `label`, `repeatable`, `order`), its fields (`id`, `section`, `repeatSection`, `name`, `label`,
-  `valueType`, `optionSet`, `mandatory`, `order`) and its option sets with their options (`id`, `code`, `name`,
-  `deleted`). Search conditions and view's values use these ids.
+- **What it gives:** the forms, each with its versions' ids and numbers, in v2's pages ordered by form id; and for
+  one version, its sections (`id`, `parent`, `name`, `label`, `repeatable`, `order`), its fields (`id`, `section`,
+  `repeatSection`, `name`, `label`, `valueType`, `optionSet`, `mandatory`, `order`) and its option sets with their
+  options (`id`, `code`, `name`, `deleted`). Search conditions and view's values use these ids.
 - **One dictionary.** The feed's dictionary and this one are the same records from the same builder
   (`FormDictionary`), over the same definitions (`FormDefinitionJdbcReader`): the same derived section ids, the same
   fields left out, the same placements. The builder moves out of the feed's publisher into the normalizer's package;
