@@ -717,7 +717,7 @@ submissions asks it; no route decides on its own.
   unknown id answers 404 `not-found`; a known one outside the caller's lines answers 403 `forbidden`.
 - For a search, the activity is required and checked first (§3.1); the check also gives the search its access
   filter, so that once lines can be limited to places, the search narrows by them without a second decision.
-- A submission whose stored activity names no activity is in no reviewer's scope.
+- A submission whose stored activity names no activity has no reviewers: no one can view it through v2.
 
 **Admins** (engineering, 2026-11-25, kept). An admin, an account with `ROLE_ADMIN`, writes and ends role lines.
 `ROLE_ADMIN` gives no reviewer right: an admin who reviews holds a role line like anyone else, so that every change
@@ -730,7 +730,7 @@ and note names a person who held a role in that activity.
 
 | Column | Meaning |
 | --- | --- |
-| `id` | The line's id, a ULID like every new id |
+| `id` | The line's id, a new ULID text (`CodeGenerator.nextUlid`), as the conflict table's |
 | `user_id`, `role`, `activity_id` | Who, which role, where: keys to `app_user` and `activity` |
 | `valid_from`, `valid_to` | When it applies; `valid_to` null while open-ended |
 | `version` | 0 when written, 1 once ended; the `ETag` |
