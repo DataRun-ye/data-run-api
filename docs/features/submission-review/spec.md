@@ -716,6 +716,10 @@ area come later, on decision B's lines, and the design leaves room for them (bel
 `validFrom` and `validTo` (an instant, or none for open-ended). It applies from `validFrom` up to, not including,
 `validTo`. One role exists, `REVIEWER`.
 
+**Its dates bound the access, not the data** (engineering, 2026-12-03): a line grants access while it is current, to
+the activity's submissions of any time. Limiting a reviewer to the submissions of a period would be one more scope
+predicate in the access check later, with no change to the API.
+
 **What a reviewer may do** in the activity they review (owner, 2026-12-03; engineering):
 
 | Action | Where |
@@ -724,21 +728,24 @@ area come later, on decision B's lines, and the design leaves room for them (bel
 | View one, read its history | §3.2 |
 | Read the form dictionary of any form | §3.2 |
 | Read the activity's notes, write notes, withdraw their own | §3.2 |
-| Change submissions: edit, move, split, delete, restore, decide conflicts | Decided with build step 4: the reviewer role, or a role of its own |
+| Change submissions: edit, move, split, delete, restore, decide conflicts | The owner's question at build step 4. Engineering recommends the reviewer role, since correcting includes finding (N9) |
 
 Notes need no separate right: writing them is part of the reviewer role (engineering default, 2026-12-03, not
 objected to by the owner).
 
 **The access check** (engineering, 2026-12-03). One service decides, and every v2 route that touches an activity's
 submissions asks it; no route decides on its own.
-- It takes the caller's user id, the action, the activity and the place the request concerns, and reads the role lines
-  current at the request's time. The place is unused until area-limited lines exist.
+- It takes the caller's user id and whether they are an admin, the action, the activity and the place the request
+  concerns, and reads the role lines current at the request's time. The web layer reads the first two from
+  `ApiCaller`; the check itself depends on no web type. The place is unused until area-limited lines exist.
 - It caches nothing, so a line ended takes effect at the next request, as v2 already reads the account's authority
   from the database on every request ([api-v2.md, Authentication](../../agent-context/api-v2.md#authentication)).
 - For one submission (view, history, notes), the activity is the submission's own, from its stored placement. An
   unknown id answers 404 `not-found`; a known one outside the caller's lines answers 403 `forbidden`.
-- For a search, the activity is required and checked first (§3.1); the check also gives the search its access
-  filter, so that once lines can be limited to places, the search narrows by them without a second decision.
+- For a search, the check gives the caller's scope: the activities their current lines cover, and later the places.
+  The search intersects its filters with it (§3.1), so a filter outside it matches nothing and a caller with no line
+  gets an empty page, without a 403. Once lines can be limited to places, the search narrows by them without a second
+  decision.
 - A submission whose stored activity names no activity has no reviewers: no one can view it through v2.
 
 **Admins** (engineering, 2026-11-25, kept). An admin, an account with `ROLE_ADMIN`, writes and ends role lines.
@@ -760,7 +767,11 @@ and note names a person who held a role in that activity.
 | `ended_by_user_id`, `ended_at`, `end_reason` | Who ended it, when and why; null until then |
 
 - **No overlap:** an exclusion constraint (`btree_gist`) refuses two lines of the same user, role and activity that
-  cover a common moment, so ending a line always ends that access.
+  cover a common moment, so ending a line always ends that access. When area lines arrive, the constraint gains the
+  line's scope, so that one user may review two areas of one activity at once.
+- **`btree_gist`** is a trusted extension since PostgreSQL 13, which a role with `CREATE` on the database may create;
+  the migration role already creates schemas. The build verifies it on the staging clone, and the release rehearsal
+  again; if it cannot be created, the build stops and reports.
 - **The past is never rewritten:** a guard trigger refuses any delete, and any update other than the one end, which
   may only move `valid_to` earlier and never before the transaction's time. Ending a line not yet started leaves it
   never current (`valid_to` = `valid_from`).
@@ -773,7 +784,7 @@ and note names a person who held a role in that activity.
 | `GET /api/v2/role-lines` | An admin: every line, filtered by `user`, `activity`, `role`, `currentAt`; anyone else: their own lines only (another `user` answers 403) | A page of lines, newest first |
 | `GET /api/v2/role-lines/{id}` | An admin, or the line's user | The line, with `ETag` |
 | `POST /api/v2/role-lines` | An admin; `Idempotency-Key` (a create, [api-v2.md](../../agent-context/api-v2.md#changing-requests)) | 201 with `Location` and `ETag: "0"`; 409 `role-line-overlaps` naming the line it overlaps; 422 `validation-failed` for an unknown user or activity, or `validTo` not after `validFrom` |
-| `POST /api/v2/role-lines/{id}:end` | An admin; `If-Match`, `Idempotency-Key`, `reason`, optional `at` (default now) and `dryRun` | The line at version 1; 409 `role-line-ended` when it has already stopped |
+| `POST /api/v2/role-lines/{id}:end` | An admin; `If-Match`, `Idempotency-Key`, `reason`, optional `at` (default now) and `dryRun` | The line at version 1; 422 `role-line-ended` when it has already stopped, a final state |
 
 A line's representation names the user and the activity as `{id, name}` and `{id, code, name}`, never a login.
 Activation: the switch `role-lines` (§12), which may go on before gate A so that the admin writes the reviewer lines
