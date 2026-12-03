@@ -1,8 +1,9 @@
 # Submission review
 
-The words for searching, checking and changing the submissions of any form after phones send them, and for who may
-do it. Status: LIVING. Adopted for the first build (engineering, 2026-11-25), with the owner's answers of
-2026-11-25.
+The words for searching, checking and changing the submissions of any form after phones send them. Status: LIVING.
+Adopted for the first build (engineering, 2026-11-25), with the owner's answers of 2026-11-25; the words of searching
+and reading revised on 2026-12-03, with build step 3's design. Who may do it is access: its words are in [access
+scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check).
 
 - **Arabic** in brackets is proposed; to confirm with operations before any Arabic document or screen uses it.
 - **English** labels, states and codes appear verbatim in operations' Arabic documents (owner, 2026-11-19).
@@ -32,8 +33,13 @@ An organized piece of field work, such as a yearly campaign, with its forms, tea
 _Avoid_: campaign as a model word (it is the organization's label for its yearly activities), project
 
 **Team** and **org unit**:
-A team is a group of users who work together; its team form grants drive its phones. An org unit is a place in
-DataRun's hierarchy of areas, such as a district or a village. API: `team`, `orgUnit`.
+A team is a group of users who work together; its team form grants drive its phones. An org unit is a node of
+DataRun's hierarchy of places, such as a district or a village (`org_unit`): today, every place is one. API: `team`.
+
+**Place** (المكان):
+Where a submission's work happened: a place on DataRun's place map, named by its id. Today every place is an org
+unit, and a submission's place is its subject in the feed (`subject_id`). API: `place`.
+_Avoid_: location, village (one activity's level), org unit in new API names (today's table, not the model's word)
 
 **Submission** (استمارة مرسلة):
 One filled form sent from a phone: its values, its rows and its placement, known by a permanent id.
@@ -68,8 +74,9 @@ _Avoid_: location, owner, village (one activity's org-unit level, which names no
 A team's work in one org unit for one activity. An org unit can have assignments of two teams.
 
 **Area** (منطقة):
-An org unit with everything under it: a search filter now, a scope later. API: `area`; `orgUnit` filters one org
-unit only.
+A place with every place under it, on the place map as it is now: a search filter now. Reviewers limited to an area
+come later, on decision B's area lines ([access scope](../access-scope/CONTEXT.md)). API: `area`; `place` filters one
+place only.
 
 **Entry**:
 One line of an activity's list, such as a household, belonging to one org unit (a Reference entry today). A row's
@@ -83,11 +90,22 @@ API: `entriesOutsidePlacement`; problem `entry-outside-placement`.
 ### Searching and reading
 
 **Search** (بحث):
-Listing one form's submissions by activity, team, assignment, org unit, area, created and entered times, open
-conflict, or a field's value; deleted ones only on request. A field or entered-time filter also needs a team, an
-assignment, an org unit, a small area or a short created range. API: `GET /api/v2/submissions`;
-`POST /api/v2/submissions:search`; `showDeleted`.
-_Avoid_: find, query, filter (as the name of the action)
+Listing one activity's submissions, of one form or all, by team, place or area, created time and creator, and by
+field values, inside repeated rows too; deleted ones only on request. It reads the feed, so it shows each submission
+as of `asOf`. A condition other than an equality also needs an equality, a team, a place, the creator, a small area or
+a short created range. API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
+_Avoid_: find, query, filter (as the name of the action), browse
+
+**Condition** (شرط):
+One test of a field's value in a search: a field id, an op and a value, references by id. Conditions on fields of
+the same repeating section hold in the same row; a nested section's in a row under it. API: `where[]`, each
+`{field, op, value}`.
+_Avoid_: filter (a search's placement and time members), predicate, clause, criterion
+
+**Creator** (المُنشئ):
+The user who first sent a submission, by user id (`created_by_user_id`), as the feed publishes it; for a split-off,
+the source's creator. Empty for the submissions migrated from MongoDB. API: `creator`, as `{id, name}` in answers.
+_Avoid_: author (a note's), owner, collector as an API name
 
 **Created**:
 When the server stored the submission, `data_submission.created_date`: an upload's receipt, a go-live release's
@@ -95,22 +113,30 @@ time, or a split-off's split time. API: `createdFrom`, `createdTo`; in the feed 
 _Avoid_: received (it is not the first receipt for releases and split-offs)
 
 **Entered**:
-When the form was filled on the phone: the start and end times the phone recorded. API: `enteredFrom`,
-`enteredTo`; in the feed `entered_start_at`, `entered_end_at`.
+When the form was filled on the phone: the start and end times the phone recorded. API: `enteredStart`,
+`enteredEnd` in answers (no filter yet); in the feed `entered_start_at`, `entered_end_at`.
 
 **View** (عرض):
-Reading one submission: its current state, typed by its form version, its version as the `ETag`, whether it has an
-open conflict, and its note count. API: `GET /api/v2/submissions/{id}`.
+Reading one submission: its current state from the journal's head, its values exactly as the feed publishes them
+(references as ids, their names beside), its version as the `ETag`, whether it has an open conflict, and its note
+count. API: `GET /api/v2/submissions/{id}`.
 _Avoid_: open, head
 
 **Form dictionary**:
-A form version's fields and sections by id, with names, labels, value types and option codes.
-API: `GET /api/v2/forms`; `forms/{id}/versions/{number}`. The feed publishes the same as streams.
+A form version's sections, fields and option sets by id, with names, labels, value types and option codes. One
+builder makes it for the API and for the feed's dictionary tables, so both hold the same records.
+API: `GET /api/v2/forms`; `forms/{id}/versions/{number}`.
 
 **Note** (ملاحظة):
-A written remark on a submission or one of its rows, with its author and time. It changes no data, makes no
-revision and never causes a conflict. API: `submissions/{id}/notes`.
+A reviewer's written remark on a submission or one of its rows, with its author's user id and the time, read by every
+reviewer of the activity. It is never edited or deleted, changes no data, makes no revision and never causes a
+conflict. API: `submissions/{id}/notes`.
 _Avoid_: comment, query, feedback (a part of the work, not an object)
+
+**Withdraw** (a note) (سحب):
+What a note's author does to take it back, with a reason. The note stays, with its text, marked withdrawn.
+API: `:withdraw`; `withdrawn`.
+_Avoid_: delete, retract, hide, edit
 
 **History** (سجل التعديلات):
 A submission's changes in order, each shown as who did what, when and why, and what changed.
@@ -131,7 +157,8 @@ API: `operations[]`, each with `op`.
 _Avoid_: operation alone where it could mean the operations team; long-running work is a job
 
 **Reason** (السبب):
-Why a person made an edit, move, split, delete, restore or conflict decision, in their own words. It is required,
+Why a person made an edit, move, split, delete, restore or conflict decision, withdrew a note, or ended a role line,
+in their own words. It is required,
 kept with the change, and never logged or repeated in an error. API: `reason`.
 _Avoid_: note, comment, justification, cause (a code the server assigns). A coded reason, if ever added, is
 `reasonCode`.
@@ -231,18 +258,10 @@ _Avoid_: reject, approve, dismiss, ours, theirs
 
 ### Who may do what
 
-**Access grant** (منح صلاحية):
-One permission on one scope, given to one user by an admin. A revoked grant is kept. Access grants never drive
-phones, and admins hold no permission they have not granted themselves. API: `access-grants`.
-_Avoid_: grant alone, authority (Spring's roles), role, team form grant (phone-facing, such as `EDIT_SUBMISSIONS`)
-
-**Permission** (صلاحية):
-What a grant allows; one for each part of the work: `submissions.view` (monitoring), `submissions.viewHistory`
-(auditing and reviewing), `submissions.change` (making changes), `submissions.addNotes` (feedback).
-_Avoid_: correction permission, `CORRECT_SUBMISSIONS`
-
-**Scope** (نطاق):
-What a grant covers: an activity, always; later also an area, a form or a team.
+Access is the access model's, and its words are in [access scope's glossary](../access-scope/CONTEXT.md): a **role
+line** gives a user a role in an activity, from a time until a time; a **reviewer** holds a current role line with
+role `REVIEWER`; the **access check** decides every request. The activity's reviewers are who searches, views and
+writes notes; what they may change is decided with build step 4 (spec §8).
 
 ### Engineering words
 
@@ -288,8 +307,8 @@ Operations never see these: they see history and "deleted".
 | reconcile, reconciliation (for a change to submissions) | An activity's form; in the feed, reconcile is the publisher's catch-up | edit (a typo); adjustment (a later difference) |
 | exclude | A lists state | delete (submissions), remove (rows) |
 | review status, approve, reject, validate (as a verdict) | No approval workflow; `APPROVE_SUBMISSIONS` is a team form grant | a note; delete; a mark (not built) |
-| authority, grant (alone) | Spring's roles; team form grants drive phones | permission, access grant, team form grant |
-| office, office user, the room (as an actor) | Names no role and no permission | "a user with `submissions.change`" |
+| authority, grant (alone), access grant, permission | Spring's roles; team form grants drive phones; the 2026-11-25 design's grants are replaced by role lines | role line, reviewer, team form grant |
+| office, office user, the room, the operations room (as an actor) | Names no one: the room is the holders of an activity's reviewer lines | "the activity's reviewers" |
 | status (alone) | Several meanings | progress status, deleted, a conflict's state |
 | received | Not the first receipt for releases and split-offs | created |
 | v1, v2 for revisions; version (alone, in prose) | API versions and form versions | revision 3; form version 32 |
@@ -300,6 +319,7 @@ Operations never see these: they see history and "deleted".
 | update, change (as the request's name) | Both mean any revision | edit |
 | revise | مراجعة means both review and revision | edit |
 | find, query, open | A database word; a clinical data workflow | search, view |
+| org unit (in new API names), location | Today's table and DHIS2's word; the model's word is place | place, area |
 | sync point | An earlier draft's word for the same thing | base version |
 | translation (for reading stored submissions) | Means label translations in DataRun | submission normalizer; normalize, normalized |
 | bulk | The legacy upload route | batch |
