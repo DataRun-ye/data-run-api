@@ -77,7 +77,7 @@ Every role line names one activity, and a reviewer's work stays inside it. The w
 
 | Avoid | Why | Say instead |
 | --- | --- | --- |
-| grant, access grant | Team form grants drive phones; the earlier design's grants were feature-local and undated | role line; end a line |
+| grant, access grant | Team form grants drive phones; the earlier design's grants were feature-local | role line; end a line |
 | permission (as a stored thing) | What is stored is a role; what a role allows is defined in code | role; "a reviewer may …" |
 | authority | Spring's `ROLE_ADMIN` and `ROLE_USER` | role (the access model's); admin |
 | binding, assignment (for a role) | Another product's word; DataRun's assignment is a team's work in a place | role line |

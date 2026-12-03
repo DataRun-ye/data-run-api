@@ -80,7 +80,7 @@ history shows lineage, and the base version comes from the journal.
 
 **C6. Access.** Today only the admin role changes submissions, and it also changes users, teams and forms;
 team form grants drive phones. So: who may review an activity is access, decided on the server by DataRun's access
-model from dated role lines by ids, apart from team form grants (§8); an admin reviews only through a role line of
+model from role lines by ids, apart from team form grants (§8); an admin reviews only through a role line of
 their own.
 
 ## 2. Requirements
