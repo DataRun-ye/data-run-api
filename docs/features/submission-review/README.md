@@ -2,7 +2,8 @@
 
 Status: build step 2 is released: the submission lock, and conflict detection behind its switch, since 6.5.7; the
 deleted-copy rule and the exact read of the stored document since 6.5.8. Switched on, detection passed a live check on
-staging on 2026-11-27. Steps 3 to 7 are designed, not built. The v2 conventions it uses are on `develop`
+staging on 2026-11-27. Steps 3 to 7 are designed, not built; step 3 was designed again on 2026-12-03. The v2
+conventions it uses are on `develop`
 ([api-v2.md](../../agent-context/api-v2.md)), and the revision journal that records its changes is in production
 since 6.5.6.
 
@@ -19,8 +20,10 @@ revision with who, when and why. The admin's tools use the v2 API first; a scree
 | [CONTEXT.md](CONTEXT.md) | The glossary: the words this feature uses, their API spellings, and the words it avoids. New code and docs use these words. |
 | [spec.md](spec.md) | The specification: review cases, constraints, requirements, capabilities, move and split, invariants, concurrency, conflicts, permissions, API conventions, and the use of the journal and the feed. |
 
-Related: the [submission feed](../submission-feed/README.md), through which changes reach downstream analytics, and
-the revision journal in [active-production-interface.md](../../agent-context/active-production-interface.md).
+Related: the [submission feed](../submission-feed/README.md), DataRun's current-state read model, which publishes
+every change for DataRun's reporting and which search reads; [access scope](../access-scope/CONTEXT.md), whose role
+lines say who reviews an activity; and the revision journal in
+[active-production-interface.md](../../agent-context/active-production-interface.md).
 
 There are no ADRs. An ADR records only what a spike settled (engineering rule), and this feature has no spike: its
 risks are tested as invariants (spec §5), and search is measured at scale in build step 6.
@@ -34,7 +37,8 @@ What each step proves is in [spec.md §12](spec.md#12-build-order-and-activation
    `develop`), and the write direction back to stored places.
 2. Upload-path safety, in its own release: the submission lock first; conflict detection shipped switched off; the
    ETL's split re-attribution.
-3. Reading: access grants, search, view, history, the form dictionary, notes.
+3. Reading: reviewer role lines and the access check, search on the feed's tables, view, history, the form
+   dictionary, notes.
 4. Changes inside one submission: edits, delete and restore, conflict decisions, validation, dry run, the journal
    changeset.
 5. Move and split.
@@ -60,5 +64,5 @@ Deployment and activation are separate. Nothing is on by default, and each gate 
 
 ## Later, by need
 
-Marks as data; `addRow`; creating a submission through the API; area, form and team scopes; a server-owned read
-model for search; the operations screen, with its browser login.
+Marks as data; `addRow`; creating a submission through the API; reviewers limited to an area, on decision B's lines;
+more search filters; the operations screen, with its browser login.
