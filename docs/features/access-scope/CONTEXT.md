@@ -1,0 +1,89 @@
+# Access scope
+
+The words of DataRun's access model: who may do what, where, and since when. Status: LIVING. Started on 2026-12-03
+with the model's first built slice, role lines, which submission review needs ([its spec, §8](../submission-review/spec.md#8-access-who-may-review)).
+It holds only the words that slice uses. Decision B's words (area line, village line, named list, the dated place
+map, removal markers) join with the slices that build them, together with this feature's specification and ADRs.
+
+- The access model is the server's, authoritative, and apart from anything a phone shows (owner, 2026-11-30, N49).
+  Access derives from dated lines by ids (owner, 2026-12-01, decision B).
+- **Arabic** in brackets is proposed; to confirm with operations before any Arabic document or screen uses it.
+  **English** labels and codes appear verbatim in operations' Arabic documents.
+- **API** gives the v2 spelling where a term has one.
+- Words shared with [submission review](../submission-review/CONTEXT.md) mean the same in both: activity, team,
+  place, area, submission.
+
+## Language
+
+**Access model** (نموذج الصلاحيات):
+The server's record of who may do what, where, and since when, kept apart from the phones' work interface and
+decided only on the server. It is built in slices; role lines are the first.
+_Avoid_: permissions system, security (Spring's configuration)
+
+**Line** (سطر):
+One dated fact the admin writes in the access model, naming everything by id: valid from a time, until a time or
+open-ended. Access derives from the lines current at the time of a request. A line is never deleted, and its past
+is never rewritten: ending it sets when it stops.
+_Avoid_: record, row, entry (a list entry), rule
+
+**Role line** (سطر دور):
+A line that gives one user one role in one activity, from a time and until a time or open-ended. At most one role
+line of the same user, role and activity covers any moment. API: `role-lines`; members `user`, `role`, `activity`,
+`validFrom`, `validTo`.
+_Avoid_: grant, access grant (the 2026-11-25 design's word; grant also names team form grants), role binding, role
+assignment (an assignment is a team's work in a place), membership (a team's), permission (as a stored thing)
+
+**Role** (دور):
+What a role line lets its holder do, defined by DataRun in code, never configured. One role exists: reviewer.
+API: `role`, an enumeration in UPPER_SNAKE.
+_Avoid_: authority (Spring's `ROLE_ADMIN` and `ROLE_USER`), group, profile
+
+**Reviewer** (مُراجِع):
+A user who holds a current role line with role `REVIEWER` in an activity: they search that activity's submissions,
+view them, read their history and the form dictionary, and write notes. What reviewers may change arrives with
+submission review's changes (its spec, §8). The holders of an activity's current reviewer lines are that activity's
+reviewers. API: `REVIEWER`.
+_Avoid_: the operations room, the office, operations (as an actor: none is an entity); review status (not built)
+
+**Valid from**, **valid to**:
+When a line starts to apply, and when it stops: from that instant up to, but not including, the end. A line with no
+end applies until it is ended. API: `validFrom`, `validTo` (RFC 3339 UTC instants).
+_Avoid_: start date, end date, expiry
+
+**Current**:
+A line is current at a moment when it has started and not yet stopped. Every access decision reads the lines current
+at the request's time; ending a line therefore takes effect at the next request.
+_Avoid_: active, live (a submission's word), enabled
+
+**End** (a line) (إنهاء):
+Set when a line stops: now, or a later moment before its end. Never earlier than the time of the request, so who could
+do what in the past stays true. Ending a line that has not started leaves it never current. API: `:end`.
+_Avoid_: revoke, delete, expire (reaching `validTo` on its own), disable
+
+**Access check** (التحقق من الصلاحية):
+The one server path that decides whether the caller of a request may do an action in an activity, from their current
+lines. Every v2 route that touches an activity's submissions asks it, and nothing else decides. It already takes the
+place a request concerns, which today's role lines do not limit.
+_Avoid_: guard (a database rule in DataRun), filter, policy engine, authorization (alone)
+
+**Admin**:
+An account with Spring's `ROLE_ADMIN` authority. The admin writes and ends role lines, and holds no role in any
+activity unless a role line of their own gives it.
+_Avoid_: superuser, administrator role (no such role exists in the access model)
+
+**Activity**, as the access model uses it:
+Every role line names one activity, and a reviewer's work stays inside it. The word's meaning is submission review's
+([Activity](../submission-review/CONTEXT.md#what-is-reviewed)).
+
+## Words to avoid
+
+| Avoid | Why | Say instead |
+| --- | --- | --- |
+| grant, access grant | Team form grants drive phones; the earlier design's grants were feature-local and undated | role line; end a line |
+| permission (as a stored thing) | What is stored is a role; what a role allows is defined in code | role; "a reviewer may …" |
+| authority | Spring's `ROLE_ADMIN` and `ROLE_USER` | role (the access model's); admin |
+| binding, assignment (for a role) | Another product's word; DataRun's assignment is a team's work in a place | role line |
+| revoke, delete (a line) | The past is kept, and a line only stops | end |
+| active (a line) | Live and enabled already mean other things | current |
+| the operations room, the office (as an actor) | Names no one: the room is the holders of an activity's reviewer lines | the activity's reviewers |
+| scope (alone) | Decision B's lines will each have one; alone it names nothing | activity; later, an area line or a named list |
