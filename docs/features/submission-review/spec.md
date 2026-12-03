@@ -884,6 +884,9 @@ DataRun publishes data only through the feed (owner, 2026-12-01).
   stays `updated`. New goldens per phone contract cover copies after each server-side action, copies refused after a
   move, copies without row ids, detection errors, and held and practice uploads (unaffected).
 - **Derived tables.** The load is small: about 800 changes a day, against the ETL's capacity of about 40,000 an hour.
+- **The feed.** Search reads it (§3.1), so it gains a second reader inside DataRun beside reporting, and its tables
+  gain search indexes that its publisher maintains; their cost is measured in step 3. The contract's columns do not
+  change; its evolution rules protect search as they protect reporting.
 - **Privacy.** Logs carry ids, versions, commands and counts only; problems never repeat a value or a reason.
 - **v1.** The v1 admin delete retires as its own step (§12). `/objects` keeps its answer to old apps until they
   retire.
