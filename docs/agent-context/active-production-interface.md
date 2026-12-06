@@ -695,7 +695,11 @@ voids, delete markers) belongs to the projector work, not to this runtime.
     outermost exception type and SQLState (a fingerprint taken from the line's
     arguments before they are dropped): `Request GET /api/v1/... failed
     with 500 (error.http.500): DataIntegrityViolationException <
-    PSQLException, SQLState 23505, at ..., request <id>`. Any other error
+    PSQLException, SQLState 23505, constraint uk_..., at ..., request <id>`;
+    the constraint is the refusing rule's name when the database gives one, a
+    key, a check, or one of the journal's guard triggers, which raise their
+    refusals under their own names (`submission_revision_append_only`,
+    `submission_revision_no_gap`). Any other error
     (4xx), an unreadable body included, is an INFO line: `Request POST
     /api/v1/dataSubmission/bulk answered 400 (error.http.400):
     HttpMessageNotReadableException < JsonParseException, request <id>`. Both

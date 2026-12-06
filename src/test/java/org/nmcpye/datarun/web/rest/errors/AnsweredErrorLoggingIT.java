@@ -76,7 +76,8 @@ class AnsweredErrorLoggingIT {
         assertThat(fault.getLevel()).isEqualTo(Level.ERROR);
         assertThat(fault.getFormattedMessage()).matches("Request GET /api/exception-translator-test/database-failure "
             + "failed with 500 \\(error\\.http\\.500\\): DataIntegrityViolationException < PSQLException, "
-            + "SQLState 23505, at ExceptionTranslatorTestController\\.databaseFailure:\\d+( < \\w+\\.\\w+:\\d+)*"
+            + "SQLState 23505, constraint uk_test_name, "
+            + "at ExceptionTranslatorTestController\\.databaseFailure:\\d+( < \\w+\\.\\w+:\\d+)*"
             + REQUEST_ID);
         assertThat(fault.getThrowableProxy()).as("no exception, whose message quotes the row").isNull();
         assertThat(errorReportingWithoutValues.execute(asSentryEvent(fault), new Hint()).getMessage().getFormatted())

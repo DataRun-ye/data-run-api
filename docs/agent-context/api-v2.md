@@ -56,7 +56,8 @@ all of them.
   missing precondition; 5xx server faults.
 - Every answer is one log line: INFO for 4xx, ERROR for 5xx, with method,
   route pattern, status, code, exception types (for a 5xx 6.5.5's
-  `FailureShape`: types, SQLState, first application frames) and request id,
+  `FailureShape`: types, SQLState, the constraint or guard the database
+  named, first application frames) and request id,
   and nothing the client sent. The ERROR line takes `ExceptionTranslator`'s
   arguments in the same order, so GlitchTip groups v2 faults by the same
   fingerprint (route, outermost type, SQLState).
