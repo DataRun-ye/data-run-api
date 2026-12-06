@@ -8,7 +8,8 @@ Status: LIVING
 enforces them; change both together. Facts and line numbers were read from `develop` at `844d91b9` on 2026-11-26,
 except the client route use rows (`clientrouteuse` under New Code, and the app version row under Client Contracts),
 read from `feat/client-route-use` on 2026-12-01, the login-as-identity row, read from `feat/submission-actor-ids`
-on 2026-12-01, and the journal's head reader, read from `feat/journal-head-seam` on 2026-12-06.
+on 2026-12-01, and the journal's head reader and the old readers' current state, read from `feat/journal-head-seam` on
+2026-12-06.
 Package names are relative to `org.nmcpye.datarun`.
 
 ## Kinds
@@ -39,7 +40,7 @@ Package names are relative to `org.nmcpye.datarun`.
 | --- | --- | --- |
 | `analytics.tall_canonical`, `analytics.events`, `analytics.dim_*`, `etl_runs` | [`etl`](../../src/main/java/org/nmcpye/datarun/etl/): the tall and events writers, their transformers, the dimensions | `etl` is also, for now, the home and name of the outbox's claim loop (Transitional) |
 | schema `pivot`, `analytics.pivot_manifest`, `analytics.canonical_element_config` | [`etl/pivot`](../../src/main/java/org/nmcpye/datarun/etl/pivot/), [`PivotController`](../../src/main/java/org/nmcpye/datarun/web/rest/v1/PivotController.java) | per-form views over tall, admin route |
-| the outbox's `payload`, a copy of `form_data` | written by [`DefaultDataSubmissionService.java:215`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/DefaultDataSubmissionService.java#L215) | no code reads it: the claim loads it ([`OutboxClaimReader.java:105`](../../src/main/java/org/nmcpye/datarun/outbox/repository/OutboxClaimReader.java#L105)), and the ETL re-reads the submission ([`EventProcessorServiceImpl.java:63`](../../src/main/java/org/nmcpye/datarun/etl/service/impl/EventProcessorServiceImpl.java#L63)) |
+| the outbox's `payload`, a copy of `form_data` | written by [`DefaultDataSubmissionService.java:215`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/DefaultDataSubmissionService.java#L215) | no code reads it: the claim loads it ([`OutboxClaimReader.java:105`](../../src/main/java/org/nmcpye/datarun/outbox/repository/OutboxClaimReader.java#L105)), and the ETL reads the submission's current state ([`EventProcessorServiceImpl.java:56`](../../src/main/java/org/nmcpye/datarun/etl/service/impl/EventProcessorServiceImpl.java#L56)) |
 | `canonical_element` | [`CanonicalElement`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/CanonicalElement.java), [`CanonicalElementRepository`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/repository/CanonicalElementRepository.java), [`MetadataUpsertService`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/repository/MetadataUpsertService.java), [`jpa/datatemplategenerator`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplategenerator/) with `TemplateElement`, `SemanticType`, `DataType` | only the ETL and the pivots read it; publishing a form version writes it in the same call ([`DataTemplateInstanceServiceImpl.java:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144)) |
 | `error_event` | none since 6.5.5 | table only |
 | `canonical_element_anchor`, `outbox_event` | none | tables only |
@@ -74,6 +75,15 @@ retention step (C3). Whether the outbox should exist beside the journal at all i
 | Configuration | `assignment`, `team` (team form grants in `form_permissions`), `team_user`, `team_managed_teams`, `org_unit`, `ou_level`, `org_unit_group*`, `activity`, `project` | [`jpa/assignment`](../../src/main/java/org/nmcpye/datarun/jpa/assignment/), [`jpa/team`](../../src/main/java/org/nmcpye/datarun/jpa/team/), [`jpa/orgunit`](../../src/main/java/org/nmcpye/datarun/jpa/orgunit/), `jpa/orgunitgroup`, `jpa/orgunitgroupset`, `jpa/oulevel`, [`jpa/activity`](../../src/main/java/org/nmcpye/datarun/jpa/activity/), `jpa/project` | none (gap 4) | all |
 | Accounts, access scope | `app_user`, `app_authority`, `app_user_authority`, `refresh_token`, `user_group`; the access snapshot built per request | [`jpa/user`](../../src/main/java/org/nmcpye/datarun/jpa/user/), `jpa/userauthority`, `jpa/userrefreshtoken`, `jpa/usegroup`, [`security`](../../src/main/java/org/nmcpye/datarun/security/), [`jpa/accessfilter`](../../src/main/java/org/nmcpye/datarun/jpa/accessfilter/), `userdetail`, `jpa/migration` | identity: [`ApiCaller`](../../src/main/java/org/nmcpye/datarun/web/v2/caller/ApiCaller.java), through its seam (conflict detection also reads `CurrentUserDetails`, listed under Exceptions); the v2 chain resolves the token with `DomainUserDetailsService`. Scope: none (gap 4) | `CurrentUserDetails`, `SecurityUtils`, `AssignmentFormAccessService`, `UserAccessService` and its filters |
 | Generic internals | none of their own | [`jpa/common`](../../src/main/java/org/nmcpye/datarun/jpa/common/), `common` (entity bases, `IdentifiableObjectService` family), `common.enumeration`, `common.repository`, `common.translation`, [`jpa/auditing`](../../src/main/java/org/nmcpye/datarun/jpa/auditing/), `service` | none | all |
+
+The old readers read current state through the journal too. The old ETL reads a submission through
+[`CurrentSubmissionReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/CurrentSubmissionReader.java),
+old code beside the repository: by the phone's uid, its head from `SubmissionHeadReader` in the stored terms (form
+version and placement by uid), and from `data_submission` only its record
+([`SubmissionRecord`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/SubmissionRecord.java)):
+the facts fixed at creation, and the last modifier's login, the one state column it still reads from the row, which the
+journal does not record (the ETL writes it to `analytics.events.last_modified_by`). Retiring code takes no dependency
+on the journal's reader (rule a): the adapter is the system of record's.
 
 Where today's seams serve new code poorly:
 

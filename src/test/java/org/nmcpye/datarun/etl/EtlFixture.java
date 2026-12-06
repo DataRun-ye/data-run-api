@@ -94,25 +94,45 @@ final class EtlFixture {
         return submissionWithFormData(uid, templateUid, formData(uid, members));
     }
 
-    /** A submission whose form data is given as JSON. */
+    /**
+     * A submission whose form data is given as JSON, with the baseline of its row in the journal, as every stored
+     * submission has a revision: the ETL reads its current state from its head.
+     */
     long submissionWithFormData(String uid, String templateUid, String formData) {
-        return tx.execute(status -> jdbc.queryForObject("""
-                INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
-                                             assignment_uid, activity_uid, team_uid, org_unit_uid, status,
-                                             form_data, lock_version, created_by, created_date,
-                                             last_modified_by, last_modified_date, deleted)
-                VALUES (:id, :uid, :template, :version, 1, 'etlAssign01', 'etlActiv001', 'etlTeam0001',
-                        'etlOrgUn001', NULL, CAST(:formData AS jsonb), 0, 'etl-test', now(),
-                        'etl-test', now(), false)
-                RETURNING serial_number
-                """,
-            new MapSqlParameterSource()
-                .addValue("id", submissionId(uid))
-                .addValue("uid", uid)
-                .addValue("template", templateUid)
-                .addValue("version", TEMPLATE_VERSION)
-                .addValue("formData", formData),
-            Long.class));
+        return tx.execute(status -> {
+            Long serial = jdbc.queryForObject("""
+                    INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
+                                                 assignment_uid, activity_uid, team_uid, org_unit_uid, status,
+                                                 form_data, lock_version, created_by, created_date,
+                                                 last_modified_by, last_modified_date, deleted)
+                    VALUES (:id, :uid, :template, :version, 1, 'etlAssign01', 'etlActiv001', 'etlTeam0001',
+                            'etlOrgUn001', NULL, CAST(:formData AS jsonb), 0, 'etl-test', now(),
+                            'etl-test', now(), false)
+                    RETURNING serial_number
+                    """,
+                new MapSqlParameterSource()
+                    .addValue("id", submissionId(uid))
+                    .addValue("uid", uid)
+                    .addValue("template", templateUid)
+                    .addValue("version", TEMPLATE_VERSION)
+                    .addValue("formData", formData),
+                Long.class);
+            baseline(jdbc, "s.id = :id", Map.of("id", submissionId(uid)));
+            return serial;
+        });
+    }
+
+    /**
+     * The baseline of each submission matching {@code where} (a condition on {@code data_submission s}): its row's
+     * state as its first revision, as the journal's first migration recorded every submission stored before it.
+     */
+    static void baseline(NamedParameterJdbcTemplate jdbc, String where, Map<String, ?> params) {
+        jdbc.update("""
+                INSERT INTO journal.submission_revision (submission_id, version, kind, command, actor_system, form_data,
+                                                         metadata)
+                SELECT s.id, s.lock_version, 'BASELINE', 'MIGRATION', 'MIGRATION', s.form_data,
+                       journal.submission_revision_metadata(s)
+                FROM data_submission s WHERE %s""".formatted(where), params);
     }
 
     static String submissionId(String uid) {

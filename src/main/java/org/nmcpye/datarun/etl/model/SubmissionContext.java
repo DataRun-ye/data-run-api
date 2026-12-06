@@ -11,7 +11,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * DTO for {@link org.nmcpye.datarun.jpa.datasubmission.DataSubmission}
+ * What the ETL's outputs key and stamp one submission's rows with, from its current state
+ * ({@link org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader}).
  */
 @Getter
 @Setter

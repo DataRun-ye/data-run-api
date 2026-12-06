@@ -232,6 +232,9 @@ class EtlThroughputIT {
                             .addValue("template", TEMPLATE)
                             .addValue("formData", EtlFixture.formData(uid, members)));
                 }
+                EtlFixture.baseline(jdbc, """
+                        s.created_by = 'etl-test' AND NOT EXISTS (SELECT 1 FROM journal.submission_revision r
+                                                                  WHERE r.submission_id = s.id)""", Map.of());
                 jdbc.update("""
                         INSERT INTO outbox (submission_id, submission_serial_number, submission_uid, topic, payload,
                                             event_type, status, attempt, created_at)
