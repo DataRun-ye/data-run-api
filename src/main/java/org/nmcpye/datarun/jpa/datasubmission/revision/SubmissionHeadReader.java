@@ -48,12 +48,18 @@ public class SubmissionHeadReader {
                             ORDER BY x.version DESC
                             LIMIT 1) r""";
 
-    /** The versions of the heads of the submissions named, from the primary key alone. */
-    private static final String VERSIONS = """
-        SELECT r.submission_id, max(r.version) AS version
-        FROM journal.submission_revision r
-        WHERE r.submission_id IN (:ids)
-        GROUP BY r.submission_id""";
+    /**
+     * The versions of the heads of the submissions named, from the primary key alone: the same lookup as
+     * {@code HEADS}, one probe each. Package-private so that its plan is checked as sent.
+     */
+    static final String VERSIONS = """
+        SELECT r.submission_id, r.version
+        FROM unnest(ARRAY[:ids]::varchar[]) AS named(submission_id)
+        CROSS JOIN LATERAL (SELECT x.submission_id, x.version
+                            FROM journal.submission_revision x
+                            WHERE x.submission_id = named.submission_id
+                            ORDER BY x.version DESC
+                            LIMIT 1) r""";
 
     /**
      * A submission's head: its newest revision, with the state it records.
