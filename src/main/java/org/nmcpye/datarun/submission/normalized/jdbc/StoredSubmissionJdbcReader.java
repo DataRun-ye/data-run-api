@@ -1,8 +1,8 @@
 package org.nmcpye.datarun.submission.normalized.jdbc;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionHeadReader;
 import org.nmcpye.datarun.submission.normalized.StoredSubmission;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -18,17 +18,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Reads stored submissions at their head (their newest revision in the journal), by id or in batches, for the feed's
- * publisher, its reconcile and its agreement harness: the one read seam over {@code data_submission} and the journal.
- * The configuration tables they name are read by their own seams: the form by {@link FormDefinitionJdbcReader}, the
- * placement by {@link PlacementJdbcResolver}. Read-only; it opens no transaction of its own, so it reads in the
- * caller's, through the template it is given.
+ * publisher, its reconcile and its agreement harness: the one read seam over stored submissions for them. The heads
+ * come from the journal's own read of them ({@link SubmissionHeadReader}); this reader adds what a revision leaves out,
+ * from the submission's record in {@code data_submission}. The configuration tables they name are read by their own
+ * seams: the form by {@link FormDefinitionJdbcReader}, the placement by {@link PlacementJdbcResolver}. Read-only; it
+ * opens no transaction of its own, so it reads in the caller's, through the template it is given.
  *
  * <p>A head is the revision's state ({@code form_data} as text, its version, its deleted flag, its pinned form version
- * and placement, the time of its change), with what a revision leaves out read from {@code data_submission}: the form,
- * the entry times, the creation time and the creator.</p>
+ * and placement, the time its state was reached), with what a revision leaves out read from {@code data_submission}:
+ * the form, the entry times, the creation time and the creator. No write changes those after creation, so they are
+ * read after the heads, in a statement of their own.</p>
  *
  * <p><b>Ids, not uids.</b> A submission names its form ({@code data_submission.template_uid}), its pinned version
  * (the revision's {@code template_version_uid}) and its placement by uid, as phones send them. This reader is the edge
@@ -44,31 +47,19 @@ import java.util.Set;
 @Component
 public class StoredSubmissionJdbcReader {
 
-    /** Each submission's newest revision, with the stored columns the revision leaves out. */
-    private static final String HEADS = """
-        SELECT s.id, s.template_uid, r.version, r.form_data::text AS form_data,
-               r.metadata ->> 'template_version_uid' AS template_version_uid,
-               coalesce((r.metadata ->> 'deleted')::boolean, false) AS deleted,
-               CASE WHEN r.kind = 'BASELINE'
-                    THEN coalesce((r.metadata ->> 'last_modified_date')::timestamptz, r.recorded_at)
-                    ELSE r.recorded_at END AS changed_at,
+    /** What a revision leaves out, the facts no write changes after creation, from the submissions' records. */
+    private static final String CREATION_FACTS = """
+        SELECT s.id, s.template_uid,
                s.created_date AT TIME ZONE 'UTC' AS created_at,
                s.created_by_user_id,
                s.start_entry_time AT TIME ZONE 'UTC' AS entered_start_at,
-               s.finished_entry_time AT TIME ZONE 'UTC' AS entered_end_at,
-               r.metadata::text AS metadata
+               s.finished_entry_time AT TIME ZONE 'UTC' AS entered_end_at
         FROM data_submission s
-        JOIN LATERAL (SELECT x.version, x.kind, x.recorded_at, x.form_data, x.metadata
-                      FROM journal.submission_revision x
-                      WHERE x.submission_id = s.id
-                      ORDER BY x.version DESC
-                      LIMIT 1) r ON true
         WHERE s.id IN (:ids)""";
 
-    /** The stored submissions after a submission id, in id order, each with its form and its head's version. */
-    private static final String HEAD_VERSIONS = """
-        SELECT s.id, s.template_uid,
-               (SELECT max(r.version) FROM journal.submission_revision r WHERE r.submission_id = s.id) AS version
+    /** The stored submissions after a submission id, in id order, each with its form. */
+    private static final String PAGE = """
+        SELECT s.id, s.template_uid
         FROM data_submission s
         WHERE s.id > :after
         ORDER BY s.id
@@ -86,7 +77,8 @@ public class StoredSubmissionJdbcReader {
      *                        none
      * @param enteredStartAt  the phone's start of filling the form, or {@code null}
      * @param enteredEndAt    the phone's end of filling the form, or {@code null}
-     * @param changedAt       when the head's change was recorded: for a baseline, when its state was reached
+     * @param changedAt       when the head's state was reached: its change's time, or for a baseline the time it
+     *                        recorded
      */
     public record Head(
         StoredSubmission submission,
@@ -114,8 +106,8 @@ public class StoredSubmissionJdbcReader {
      * The form and pinned version a submission names, as stored: uids, until {@link #resolve} turns them into ids.
      *
      * @param templateUid        {@code data_submission.template_uid}, or {@code null}
-     * @param templateVersionUid the revision's {@code template_version_uid}, or {@code null} (and always for a head
-     *                           version, which needs the form only)
+     * @param templateVersionUid the head's {@code template_version_uid}, or {@code null} (and always as the record is
+     *                           read, before its head names it, and for a head version, which needs the form only)
      */
     private record StoredForm(String templateUid, String templateVersionUid) {
     }
@@ -139,38 +131,52 @@ public class StoredSubmissionJdbcReader {
         if (submissionIds.isEmpty()) {
             return List.of();
         }
-        List<Read> reads = jdbc.query(HEADS, new MapSqlParameterSource("ids", Set.copyOf(submissionIds)),
-            (rs, n) -> read(rs));
-        // forms and placements resolve once the heads' statement is done: one connection may serve all three
-        Map<StoredForm, FormDefinitionJdbcReader.FormIds> forms = resolve(reads.stream().map(Read::form).toList());
-        PlacementJdbcResolver placements = new PlacementJdbcResolver(jdbc);
-        List<Head> heads = new ArrayList<>(reads.size());
-        for (Read read : reads) {
-            FormDefinitionJdbcReader.FormIds ids = forms.get(read.form());
-            heads.add(new Head(new StoredSubmission(read.submissionId(), ids.formId(), ids.versionId(), read.formData()),
-                read.version(), read.deleted(), placements.ofRevision(read.metadata()), read.createdAt(),
-                read.createdByUserId(), read.enteredStartAt(), read.enteredEndAt(), read.changedAt()));
+        List<SubmissionHeadReader.Head> heads = new SubmissionHeadReader(jdbc).heads(submissionIds);
+        if (heads.isEmpty()) {
+            return List.of();
         }
-        return heads;
+        Map<String, CreationFacts> created = new HashMap<>();
+        jdbc.query(CREATION_FACTS, new MapSqlParameterSource("ids",
+                heads.stream().map(SubmissionHeadReader.Head::submissionId).collect(Collectors.toSet())),
+            rs -> {
+                created.put(rs.getString("id"), creationFacts(rs));
+            });
+        // forms and placements resolve once the statements are done: one connection may serve all of them
+        Map<String, StoredForm> stored = new HashMap<>();
+        for (SubmissionHeadReader.Head head : heads) {
+            CreationFacts facts = created.get(head.submissionId());
+            if (facts != null) {
+                stored.put(head.submissionId(),
+                    new StoredForm(facts.form().templateUid(), text(head.metadata(), "template_version_uid")));
+            }
+        }
+        Map<StoredForm, FormDefinitionJdbcReader.FormIds> forms = resolve(stored.values());
+        PlacementJdbcResolver placements = new PlacementJdbcResolver(jdbc);
+        List<Head> read = new ArrayList<>(heads.size());
+        for (SubmissionHeadReader.Head head : heads) {
+            CreationFacts facts = created.get(head.submissionId());
+            if (facts == null) {
+                continue;
+            }
+            FormDefinitionJdbcReader.FormIds ids = forms.get(stored.get(head.submissionId()));
+            read.add(new Head(new StoredSubmission(head.submissionId(), ids.formId(), ids.versionId(), head.document()),
+                head.version(), head.deleted(), placements.ofRevision(head.metadata()), facts.createdAt(),
+                facts.createdByUserId(), facts.enteredStartAt(), facts.enteredEndAt(), head.changedAt()));
+        }
+        return read;
     }
 
-    /** A head as read, its form, pinned version and placement still stored as uids. */
-    private record Read(
-        String submissionId,
+    /** What a revision leaves out, as the submission's record stores it, its form still a uid (no pin yet). */
+    private record CreationFacts(
         StoredForm form,
-        String formData,
-        long version,
-        boolean deleted,
-        JsonNode metadata,
         OffsetDateTime createdAt,
         String createdByUserId,
         OffsetDateTime enteredStartAt,
-        OffsetDateTime enteredEndAt,
-        OffsetDateTime changedAt) {
+        OffsetDateTime enteredEndAt) {
     }
 
-    /** A head version as read, its form still stored as a uid. */
-    private record VersionRead(String submissionId, StoredForm form, Long version) {
+    /** A stored submission's id and form, its form still stored as a uid. */
+    private record PageRead(String submissionId, StoredForm form) {
     }
 
     /**
@@ -178,13 +184,15 @@ public class StoredSubmissionJdbcReader {
      * versions: a pass over every submission in pages, as reconcile and the agreement harness make it.
      */
     public List<HeadVersion> headVersionsAfter(String after, int limit) {
-        List<VersionRead> page = jdbc.query(HEAD_VERSIONS,
+        List<PageRead> page = jdbc.query(PAGE,
             new MapSqlParameterSource().addValue("after", after).addValue("limit", limit),
-            (rs, n) -> new VersionRead(rs.getString("id"), new StoredForm(rs.getString("template_uid"), null),
-                rs.getObject("version", Long.class)));
-        Map<StoredForm, FormDefinitionJdbcReader.FormIds> forms = resolve(page.stream().map(VersionRead::form).toList());
+            (rs, n) -> new PageRead(rs.getString("id"), new StoredForm(rs.getString("template_uid"), null)));
+        Map<String, Long> versions = new SubmissionHeadReader(jdbc).versions(
+            page.stream().map(PageRead::submissionId).toList());
+        Map<StoredForm, FormDefinitionJdbcReader.FormIds> forms = resolve(page.stream().map(PageRead::form).toList());
         return page.stream()
-            .map(read -> new HeadVersion(read.submissionId(), forms.get(read.form()).formId(), read.version()))
+            .map(read -> new HeadVersion(read.submissionId(), forms.get(read.form()).formId(),
+                versions.get(read.submissionId())))
             .toList();
     }
 
@@ -199,25 +207,18 @@ public class StoredSubmissionJdbcReader {
         return ids;
     }
 
-    private Read read(ResultSet rs) throws SQLException {
-        JsonNode metadata;
-        try {
-            metadata = objectMapper.readTree(rs.getString("metadata"));
-        } catch (JsonProcessingException e) {
-            // the column is jsonb, which always prints as JSON
-            throw new IllegalStateException("a revision's metadata is not JSON", e);
-        }
-        return new Read(
-            rs.getString("id"),
-            new StoredForm(rs.getString("template_uid"), rs.getString("template_version_uid")),
-            rs.getString("form_data"),
-            rs.getLong("version"),
-            rs.getBoolean("deleted"),
-            metadata,
+    private static CreationFacts creationFacts(ResultSet rs) throws SQLException {
+        return new CreationFacts(
+            new StoredForm(rs.getString("template_uid"), null),
             rs.getObject("created_at", OffsetDateTime.class),
             rs.getString("created_by_user_id"),
             rs.getObject("entered_start_at", OffsetDateTime.class),
-            rs.getObject("entered_end_at", OffsetDateTime.class),
-            rs.getObject("changed_at", OffsetDateTime.class));
+            rs.getObject("entered_end_at", OffsetDateTime.class));
+    }
+
+    /** A text the head's metadata stores under the key, or {@code null} when it stores none. */
+    private static String text(JsonNode metadata, String key) {
+        JsonNode value = metadata.get(key);
+        return value == null || value.isNull() ? null : value.asText();
     }
 }

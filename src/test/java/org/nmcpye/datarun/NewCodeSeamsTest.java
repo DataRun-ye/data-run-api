@@ -315,7 +315,8 @@ class NewCodeSeamsTest {
         // Planned by engineering (2026-11-26) and built for the feed.
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java",
             Set.of("data_submission"), BUILT,
-            "stored submissions by id and in batches, as StoredSubmission, with the creator's stored user id"),
+            "stored submissions by id and in batches, as StoredSubmission, with the creator's stored user id: their "
+                + "heads from the journal's SubmissionHeadReader, and what a revision leaves out from their records"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/UserJdbcResolver.java",
             Set.of("app_user"), BUILT,
             "a Username value's login text to a user id: exactly, else the one login matching ignoring case"),
@@ -327,7 +328,7 @@ class NewCodeSeamsTest {
             Set.of("reference_entry"), BUILT,
             "list entries' ids by the uid or id a stored value names them by (feed contract 4)"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/", Set.of("data_submission"), BUILT,
-            "the journal copies the stored row it records"));
+            "the journal copies the stored row it records; heads are read from the journal alone"));
 
     private static final String NORMALIZED = ROOT + ".submission.normalized.";
 
@@ -353,8 +354,9 @@ class NewCodeSeamsTest {
             "turn the data element and option set uids a template's fields name into ids",
             "parse(fieldIdForUid)", "parse(optionSetIdForUid)"),
         edge(NORMALIZED + "jdbc.StoredSubmissionJdbcReader",
-            "reads the form and pinned version a submission stores by uid, and turns them into ids once",
-            "sql template_uid", "sql template_version_uid", "reads template_uid", "reads template_version_uid"),
+            "reads the form a submission's record stores by uid, and the pinned version its head's metadata stores by "
+                + "uid, and turns them into ids once",
+            "sql template_uid", "reads template_uid", "reads template_version_uid"),
         edge(NORMALIZED + "jdbc.StoredSubmissionJdbcReader$StoredForm",
             "the stored form and pin uids as read, until the reader turns them into ids",
             "templateUid", "templateVersionUid"),

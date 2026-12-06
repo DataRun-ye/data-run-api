@@ -7,8 +7,8 @@ Status: LIVING
 [`NewCodeSeamsTest`](../../src/test/java/org/nmcpye/datarun/NewCodeSeamsTest.java) holds the same lists and
 enforces them; change both together. Facts and line numbers were read from `develop` at `844d91b9` on 2026-11-26,
 except the client route use rows (`clientrouteuse` under New Code, and the app version row under Client Contracts),
-read from `feat/client-route-use` on 2026-12-01, and the login-as-identity row, read from `feat/submission-actor-ids`
-on 2026-12-01.
+read from `feat/client-route-use` on 2026-12-01, the login-as-identity row, read from `feat/submission-actor-ids`
+on 2026-12-01, and the journal's head reader, read from `feat/journal-head-seam` on 2026-12-06.
 Package names are relative to `org.nmcpye.datarun`.
 
 ## Kinds
@@ -29,7 +29,7 @@ Package names are relative to `org.nmcpye.datarun`.
 | [`submission.normalized.jdbc`](../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java) | `FormDefinitionJdbcReader`: every version of a form with its data element and option set ids, and those sets' options, in one statement |
 | [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams |
 | [`web.v2`](../../src/main/java/org/nmcpye/datarun/web/v2/) | v2's conventions (`api-v2.md`): problems, its security chain, `ApiCaller`, ids, paging, idempotent commands |
-| [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`, and `SubmissionRevisionReader` for conflict detection |
+| [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`; `SubmissionRevisionReader` for conflict detection; and [`SubmissionHeadReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/SubmissionHeadReader.java), the one read of current state: each submission's head, by id and in batches, through the journal's primary key |
 | [`jpa.datasubmission.conflict`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/) | conflict detection, called by `SubmissionUploads` for each upload item, which gives it plain values: the stored state, the phone copy with its row id tag, the uploader's user id, and a neutral refusal kind for the move rule |
 | [`clientrouteuse`](../../src/main/java/org/nmcpye/datarun/clientrouteuse/) | the client route use record (`telemetry.client_route_use`): which client signature calls which route family, by user id, from values `LastSeenFilter` shapes |
 
@@ -66,7 +66,7 @@ retention step (C3). Whether the outbox should exist beside the journal at all i
 | Area | Tables | Code | Seam for new code | Never touch |
 | --- | --- | --- | --- | --- |
 | Submissions | `data_submission` with `form_data` | [`DataSubmission`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/DataSubmission.java), [`repository`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/), [`service`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/) (persistence port), [`validation`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/validation/) | write: [`SubmissionCommandService`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/command/SubmissionCommandService.java) and [`SubmissionActor`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/command/SubmissionActor.java), with no command variant yet. Read: the normalizer's [`StoredSubmission`](../../src/main/java/org/nmcpye/datarun/submission/normalized/StoredSubmission.java) and [`StoredJson`](../../src/main/java/org/nmcpye/datarun/submission/normalized/StoredJson.java), which no reader fills (gap 1) | the entity, repository, port and `StoredSubmissionGuard`; the write path's internals `SubmissionUploads`, `SubmissionLock`, `HeldSubmissionDecisions` |
-| Submissions | `journal.submission_revision` | [`jpa/datasubmission/revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal package; only `DefaultDataSubmissionService` appends | the table outside the package |
+| Submissions | `journal.submission_revision` | [`jpa/datasubmission/revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal package: current state through `SubmissionHeadReader`; only `DefaultDataSubmissionService` appends | the table outside the package |
 | Submissions | `held_submission`, `go_live_rule` | [`jpa/intake`](../../src/main/java/org/nmcpye/datarun/jpa/intake/) | `SubmissionCommandService` (release, discard) | repositories, `SubmissionIntake`, `GoLiveRuleService` |
 | Submissions | repeat ids for old phones | [`MigrationRepeatIdGenerator`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmissionbatching/job/MigrationRepeatIdGenerator.java) | the write path, internally | the class |
 | Reference lists | `reference_entry` | [`jpa/reference`](../../src/main/java/org/nmcpye/datarun/jpa/reference/) | `ReferenceEntryJdbcResolver`: entries' ids by uid or id (gap 5) | all |
@@ -124,7 +124,7 @@ Where today's seams serve new code poorly:
 | `outbox.processing` | any new code | the outputs' seam: `ChangeOutput`, `ChangeReference`, `DeferredWork`, `ChangeBacklog` |
 | SQL: `data_template`, `data_template_version`, `data_element`, `option_set`, `option_value` | `FormDefinitionJdbcReader` | the normalizer's form definitions with their option sets' options, and a form's and a version's ids by uid |
 | SQL: `data_submission` | the journal package | the journal copies the row it records |
-| SQL: `data_submission` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches, with the creator's stored user id |
+| SQL: `data_submission` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches, with the creator's stored user id: their heads through the journal's `SubmissionHeadReader`, and what a revision leaves out from their records |
 | SQL: `app_user` | `submission.normalized.jdbc.UserJdbcResolver` | a `Username` value's login text to a user id: exactly, else the one login matching ignoring case |
 | SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team; the teams, org units and activities a stored value names, by uid or id, into ids |
 | SQL: `reference_entry` | `submission.normalized.jdbc.ReferenceEntryJdbcResolver` | the list entries a stored value names, by uid or id, into ids |
@@ -158,7 +158,7 @@ G2 sees uids only, so the login row is not checked by it.
 | `PlacementJdbcResolver.StoredPlacement` | `activityUid`, `orgUnitUid`, `assignmentUid` | edge | the placement uids a revision stores, which the resolver turns into ids; decision A3 reads no team uid, and takes the team from the assignment |
 | `FormDefinitionJdbcReader` | `ids(formUid, versionUid)`; SQL `uid`; binds `formUid`, `versionUid` by name | edge | turns the form and version uids a stored submission names, and the data element and option set uids a version's fields name, into ids |
 | `FormVersionDefinition` | `parse(fieldIdForUid, optionSetIdForUid)` | edge | turn the data element and option set uids a template's fields name into ids |
-| `StoredSubmissionJdbcReader` | SQL `template_uid`, `template_version_uid`, and both read by name; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form and pinned version a submission stores by uid, and turns them into ids once |
+| `StoredSubmissionJdbcReader` | SQL `template_uid`, read by name; `template_version_uid` read by name from its head's metadata; `StoredForm.templateUid`, `.templateVersionUid` | edge | reads the form a submission's record stores by uid and the pinned version its head stores by uid, and turns them into ids once |
 | `UserJdbcResolver` | SQL `app_user.login`; `ids(logins)` | edge | turns the login text a `Username` value names a user by into the user's id |
 | `PlacementJdbcResolver` | SQL `uid`; reads `activity_uid`, `org_unit_uid`, `assignment_uid` by name, and binds `activityUid`, `orgUnitUid`, `assignmentUid` | edge | reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or team a stored uid or id names, to turn them into ids |
 | `ReferenceEntryJdbcResolver` | SQL `uid` | edge | finds the list entry a stored uid or id names, to turn it into its id |
@@ -171,7 +171,7 @@ Submission review (`docs/features/submission-review/spec.md`) needs these; the f
 
 | # | Need | Systems of record | Seam to build | Today |
 | --- | --- | --- | --- | --- |
-| 1 | View and history: submissions by id, and their revisions | `data_submission`, journal | `StoredSubmissionJdbcReader` (built: by id and in batches); the journal package's reads of a page of revisions with their states, still to add. It reads `journal.submission_revision` too, and `SubmissionWriteOwnershipTest`'s `NAMED_IN` ([`:124`](../../src/test/java/org/nmcpye/datarun/SubmissionWriteOwnershipTest.java#L124)) names it. Search reads no system of record: it reads the feed's tables, new code (spec §3.1) | the journal's `SubmissionRevisionReader` reads `data_submission` on its own |
+| 1 | View and history: submissions by id, and their revisions | `data_submission`, journal | `StoredSubmissionJdbcReader` (built: by id and in batches), its heads read through the journal's `SubmissionHeadReader`, so only the journal package names `journal.submission_revision` (`SubmissionWriteOwnershipTest`'s `NAMED_IN`, [`:124`](../../src/test/java/org/nmcpye/datarun/SubmissionWriteOwnershipTest.java#L124)); the journal package's reads of a page of revisions with their states, still to add. Search reads no system of record: it reads the feed's tables, new code (spec §3.1) | the journal's `SubmissionRevisionReader` reads `data_submission` on its own |
 | 2 | Values typed for a form named by id; edits written back | form definitions | the read by form id is built (`FormDefinitionJdbcReader.read`); the write direction (field id and row id to the stored place), in `submission.normalized`, still to add | no write direction |
 | 3 | Edits, moves, splits, deletes and restores | `data_submission`, journal | write-path commands for new code: `SubmissionCommand` variants keyed by submission id, with domain types and the journal's reason and detail, run in v2's idempotent transaction, answering a result of their own | every variant carries a client contract or a uid |
 | 4 | A move's destination rules; a search's area; names of activities, teams and places | configuration | `PlacementJdbcResolver` (built: uids to ids); an assignment's forms and deleted state, a place's descendants on the current map, and names by id, still to add. Who may review is the access model's role lines, new code in schema `access` (spec §8), never this seam or the access snapshot | entities and v1 DTOs keyed by uid; the snapshot in uids |
