@@ -611,6 +611,9 @@ they never uploaded the submission, and it is older than the journal or someone 
      `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, another uploader's accept, `ADMIN_DELETE`, and a deleted baseline, which
      counts for every uploader, also as the submission's first revision: a submission deleted before the journal
      began (engineering, 2026-11-25). Another uploader's plain upload, an admin's v1 re-send included, is not one.
+     Each counts only if it changed the compared state, the revision's against the one before it: one that changed
+     only labels or technical columns leaves nothing for a copy to conflict with (journal-guards re-check,
+     2026-12-06). A deleted first baseline has no revision before it and always counts.
      The conflict's cause is `SERVER_SIDE_CHANGE`, also when step 3 keeps a refused copy aside.
   5. Otherwise the upload applies as today.
 

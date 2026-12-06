@@ -11,7 +11,9 @@ import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader.R
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongFunction;
@@ -33,9 +35,13 @@ import static org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictComparison.
  * baseline of the live submission when they are its creator ({@link StoredState#uploaderIsCreator}). An uploader with
  * none has no base version of their own.</p>
  *
- * <p><b>Server-side changes</b> are revisions their phone did not make: {@code EDIT}, {@code MOVE}, {@code SPLIT},
- * {@code DELETE}, {@code RESTORE}, an accept of another uploader's copy, {@code ADMIN_DELETE}, and a baseline of the
- * submission deleted, which counts for every uploader, also as the submission's first revision.</p>
+ * <p><b>Server-side changes</b> are revisions their phone did not make that changed the compared state: an
+ * {@code EDIT}, {@code MOVE}, {@code SPLIT}, {@code DELETE}, {@code RESTORE}, an accept of another uploader's copy, an
+ * {@code ADMIN_DELETE}, or a baseline of the submission deleted, whose state differs from the revision's before it
+ * ({@link ConflictComparison#sameState}). One that changed nothing the comparison reads, such as one that changed only
+ * a form-version label, a label that follows the assignment or a technical column, is none, whatever its command: a
+ * copy cannot conflict with what the server did not change. A deleted baseline as the submission's first revision has
+ * no revision before it, and counts for every uploader.</p>
  *
  * <p><b>A changed copy of a submission that is deleted now</b> is kept aside, whatever the base: under 6.5.6 a re-send
  * onto a deleted submission wrote an {@code UPLOAD} revision onto it, a base that hides the delete. An unchanged copy
@@ -132,7 +138,8 @@ public class ConflictDetection {
      * The decision's findings on plain values alone: the uploader's base version, the server-side changes and moves
      * after it, and what the copy equals.
      *
-     * @param stateAt a revision's state, read only for the uploader's own base version
+     * @param stateAt a revision's state, read for the uploader's own base version, and for each revision after the
+     *                base that their phone did not make and the revision before it; each at most once
      */
     static ConflictCheck.Analysis analysis(Context context, Facts facts, LongFunction<ComparedState> stateAt) {
         List<Revision> revisions = facts.revisions();
@@ -142,6 +149,8 @@ public class ConflictDetection {
         }
         String uploader = context.uploaderUserId();
         boolean creator = context.stored().uploaderIsCreator();
+        Map<Long, ComparedState> read = new HashMap<>();
+        LongFunction<ComparedState> state = version -> read.computeIfAbsent(version, stateAt::apply);
         Long base = null;
         for (Revision revision : revisions) {
             if (isBaseOf(revision, uploader, creator, facts.plainAccepts())) {
@@ -154,9 +163,13 @@ public class ConflictDetection {
         // the comparison starts for an uploader without a base of their own: the submission was deleted before the
         // journal began.
         boolean noBase = base == null;
-        boolean serverSideChange = revisions.stream().anyMatch(revision ->
-            revision.version() > after && isServerSideChange(revision, uploader)
-                || noBase && revision.version() == after && isDeletedBaseline(revision));
+        boolean serverSideChange = false;
+        for (int i = 0; i < revisions.size() && !serverSideChange; i++) {
+            Revision revision = revisions.get(i);
+            serverSideChange = i > 0 && revision.version() > after && isServerSideChange(revision, uploader)
+                && !sameState(state.apply(revisions.get(i - 1).version()), state.apply(revision.version()))
+                || noBase && revision.version() == after && isDeletedBaseline(revision);
+        }
         boolean moved = revisions.stream()
             .anyMatch(revision -> revision.version() > after && "MOVE".equals(revision.command()));
 
@@ -167,7 +180,7 @@ public class ConflictDetection {
         boolean equalsLastDecided = facts.lastDecidedCopy()
             .map(text -> ConflictComparison.sameUploadItem(copy.uploadItem(), ComparedState.parse(text)))
             .orElse(false);
-        boolean equalsBase = base != null && sameState(copy.canonical(), stateAt.apply(base));
+        boolean equalsBase = base != null && sameState(copy.canonical(), state.apply(base));
         boolean equalsCurrent = sameState(copy.canonical(), context.stored().compared());
         return new ConflictCheck.Analysis(base != null, after, equalsBase || equalsLastDecided, equalsCurrent,
             serverSideChange, moved, openCopy, context.stored().deleted());
@@ -183,6 +196,10 @@ public class ConflictDetection {
             || "BASELINE".equals(revision.kind()) && !revision.deleted() && creator;
     }
 
+    /**
+     * Whether the revision's command is not the uploader's phone's: a server-side command, an accept of another
+     * uploader's copy, or a deleted baseline. It is a server-side change only if it also changed the compared state.
+     */
     private static boolean isServerSideChange(Revision revision, String uploader) {
         String command = revision.command();
         return SERVER_SIDE_COMMANDS.contains(command)

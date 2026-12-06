@@ -265,7 +265,9 @@ never writes). While the uploader has
 an open conflict on the submission, their copy only counts there or replaces
 its copy, and never writes the submission. Otherwise an unchanged re-send, or a
 copy equal to the current state, writes nothing. After a server-side change since
-the base version, a changed copy is kept aside in `submission_review.conflict`
+the base version (a revision the uploader's phone did not make that changed the
+compared state; one that changed only labels or technical columns is none,
+whatever its command), a changed copy is kept aside in `submission_review.conflict`
 (one open conflict per submission and uploader), and so is any changed copy of
 a submission that is deleted now, whatever the base; after a move, so is a
 changed copy the checks refuse for access (E4124, E4114, E4122). An uploader without a
@@ -695,7 +697,11 @@ voids, delete markers) belongs to the projector work, not to this runtime.
     outermost exception type and SQLState (a fingerprint taken from the line's
     arguments before they are dropped): `Request GET /api/v1/... failed
     with 500 (error.http.500): DataIntegrityViolationException <
-    PSQLException, SQLState 23505, at ..., request <id>`. Any other error
+    PSQLException, SQLState 23505, constraint uk_..., at ..., request <id>`;
+    the constraint is the refusing rule's name when the database gives one, a
+    key, a check, or one of the journal's guard triggers, which raise their
+    refusals under their own names (`submission_revision_append_only`,
+    `submission_revision_no_gap`). Any other error
     (4xx), an unreadable body included, is an INFO line: `Request POST
     /api/v1/dataSubmission/bulk answered 400 (error.http.400):
     HttpMessageNotReadableException < JsonParseException, request <id>`. Both

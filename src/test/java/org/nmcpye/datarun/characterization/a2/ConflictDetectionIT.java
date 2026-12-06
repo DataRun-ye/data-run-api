@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.nmcpye.datarun.characterization.a2.A2Payloads.Group;
 import org.nmcpye.datarun.characterization.a2.A2Payloads.Item;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictRehearsal;
@@ -396,6 +397,33 @@ class ConflictDetectionIT extends A2GoldenSupport {
             .containsEntry("state", "OPEN").containsEntry("base_version", 0L)
             .as("the delete came after the base: a server-side change, although the submission is deleted now too")
             .containsEntry("cause", "SERVER_SIDE_CHANGE"));
+    }
+
+    /**
+     * A server-side revision that changed nothing the comparison reads causes no conflict (journal-guards re-check,
+     * item 11): one that changed only a form-version label, a label that follows the assignment, or a technical column.
+     * A server-side revision counts only if it changed the compared state, so the uploader's unchanged re-send changes
+     * nothing and their changed copy applies over it. Read by its command alone, the revision would keep that copy
+     * aside.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+        "template_version_no = template_version_no + 1",
+        "org_unit_name = 'a village renamed on the server'",
+        "last_modified_date = last_modified_date - interval '1 day'"})
+    void aServerSideRevisionThatChangedNothingComparedCausesNoConflict(String change) throws Exception {
+        String uid = uid("cdLabelEd");
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, uid, "first")))).isEqualTo(created(uid));
+        seed.editColumns(uid, ADMIN, change);
+
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, uid, "first")))).as("unchanged").isEqualTo(updated(uid));
+        assertThat(revisions(uid)).as("nothing written").containsExactly("0 CREATE UPLOAD", "1 UPDATE EDIT");
+        assertThat(answer(upload(G3, FIELD_1, formA(G3, uid, "changed on the phone")))).isEqualTo(updated(uid));
+
+        assertThat(storedName(uid)).as("the phone's change applied").isEqualTo("changed on the phone");
+        assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD", "1 UPDATE EDIT", "2 UPDATE UPLOAD");
+        assertThat(conflicts(uid)).isEmpty();
+        assertThat(reconciliation(uid)).isEmpty();
     }
 
     /** The release before the journal deleted it unrecorded; the gap repair recorded a deleted baseline. */

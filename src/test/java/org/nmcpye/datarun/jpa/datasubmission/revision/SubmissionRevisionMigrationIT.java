@@ -456,8 +456,12 @@ class SubmissionRevisionMigrationIT {
 
     /**
      * Once the application wrote a revision, a Liquibase rollback of step C refuses before it removes anything: the
-     * journal, its triggers and the outbox's key all stay. The gap repair, which runs at every start and so is always
-     * the latest changeset run, is rolled back first; it removes nothing, and the next start runs it again.
+     * journal, its triggers and the outbox's key all stay. Liquibase rolls back the newest changesets first, so the
+     * rollback counts every changeset run since step C's first, those run after step C included; counting step C's
+     * alone would stop among the later ones and never reach step C. The gap repair, which runs at every start and so is
+     * always the latest changeset run, is rolled back first; it removes nothing, and the next start runs it again. The
+     * changesets run after step C (the feed's, submission review's, the actor ids') may be rolled back before the
+     * refusal too; the next start runs them again.
      */
     @Test
     void aRollbackOfStepCRefusesWithEveryGuardInPlace() throws Exception {
@@ -468,8 +472,11 @@ class SubmissionRevisionMigrationIT {
             String.class)).as("the gap repair is the latest changeset run").isEqualTo(GAP_REPAIR);
         long revisions = count("SELECT count(*) FROM journal.submission_revision");
         int stepC = (int) count("SELECT count(*) FROM databasechangelog WHERE id LIKE '" + STEP_C + "%'");
+        int sinceStepC = (int) count("""
+            SELECT count(*) FROM databasechangelog
+            WHERE orderexecuted >= (SELECT min(orderexecuted) FROM databasechangelog WHERE id LIKE ?)""", STEP_C + "%");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> rollback(stepC))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> rollback(sinceStepC))
             .hasStackTraceContaining("never roll it back");
 
         assertThat(count("""

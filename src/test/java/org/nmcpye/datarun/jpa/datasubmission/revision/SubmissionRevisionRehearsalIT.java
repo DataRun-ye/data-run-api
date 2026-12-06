@@ -176,7 +176,10 @@ class SubmissionRevisionRehearsalIT {
         gapRepairPlan(true);
         report("its plan: " + String.join(" | ", PLAN));
 
-        // A rollback of step C once the application wrote a revision refuses before it removes anything.
+        // A rollback of step C once the application wrote a revision refuses before it removes anything. Liquibase
+        // rolls back the newest changesets first, so the rollback counts every changeset run since step C's first,
+        // those after step C included (the gap repair, the feed's, submission review's, the actor ids'); counting
+        // step C's alone would stop among the later ones and never reach step C.
         db.update("""
             INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
             VALUES ('01REHEARSALUSER00000000001', 'rehUser0001', 'rehearsal-user', 'x', true, 'en', 'rehearsal')""");
@@ -188,13 +191,14 @@ class SubmissionRevisionRehearsalIT {
                    s.form_data, journal.submission_revision_metadata(s)
             FROM data_submission s WHERE s.id = 'R""" + "0".repeat(24) + "2'");
         long revisions = db.queryForObject("SELECT count(*) FROM journal.submission_revision", Long.class);
-        int stepCRows = db.queryForObject(
-            "SELECT count(*) FROM databasechangelog WHERE id LIKE '" + SubmissionRevisionMigrationIT.STEP_C + "%'",
-            Integer.class);
+        int sinceStepC = db.queryForObject("""
+            SELECT count(*) FROM databasechangelog
+            WHERE orderexecuted >= (SELECT min(orderexecuted) FROM databasechangelog WHERE id LIKE ?)""",
+            Integer.class, SubmissionRevisionMigrationIT.STEP_C + "%");
         long rollingBack = System.nanoTime();
         String refusal = "accepted";
         try (Connection connection = DriverManager.getConnection(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword())) {
-            liquibase(connection).rollback(stepCRows, (String) null);
+            liquibase(connection).rollback(sinceStepC, (String) null);
         } catch (Exception e) {
             refusal = e.toString().contains("never roll it back") ? "refused" : "failed otherwise: " + e;
         }
@@ -203,8 +207,13 @@ class SubmissionRevisionRehearsalIT {
             AND NOT tgisinternal""", Long.class);
         long outboxKey = db.queryForObject(
             "SELECT count(*) FROM pg_constraint WHERE conname = 'fk_outbox_submission_revision'", Long.class);
-        report(String.format("a rollback of step C with an application revision present: %s in %.2f s; afterwards %d "
-                + "triggers, %d outbox key, revisions %s", refusal, seconds(rollingBack), triggers, outboxKey,
+        long rolledBack = sinceStepC - db.queryForObject("""
+            SELECT count(*) FROM databasechangelog
+            WHERE orderexecuted >= (SELECT min(orderexecuted) FROM databasechangelog WHERE id LIKE ?)""",
+            Long.class, SubmissionRevisionMigrationIT.STEP_C + "%");
+        report(String.format("a rollback of step C with an application revision present (%d changesets since its first): "
+                + "%s in %.2f s after rolling back %d; afterwards %d triggers, %d outbox key, revisions %s", sinceStepC,
+            refusal, seconds(rollingBack), rolledBack, triggers, outboxKey,
             db.queryForObject("SELECT count(*) FROM journal.submission_revision", Long.class) == revisions
                 ? "unchanged" : "CHANGED"));
         assertThat(refusal).isEqualTo("refused");
