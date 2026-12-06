@@ -30,7 +30,7 @@ Package names are relative to `org.nmcpye.datarun`.
 | [`submission.normalized.jdbc`](../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java) | `FormDefinitionJdbcReader`: every version of a form with its data element and option set ids, and those sets' options, in one statement |
 | [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams |
 | [`web.v2`](../../src/main/java/org/nmcpye/datarun/web/v2/) | v2's conventions (`api-v2.md`): problems, its security chain, `ApiCaller`, ids, paging, idempotent commands |
-| [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`; `SubmissionRevisionReader` for conflict detection; and [`SubmissionHeadReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/SubmissionHeadReader.java), the one read of current state: each submission's head, by id and in batches, through the journal's primary key |
+| [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`; `SubmissionRevisionReader` for conflict detection; [`SubmissionHeadReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/SubmissionHeadReader.java), the one read of current state: each submission's head, by id and in batches, through the journal's primary key; and [`AssignmentRevisionReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/AssignmentRevisionReader.java), the assignment guard's question by the assignment's id: was a submission ever made under it |
 | [`jpa.datasubmission.conflict`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/) | conflict detection, called by `SubmissionUploads` for each upload item, which gives it plain values: the stored state, the phone copy with its row id tag, the uploader's user id, and a neutral refusal kind for the move rule |
 | [`clientrouteuse`](../../src/main/java/org/nmcpye/datarun/clientrouteuse/) | the client route use record (`telemetry.client_route_use`): which client signature calls which route family, by user id, from values `LastSeenFilter` shapes |
 
@@ -135,6 +135,7 @@ Where today's seams serve new code poorly:
 | SQL: `data_template`, `data_template_version`, `data_element`, `option_set`, `option_value` | `FormDefinitionJdbcReader` | the normalizer's form definitions with their option sets' options, and a form's and a version's ids by uid |
 | SQL: `data_submission` | the journal package | the journal copies the row it records |
 | SQL: `data_submission` | `submission.normalized.jdbc.StoredSubmissionJdbcReader` | stored submissions by id and in batches, with the creator's stored user id: their heads through the journal's `SubmissionHeadReader`, and what a revision leaves out from their records |
+| SQL: `assignment` | `jpa.datasubmission.revision.AssignmentRevisionReader` | the uid revisions store an assignment by, in the guard's one statement, which compares and returns a boolean |
 | SQL: `app_user` | `submission.normalized.jdbc.UserJdbcResolver` | a `Username` value's login text to a user id: exactly, else the one login matching ignoring case |
 | SQL: `assignment`, `team`, `org_unit`, `activity` | `submission.normalized.jdbc.PlacementJdbcResolver` | one placement resolver, after decision A3: the activity, org unit and assignment uids into ids, and the assignment's team; the teams, org units and activities a stored value names, by uid or id, into ids |
 | SQL: `reference_entry` | `submission.normalized.jdbc.ReferenceEntryJdbcResolver` | the list entries a stored value names, by uid or id, into ids |
@@ -174,6 +175,7 @@ G2 sees uids only, so the login row is not checked by it.
 | `ReferenceEntryJdbcResolver` | SQL `uid` | edge | finds the list entry a stored uid or id names, to turn it into its id |
 | `SubmissionNormalizer` | names `_submissionUid` | edge | the row structure key phones store on rows, left out of the values, never read as a uid |
 | `ByUidOrId` | reads `uid` by name | edge | reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id |
+| `AssignmentRevisionReader` | SQL `uid`, `assignment_uid` | edge | asked by the assignment's id, its one statement turns the id into the uid revisions store the assignment by, and compares; the uid leaves no statement |
 
 ## Gaps
 

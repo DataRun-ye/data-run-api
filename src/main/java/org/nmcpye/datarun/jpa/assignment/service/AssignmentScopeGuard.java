@@ -9,7 +9,7 @@ import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.common.JpaIdentifiableObject;
-import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
+import org.nmcpye.datarun.jpa.datasubmission.revision.AssignmentRevisionReader;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
 import org.nmcpye.datarun.jpa.team.Team;
@@ -23,12 +23,13 @@ import java.util.Set;
  * What an admin save may change in an existing assignment's scope: its team, activity, org unit and forms.
  * <ul>
  *   <li>A Reference-enabled assignment keeps its activity and org unit, and its Reference forms (E1123).</li>
- *   <li>An assignment that has been used keeps its team, org unit and activity (E1124). Used means any submission,
- *       live or deleted, made under it, or any upload held for it that can still be released (before a go-live, held
- *       or discarded; not a practice upload). A submission's team is a copy taken at upload, and the published feed
- *       reads the assignment's team (Decision A3), so what the assignment says of its team, org unit and activity must
- *       stay true of the work already done under it. A handover takes a new assignment. Forms, name, days,
- *       properties and the soft delete may still change.</li>
+ *   <li>An assignment that has been used keeps its team, org unit and activity (E1124). Used means a submission was
+ *       ever made under it, at any of its revisions in the journal (live or deleted now, and wherever a re-send has
+ *       moved it since), or any upload held for it can still be released (before a go-live, held or discarded; not a
+ *       practice upload). A submission's team is a copy taken at upload, and the published feed reads the
+ *       assignment's team (Decision A3), so what the assignment says of its team, org unit and activity must stay
+ *       true of the work already done under it, its history included. A handover takes a new assignment. Forms,
+ *       name, days, properties and the soft delete may still change.</li>
  * </ul>
  * An incoming team, activity or org unit is compared by id, as the save resolved it, with the assignment's as read
  * under its lock; one the payload leaves out is none, so it changes the assignment.
@@ -44,7 +45,7 @@ import java.util.Set;
 public class AssignmentScopeGuard {
 
     private final ReferenceTemplateCapabilityService capabilityService;
-    private final DataSubmissionRepository submissions;
+    private final AssignmentRevisionReader revisions;
     private final HeldSubmissionRepository held;
     private final AssignmentLock lock;
 
@@ -66,14 +67,14 @@ public class AssignmentScopeGuard {
         boolean changesPlacement = !Objects.equals(locked.teamId(), idOf(incomingTeam))
             || !Objects.equals(locked.activityId(), idOf(incomingActivity))
             || !Objects.equals(locked.orgUnitId(), idOf(incomingOrgUnit));
-        if (changesPlacement && used(existing.getUid())) {
+        if (changesPlacement && used(existing)) {
             throw new IllegalQueryException(new ErrorMessage(ErrorCode.E1124, existing.getUid()));
         }
     }
 
-    /** Any submission, live or deleted, or any held upload that can still be released, for the assignment. */
-    private boolean used(String assignmentUid) {
-        return submissions.existsAnyForAssignment(assignmentUid) || held.anyReleasableForAssignment(assignmentUid);
+    /** Any submission ever made under the assignment, or any held upload for it that can still be released. */
+    private boolean used(Assignment assignment) {
+        return revisions.anyRevisionUnder(assignment.getId()) || held.anyReleasableForAssignment(assignment.getUid());
     }
 
     private void validateReferenceScope(

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!-- How long the index build may wait for a lock; a Liquibase parameter of the same name overrides it. -->
+    <property name="submissionRevisionAssignmentIndexLockTimeout" value="30s"/>
+    <!-- Set, change or remove that override only for the start that runs the changeset: Liquibase expands the
+         parameter into the SQL before it computes the checksum, so once the changeset ran, an override set,
+         changed or removed makes every later start fail validation (release-boundary.md, Release). -->
+
+    <!--
+      Revisions by the assignment they stored. The assignment guard (AssignmentScopeGuard, E1124) asks whether a
+      submission was ever made under an assignment, at any revision (AssignmentRevisionReader). It asks while the
+      admin's save holds the assignment's row FOR UPDATE, and uploads of that assignment wait for the row under the
+      submission lock's 5 s lock_timeout, so it must not read the journal: without this index an assignment never used
+      is a full scan.
+
+      Measured on a disposable PostgreSQL 16.2 with a journal shaped like staging's (2026-12-06; 1.02 revisions a
+      submission, 233,000 assignments, work_mem 4 MB, no parallel workers), the guard's statement as the driver sends
+      it, custom and generic plans alike:
+      - 68,907 submissions: not used 21.0 ms before (a sequential scan of 69,940 revisions), 0.02 ms after;
+      - 1,000,000 submissions: not used 244.8 ms before (1,015,000 revisions, 169,171 buffers), 0.02 ms after;
+      - used: 0.01 to 0.03 ms after, an index scan on this index, before ANALYZE and after.
+      The build took 92 ms and made a 2.2 MB index at 68,907; 1.1 s and 14 MB at 1,000,000.
+
+      An expression index on what revisions store: metadata ->> 'assignment_uid', as
+      journal.submission_revision_metadata() renders it. A plain CREATE INDEX in the changeset's transaction: it takes
+      a SHARE lock, which blocks writes to the journal (uploads appending revisions) and no reader, and Liquibase runs
+      at startup, before the application serves and with the previous one stopped, so no upload waits on it. It does
+      not wait for older snapshots the way a concurrent build does. lock_timeout makes the deploy fail visibly, instead
+      of waiting, if something holds a write lock. It runs while no valid index of that name exists, and marks itself
+      ran otherwise; an invalid leftover is dropped and the index built normally.
+
+      Rollback drops the index; nothing depends on it but the guard's speed.
+    -->
+    <changeSet id="20261206-01-submission-revision-assignment-index" author="datarun">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT count(*)
+                FROM pg_index i
+                JOIN pg_class c ON c.oid = i.indexrelid
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'journal' AND c.relname = 'idx_submission_revision_assignment_uid' AND i.indisvalid
+            </sqlCheck>
+        </preConditions>
+        <sql>SET LOCAL lock_timeout = '${submissionRevisionAssignmentIndexLockTimeout}'</sql>
+        <sql>DROP INDEX IF EXISTS journal.idx_submission_revision_assignment_uid</sql>
+        <sql>
+            CREATE INDEX idx_submission_revision_assignment_uid
+                ON journal.submission_revision ((metadata ->> 'assignment_uid'))
+        </sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '${submissionRevisionAssignmentIndexLockTimeout}'</sql>
+            <sql>DROP INDEX IF EXISTS journal.idx_submission_revision_assignment_uid</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

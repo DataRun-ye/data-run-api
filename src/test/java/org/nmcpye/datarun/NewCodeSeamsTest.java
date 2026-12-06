@@ -328,7 +328,11 @@ class NewCodeSeamsTest {
             Set.of("reference_entry"), BUILT,
             "list entries' ids by the uid or id a stored value names them by (feed contract 4)"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/", Set.of("data_submission"), BUILT,
-            "the journal copies the stored row it records; heads are read from the journal alone"));
+            "the journal copies the stored row it records; heads are read from the journal alone"),
+        new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/AssignmentRevisionReader.java",
+            Set.of("assignment"), BUILT,
+            "the assignment guard's question, asked by the assignment's id: the uid revisions store it by, in the same "
+                + "statement"));
 
     private static final String NORMALIZED = ROOT + ".submission.normalized.";
 
@@ -374,7 +378,11 @@ class NewCodeSeamsTest {
             "reads _submissionUid"),
         edge(NORMALIZED + "jdbc.ByUidOrId",
             "reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id",
-            "reads uid")
+            "reads uid"),
+        edge(ROOT + ".jpa.datasubmission.revision.AssignmentRevisionReader",
+            "asked by the assignment's id, its one statement turns the id into the uid revisions store the assignment "
+                + "by, and compares; the uid leaves no statement",
+            "sql uid", "sql assignment_uid")
         // Breaches, new code that keys by uid until a named change removes it: none now.
     );
 
