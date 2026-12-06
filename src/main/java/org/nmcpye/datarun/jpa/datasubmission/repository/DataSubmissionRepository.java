@@ -43,7 +43,7 @@ public interface DataSubmissionRepository
      */
     @Query("""
         SELECT new org.nmcpye.datarun.jpa.datasubmission.repository.SubmissionRecord(
-            s.id, s.uid, s.serialNumber, s.form, s.createdBy, s.createdDate, s.startEntryTime, s.lastModifiedBy)
+            s.id, s.uid, s.serialNumber, s.form, s.createdBy, s.createdDate, s.startEntryTime)
         FROM DataSubmission s WHERE s.uid = :uid""")
     Optional<SubmissionRecord> findRecordByUid(@Param("uid") String uid);
 

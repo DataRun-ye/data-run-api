@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader;
 import org.nmcpye.datarun.security.CurrentUserDetails;
 import org.nmcpye.datarun.security.DomainUserDetailsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,9 @@ class SubmissionActorIdsIT extends A2GoldenSupport {
 
     @Autowired
     private DomainUserDetailsService users;
+
+    @Autowired
+    private CurrentSubmissionReader currentSubmissions;
 
     private Map<String, Object> stored(String uid) {
         return jdbc.queryForMap("SELECT created_by, created_by_user_id FROM data_submission WHERE uid = :uid",
@@ -111,6 +116,36 @@ class SubmissionActorIdsIT extends A2GoldenSupport {
                 JOIN data_submission s ON s.id = r.submission_id WHERE s.uid = :uid""", Map.of("uid", uid)))
             .as("the journal names the admin as the actor, for the uploader")
             .containsEntry("actor_user_id", ADMIN_ID).containsEntry("on_behalf_of_user_id", FIELD_1_ID);
+    }
+
+    /**
+     * The old ETL's last modifier ({@link CurrentSubmissionReader}, written to
+     * {@code analytics.events.last_modified_by}) is the user the head credits its change to: the uploader of an upload,
+     * and the uploader of a held upload an admin released, not the admin, whom the release records as its actor.
+     */
+    @Test
+    void theOldEtlCreditsAnUploadAndAReleaseToTheUploader() {
+        String uploaded = uid("idsEtlUp");
+        String released = uid("idsEtlRl");
+        ObjectNode release = NODES.objectNode();
+        release.set("uids", NODES.arrayNode().add(released));
+
+        scenario("IDS-ETL-LOGIN", "an upload, and a held upload released")
+            .upload("an upload", G3, FIELD_1, item(G3, uploaded, FORM_A, version("FORM_A.v1"), ASSIGN_T1_V1,
+                ordinary(G3, uploaded, "live", "item one", "sub one", 1)))
+            .goLive("campaign", null, null, "2099-01-01T00:00:00Z")
+            .upload("held before the go-live", G3, FIELD_1, item(G3, released, FORM_A, version("FORM_A.v1"),
+                ASSIGN_T1_V1, ordinary(G3, released, "held", "item one", "sub one", 1)))
+            .call("the admin releases it", "POST", RELEASE, ADMIN, release);
+
+        assertThat(heldUsers(released)).containsEntry("state", "RELEASED");
+        assertThat(lastModifiedBy(uploaded)).as("the uploader").isEqualTo(FIELD_1);
+        assertThat(lastModifiedBy(released)).as("the uploader, not the admin").isEqualTo(FIELD_1).isNotEqualTo(ADMIN);
+    }
+
+    private String lastModifiedBy(String uid) {
+        return new TransactionTemplate(transactionManager).execute(status -> currentSubmissions.byUid(uid))
+            .orElseThrow().lastModifiedBy();
     }
 
     /** A held upload keeps its uploader by id beside the login, refreshed by a re-send; a decision, the admin's. */

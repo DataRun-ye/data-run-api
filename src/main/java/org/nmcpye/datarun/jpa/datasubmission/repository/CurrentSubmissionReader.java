@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.nmcpye.datarun.common.enumeration.FlowStatus;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionHeadReader;
+import org.nmcpye.datarun.jpa.user.repository.UserRepository;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -14,14 +15,14 @@ import java.util.Optional;
 /**
  * Reads a submission's current state for the old readers, in the terms {@code data_submission} stores it in: the state
  * from its head in the journal ({@link SubmissionHeadReader}), with its form version and placement by uid as the head
- * stores them; and from its record ({@link SubmissionRecord}) what the head does not hold. The old readers key by the
- * phone's uid and copy uids and logins, so this adapter is old code: the journal's reader keys by id and hands on no
- * uid. Read-only, in the caller's transaction.
+ * stores them; from its record ({@link SubmissionRecord}) what the head does not hold; and the login of the user its
+ * head names, from the accounts ({@link UserRepository}). The old readers key by the phone's uid and copy uids and
+ * logins, so this adapter is old code: the journal's reader keys by id and hands on no uid or login. Read-only, in the
+ * caller's transaction.
  *
- * <p>The record is read first, by uid, then the head by id, in two statements. Everything the record holds is fixed at
- * creation except the last modifier's login, which a write committed between the two may already have changed: the
- * reader then gets the newer login with the older state, as a reader of the row a moment later would have, and the next
- * change's own read sees both.</p>
+ * <p>The record is read first, by uid, then the head by id, then the login by the head's user id, each in a statement
+ * of its own. The record holds only facts fixed at creation, so a write committed in between changes nothing it read;
+ * the login is the user's login when it is read.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -40,6 +41,9 @@ public class CurrentSubmissionReader {
      * @param version     the head's version
      * @param formData    the head's document, parsed as Hibernate parses the entity's {@code form_data}; {@code null}
      *                    when the head holds none
+     * @param lastModifiedBy the login of the user the head's change is credited to: the uploader an admin acted for
+     *                       (a held upload's release), else the actor. {@code null} for a baseline, which names no
+     *                       user; never the creator in its place, who may not be the user who last changed it
      */
     public record CurrentSubmission(
         String id,
@@ -63,6 +67,7 @@ public class CurrentSubmissionReader {
 
     private final DataSubmissionRepository submissions;
     private final SubmissionHeadReader heads;
+    private final UserRepository users;
     private final ObjectMapper objectMapper;
 
     /**
@@ -81,9 +86,18 @@ public class CurrentSubmissionReader {
                 text(state, "template_version_uid"), text(state, "assignment_uid"), text(state, "activity_uid"),
                 text(state, "team_uid"), text(state, "org_unit_uid"),
                 status == null ? null : FlowStatus.valueOf(status), head.deleted(), head.version(),
-                document(head), record.createdBy(), record.createdDate(), record.startEntryTime(),
-                record.lastModifiedBy());
+                document(head), record.createdBy(), record.createdDate(), record.startEntryTime(), login(head));
         });
+    }
+
+    /**
+     * The login of the user the head's change is credited to, by id: the one the actor acted for, else the actor. A
+     * held release records the admin as actor and the uploader as on-behalf-of, and is the uploader's submission. Both
+     * ids reference {@code app_user}, so a user is always found; a baseline names no user and gets none.
+     */
+    private String login(SubmissionHeadReader.Head head) {
+        String userId = head.onBehalfOfUserId() != null ? head.onBehalfOfUserId() : head.actorUserId();
+        return userId == null ? null : users.findLoginById(userId).orElse(null);
     }
 
     /**

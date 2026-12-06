@@ -40,9 +40,10 @@ public class SubmissionHeadReader {
                CASE WHEN r.kind = 'BASELINE'
                     THEN coalesce((r.metadata ->> 'last_modified_date')::timestamptz, r.recorded_at)
                     ELSE r.recorded_at END AS changed_at,
-               r.metadata::text AS metadata
+               r.metadata::text AS metadata, r.actor_user_id, r.on_behalf_of_user_id
         FROM unnest(ARRAY[:ids]::varchar[]) AS named(submission_id)
-        CROSS JOIN LATERAL (SELECT x.submission_id, x.version, x.kind, x.recorded_at, x.form_data, x.metadata
+        CROSS JOIN LATERAL (SELECT x.submission_id, x.version, x.kind, x.recorded_at, x.form_data, x.metadata,
+                                   x.actor_user_id, x.on_behalf_of_user_id
                             FROM journal.submission_revision x
                             WHERE x.submission_id = named.submission_id
                             ORDER BY x.version DESC
@@ -62,17 +63,23 @@ public class SubmissionHeadReader {
                             LIMIT 1) r""";
 
     /**
-     * A submission's head: its newest revision, with the state it records.
+     * A submission's head: its newest revision, with the state it records, and who made it.
      *
-     * @param submissionId the submission's id ({@code data_submission.id})
-     * @param version      the head's version, which is the submission's version
-     * @param deleted      whether the submission is deleted at its head
-     * @param changedAt    when the head's state was reached: the revision's time, or for a baseline the time the state
-     *                     it recorded was reached, as it recorded it ({@code last_modified_date}), else its own time
-     * @param document     {@code form_data} as the database prints it, so a reader can parse its numbers exactly; null
-     *                     when the head holds no document
-     * @param metadata     the rest of the state the head records, as stored: the form version, the placement and the
-     *                     labels copied from it, status, deleted and times, the form version and placement by uid
+     * @param submissionId     the submission's id ({@code data_submission.id})
+     * @param version          the head's version, which is the submission's version
+     * @param deleted          whether the submission is deleted at its head
+     * @param changedAt        when the head's state was reached: the revision's time, or for a baseline the time the
+     *                         state it recorded was reached, as it recorded it ({@code last_modified_date}), else its
+     *                         own time
+     * @param document         {@code form_data} as the database prints it, so a reader can parse its numbers exactly;
+     *                         null when the head holds no document
+     * @param metadata         the rest of the state the head records, as stored: the form version, the placement and
+     *                         the labels copied from it, status, deleted and times, the form version and placement by
+     *                         uid
+     * @param actorUserId      the id of the user who made the head's change; null for a baseline, which a system
+     *                         command recorded and which names no user
+     * @param onBehalfOfUserId the id of the uploader the actor acted for: in a held upload's release, and in a
+     *                         conflict's accept (which nothing writes yet); null otherwise
      */
     public record Head(
         String submissionId,
@@ -80,7 +87,9 @@ public class SubmissionHeadReader {
         boolean deleted,
         OffsetDateTime changedAt,
         String document,
-        JsonNode metadata) {
+        JsonNode metadata,
+        String actorUserId,
+        String onBehalfOfUserId) {
     }
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -102,7 +111,8 @@ public class SubmissionHeadReader {
         return jdbc.query(HEADS, new MapSqlParameterSource("ids", Set.copyOf(submissionIds)),
             (rs, n) -> new Head(rs.getString("submission_id"), rs.getLong("version"), rs.getBoolean("deleted"),
                 rs.getObject("changed_at", OffsetDateTime.class), rs.getString("document"),
-                metadata(rs.getString("metadata"))));
+                metadata(rs.getString("metadata")), rs.getString("actor_user_id"),
+                rs.getString("on_behalf_of_user_id")));
     }
 
     /**

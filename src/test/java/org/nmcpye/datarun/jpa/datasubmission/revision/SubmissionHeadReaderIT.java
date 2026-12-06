@@ -16,6 +16,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,6 +30,8 @@ class SubmissionHeadReaderIT {
 
     private static final String CREATOR = "head-test";
     private static final String ACTOR = "01HEADTESTACTOR00000000001";
+    private static final String ADMIN = "01HEADTESTADMIN00000000001";
+    private static final String SUBMITTER = "01HEADTESTSUBMITTER0000001";
     private static final String ID_PREFIX = "01HEADTEST";
 
     @Autowired
@@ -46,10 +49,18 @@ class SubmissionHeadReaderIT {
     void setUp() {
         tx = new TransactionTemplate(transactionManager);
         clean();
-        tx.executeWithoutResult(status -> jdbc.update("""
+        tx.executeWithoutResult(status -> {
+            user(ACTOR, "headTest001", "head-test-actor");
+            user(ADMIN, "headTest002", "head-test-admin");
+            user(SUBMITTER, "headTest003", "head-test-submitter");
+        });
+    }
+
+    private void user(String id, String uid, String login) {
+        jdbc.update("""
             INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
-            VALUES (:id, 'headTest001', 'head-test-actor', 'x', true, 'en', :creator)""",
-            Map.of("id", ACTOR, "creator", CREATOR)));
+            VALUES (:id, :uid, :login, 'x', true, 'en', :creator)""",
+            Map.of("id", id, "uid", uid, "login", login, "creator", CREATOR));
     }
 
     @AfterEach
@@ -60,7 +71,7 @@ class SubmissionHeadReaderIT {
     private void clean() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             SubmissionTestPurge.purge(jdbc, "s.created_by = :creator", Map.of("creator", CREATOR));
-            jdbc.update("DELETE FROM app_user WHERE id = :id", Map.of("id", ACTOR));
+            jdbc.update("DELETE FROM app_user WHERE id IN (:ids)", Map.of("ids", List.of(ACTOR, ADMIN, SUBMITTER)));
         });
     }
 
@@ -134,6 +145,45 @@ class SubmissionHeadReaderIT {
         assertThat(head.version()).isEqualTo(1);
         assertThat(head.deleted()).isTrue();
         assertThat(head.document()).as("a delete keeps the values").contains("\"n\": 1");
+    }
+
+    /**
+     * The head names who made its change by id: its actor, and the uploader an admin acted for in a held release
+     * (which records the admin as actor); a baseline, recorded by a system command, names no user.
+     */
+    @Test
+    void theHeadNamesWhoMadeItsChangeById() {
+        String uploaded = create("hdWhoUpld01", "{\"n\": 1}", "hdAssign001");
+        String released = row("hdWhoRels01", "{\"n\": 1}", "hdAssign001");
+        tx.executeWithoutResult(s -> jdbc.update("""
+            INSERT INTO journal.submission_revision (submission_id, version, kind, command, actor_user_id,
+                                                     on_behalf_of_user_id, reason, form_data, metadata)
+            SELECT s.id, s.lock_version, 'CREATE', 'HELD_RELEASE', :admin, :submitter, 'released', s.form_data,
+                   journal.submission_revision_metadata(s)
+            FROM data_submission s WHERE s.id = :id""",
+            Map.of("id", released, "admin", ADMIN, "submitter", SUBMITTER)));
+        update(released, "{\"n\": 2}", "hdAssign001", null);
+        String releasedOnly = row("hdWhoRels02", "{\"n\": 1}", "hdAssign001");
+        tx.executeWithoutResult(s -> jdbc.update("""
+            INSERT INTO journal.submission_revision (submission_id, version, kind, command, actor_user_id,
+                                                     on_behalf_of_user_id, form_data, metadata)
+            SELECT s.id, s.lock_version, 'CREATE', 'HELD_RELEASE', :admin, :submitter, s.form_data,
+                   journal.submission_revision_metadata(s)
+            FROM data_submission s WHERE s.id = :id""",
+            Map.of("id", releasedOnly, "admin", ADMIN, "submitter", SUBMITTER)));
+        String baseline = baseline("hdWhoBase01", null);
+
+        Map<String, Head> read = read(() -> heads.heads(List.of(uploaded, released, releasedOnly, baseline))).stream()
+            .collect(Collectors.toMap(Head::submissionId, head -> head));
+
+        assertThat(read.get(uploaded)).extracting(Head::actorUserId, Head::onBehalfOfUserId)
+            .containsExactly(ACTOR, null);
+        assertThat(read.get(releasedOnly)).as("a release: the admin acted for the uploader")
+            .extracting(Head::actorUserId, Head::onBehalfOfUserId).containsExactly(ADMIN, SUBMITTER);
+        assertThat(read.get(released)).as("the head's own change, not an older revision's")
+            .extracting(Head::actorUserId, Head::onBehalfOfUserId).containsExactly(ACTOR, null);
+        assertThat(read.get(baseline)).extracting(Head::actorUserId, Head::onBehalfOfUserId)
+            .containsExactly(null, null);
     }
 
     @Test

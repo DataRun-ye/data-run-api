@@ -81,9 +81,11 @@ The old readers read current state through the journal too. The old ETL reads a 
 old code beside the repository: by the phone's uid, its head from `SubmissionHeadReader` in the stored terms (form
 version and placement by uid), and from `data_submission` only its record
 ([`SubmissionRecord`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/SubmissionRecord.java)):
-the facts fixed at creation, and the last modifier's login, the one state column it still reads from the row, which the
-journal does not record (the ETL writes it to `analytics.events.last_modified_by`). Retiring code takes no dependency
-on the journal's reader (rule a): the adapter is the system of record's.
+the facts fixed at creation. No state column is read from the row. The login the ETL writes to
+`analytics.events.last_modified_by` is the login, read through `UserRepository` when the change is processed, of the
+user the head names by id: the uploader an admin acted for (a held release), else the actor; none for a baseline,
+which names no user. Retiring code takes no dependency on the journal's reader (rule a): the adapter is the system of
+record's.
 
 Where today's seams serve new code poorly:
 

@@ -6,6 +6,8 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
@@ -76,6 +78,13 @@ public interface UserRepository
     /** By durable id, for a held release's uploader; not cached, so no cache has a key to clear. */
     @EntityGraph(attributePaths = "authorities")
     Optional<User> findOneWithAuthoritiesById(String id);
+
+    /**
+     * The login of the user with this id, without loading the account: how the old ETL names the user of a
+     * submission's head ({@code CurrentSubmissionReader}). Not cached.
+     */
+    @Query("SELECT u.login FROM User u WHERE u.id = :id")
+    Optional<String> findLoginById(@Param("id") String id);
 
     Page<User> findAllByIdNotNullAndActivatedIsTrue(Pageable pageable);
 }

@@ -25,13 +25,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * What the old readers read of a submission through the journal ({@link CurrentSubmissionReader}) is what they read
  * from its entity while the row is written with each revision: every value the old ETL reads, the document's nodes
- * included, number types and all, on submissions written as the application and the baseline write them.
+ * included, number types and all, on submissions written as the application and the baseline write them. The last
+ * modifier's login is the one value not read from the row: it is the login of the user the head credits its change to.
  */
 @IntegrationTest
 class CurrentSubmissionReaderIT {
 
     private static final String CREATOR = "current-test";
     private static final String ACTOR = "01CURRENTTESTACTOR00000001";
+    private static final String ADMIN = "01CURRENTTESTADMIN00000001";
+    private static final String SUBMITTER = "01CURRENTTESTSUBMITTER0001";
+    private static final String ACTOR_LOGIN = "current-test-actor";
 
     /** Documents whose reading could differ: decimals, exponents, big and negative numbers, nulls, text, nesting. */
     private static final List<String> DOCUMENTS = List.of(
@@ -60,10 +64,18 @@ class CurrentSubmissionReaderIT {
     void setUp() {
         tx = new TransactionTemplate(transactionManager);
         clean();
-        tx.executeWithoutResult(status -> jdbc.update("""
+        tx.executeWithoutResult(status -> {
+            user(ACTOR, "currTest001", ACTOR_LOGIN);
+            user(ADMIN, "currTest002", "current-test-admin");
+            user(SUBMITTER, "currTest003", "current-test-submitter");
+        });
+    }
+
+    private void user(String id, String uid, String login) {
+        jdbc.update("""
             INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
-            VALUES (:id, 'currTest001', 'current-test-actor', 'x', true, 'en', :creator)""",
-            Map.of("id", ACTOR, "creator", CREATOR)));
+            VALUES (:id, :uid, :login, 'x', true, 'en', :creator)""",
+            Map.of("id", id, "uid", uid, "login", login, "creator", CREATOR));
     }
 
     @AfterEach
@@ -74,7 +86,7 @@ class CurrentSubmissionReaderIT {
     private void clean() {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             SubmissionTestPurge.purge(jdbc, "s.created_by = :creator", Map.of("creator", CREATOR));
-            jdbc.update("DELETE FROM app_user WHERE id = :id", Map.of("id", ACTOR));
+            jdbc.update("DELETE FROM app_user WHERE id IN (:ids)", Map.of("ids", List.of(ACTOR, ADMIN, SUBMITTER)));
         });
     }
 
@@ -105,8 +117,7 @@ class CurrentSubmissionReaderIT {
         String uid = "cuAbsent01";
         row(uid, null);
         tx.executeWithoutResult(status -> jdbc.update("""
-            UPDATE data_submission SET template_version_uid = NULL, start_entry_time = NULL, form_data = NULL,
-                                       last_modified_by = NULL
+            UPDATE data_submission SET template_version_uid = NULL, start_entry_time = NULL, form_data = NULL
             WHERE uid = :uid""", Map.of("uid", uid)));
         revision(uid, "CREATE");
 
@@ -115,7 +126,43 @@ class CurrentSubmissionReaderIT {
         assertThat(current.formVersion()).isNull();
         assertThat(current.formData()).isNull();
         assertThat(current.status()).isNull();
-        assertThat(current.lastModifiedBy()).isNull();
+    }
+
+    /**
+     * The last modifier's login is the login, read by id from the accounts when it is read, of the user the head
+     * credits its change to, whatever the row's own column says: the uploader of a plain upload; the uploader, not the
+     * admin, of a held release, which records the admin as actor and the uploader as on-behalf-of; none for a baseline,
+     * which names no user, and never the creator in its place, though its row names a modifier other than the creator.
+     */
+    @Test
+    void theLastModifierIsTheUserTheHeadCreditsItsChangeTo() {
+        create("cuUploaded", "{}");
+        row("cuReleased", "{}");
+        tx.executeWithoutResult(s -> append("cuReleased", "CREATE", "HELD_RELEASE", ADMIN, SUBMITTER));
+        create("cuChanged0", "{}");
+        tx.executeWithoutResult(s -> {
+            jdbc.update("UPDATE data_submission SET lock_version = 1 WHERE uid = 'cuChanged0'", Map.of());
+            append("cuChanged0", "UPDATE", "UPLOAD", SUBMITTER, null);
+        });
+        baseline("cuBaseline", "{}");
+        tx.executeWithoutResult(s -> jdbc.update(
+            "UPDATE data_submission SET last_modified_by = 'someone-else' WHERE uid IN ('cuBaseline', 'cuUploaded')",
+            Map.of()));
+
+        assertThat(lastModifiedBy("cuUploaded")).as("the uploader, not the row's column").isEqualTo(ACTOR_LOGIN);
+        assertThat(lastModifiedBy("cuReleased")).as("the uploader, not the admin").isEqualTo("current-test-submitter");
+        assertThat(lastModifiedBy("cuChanged0")).as("the head's change's user").isEqualTo("current-test-submitter");
+        assertThat(lastModifiedBy("cuBaseline")).as("a baseline names no user, and the creator is not one")
+            .isNull();
+
+        tx.executeWithoutResult(s -> jdbc.update("UPDATE app_user SET login = 'current-test-renamed' WHERE id = :id",
+            Map.of("id", ACTOR)));
+        assertThat(lastModifiedBy("cuUploaded")).as("the user's login when it is read")
+            .isEqualTo("current-test-renamed");
+    }
+
+    private String lastModifiedBy(String uid) {
+        return tx.execute(status -> reader.byUid(uid)).orElseThrow().lastModifiedBy();
     }
 
     @Test
@@ -149,7 +196,6 @@ class CurrentSubmissionReaderIT {
         assertThat(current.createdBy()).as(uid).isEqualTo(entity.getCreatedBy());
         assertThat(current.createdDate()).as(uid).isEqualTo(entity.getCreatedDate());
         assertThat(current.startEntryTime()).as(uid).isEqualTo(entity.getStartEntryTime());
-        assertThat(current.lastModifiedBy()).as(uid).isEqualTo(entity.getLastModifiedBy());
         assertThat(current.formData()).as(uid).isEqualTo(entity.getFormData());
         assertSameNodes(uid, current.formData(), entity.getFormData());
         return current;
@@ -233,13 +279,18 @@ class CurrentSubmissionReaderIT {
 
     /** The revision the persistence layer appends after a change: the row's state, copied by the database. */
     private void append(String uid, String kind) {
+        append(uid, kind, "UPLOAD", ACTOR, null);
+    }
+
+    private void append(String uid, String kind, String command, String actor, String onBehalfOf) {
         jdbc.update("""
                 INSERT INTO journal.submission_revision (submission_id, version, previous_version, kind, command,
-                                                         actor_user_id, form_data, metadata)
+                                                         actor_user_id, on_behalf_of_user_id, form_data, metadata)
                 SELECT s.id, s.lock_version, CASE WHEN :kind = 'CREATE' THEN NULL ELSE s.lock_version - 1 END, :kind,
-                       'UPLOAD', :actor, s.form_data, journal.submission_revision_metadata(s)
+                       :command, :actor, :onBehalfOf, s.form_data, journal.submission_revision_metadata(s)
                 FROM data_submission s WHERE s.uid = :uid""",
-            new MapSqlParameterSource().addValue("uid", uid).addValue("kind", kind).addValue("actor", ACTOR));
+            new MapSqlParameterSource().addValue("uid", uid).addValue("kind", kind).addValue("command", command)
+                .addValue("actor", actor).addValue("onBehalfOf", onBehalfOf));
     }
 
     /** A submission whose journal starts with a baseline of its row, as the journal's first migration wrote it. */
