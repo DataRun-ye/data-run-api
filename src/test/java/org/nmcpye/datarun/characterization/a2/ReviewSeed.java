@@ -38,6 +38,15 @@ final class ReviewSeed {
             new MapSqlParameterSource("value", name), "UPDATE", "EDIT", userId(resolverLogin), null, "UPDATE");
     }
 
+    /**
+     * An edit that sets only the given columns ({@code set}: assignments to {@code data_submission}'s columns), by
+     * {@code resolverLogin}, its version raised by one: for one that changes a label or a technical column.
+     */
+    void editColumns(String uid, String resolverLogin, String set) {
+        change(uid, "UPDATE data_submission SET " + set + ", lock_version = lock_version + 1 WHERE uid = :uid",
+            new MapSqlParameterSource(), "UPDATE", "EDIT", userId(resolverLogin), null, "UPDATE");
+    }
+
     /** A move to another assignment of the activity: placement and copied labels from the destination. */
     void move(String uid, String resolverLogin, String destination) {
         change(uid, """

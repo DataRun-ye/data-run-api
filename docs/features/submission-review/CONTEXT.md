@@ -233,9 +233,10 @@ is open, it replaces the conflict's copy instead.
 _Avoid_: echo, absorbed, duplicate, retry
 
 **Server-side change** (تغيير على الخادم):
-One of these revisions, none of which the uploader's phone made: an edit, move, split, delete or restore; another
-uploader's copy accepted in conflict review; an admin delete; or a deleted baseline, which counts for every uploader,
-also as a submission's first revision. A plain upload by another uploader, an admin's v1 re-send included, is not a
+One of these revisions, none of which the uploader's phone made, that changed the compared state: an edit, move,
+split, delete or restore; another uploader's copy accepted in conflict review; an admin delete; or a deleted baseline,
+which counts for every uploader, also as a submission's first revision. One that changed only labels or technical
+columns is not one, whatever its command. A plain upload by another uploader, an admin's v1 re-send included, is not a
 server-side change (spec §7).
 _Avoid_: office change, room change
 

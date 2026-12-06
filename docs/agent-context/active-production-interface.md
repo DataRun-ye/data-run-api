@@ -265,7 +265,9 @@ never writes). While the uploader has
 an open conflict on the submission, their copy only counts there or replaces
 its copy, and never writes the submission. Otherwise an unchanged re-send, or a
 copy equal to the current state, writes nothing. After a server-side change since
-the base version, a changed copy is kept aside in `submission_review.conflict`
+the base version (a revision the uploader's phone did not make that changed the
+compared state; one that changed only labels or technical columns is none,
+whatever its command), a changed copy is kept aside in `submission_review.conflict`
 (one open conflict per submission and uploader), and so is any changed copy of
 a submission that is deleted now, whatever the base; after a move, so is a
 changed copy the checks refuse for access (E4124, E4114, E4122). An uploader without a

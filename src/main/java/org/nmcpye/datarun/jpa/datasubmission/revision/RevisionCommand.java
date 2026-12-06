@@ -6,8 +6,8 @@ package org.nmcpye.datarun.jpa.datasubmission.revision;
  * a rolled-back release left unrecorded).
  *
  * <p>Submission review adds one command per changing method, from {@link #EDIT} on. Conflict detection reads them:
- * each is a server-side change, except an accept of the uploader's own copy, which is their base version. Nothing
- * writes them until those methods are built.</p>
+ * each is a server-side change when it changed the compared state, except an accept of the uploader's own copy, which
+ * is their base version. Nothing writes them until those methods are built.</p>
  */
 public enum RevisionCommand {
     /** A phone upload on the versioned route. */

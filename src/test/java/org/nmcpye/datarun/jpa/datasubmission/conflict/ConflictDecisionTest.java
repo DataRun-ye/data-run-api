@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader.Revision;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,7 +30,7 @@ class ConflictDecisionTest {
     @Test
     void anUnchangedReSendAfterAServerSideChangeIsAnsweredBeforeTheChecks() {
         ConflictCheck check = decide(copy("first"), stored("edited", false, false),
-            List.of(upload(0, UPLOADER), edit(1)), Map.of(0L, state("first")));
+            List.of(upload(0, UPLOADER), edit(1)), Map.of(0L, state("first"), 1L, state("edited")));
 
         assertThat(check.answeredBeforeChecks()).isTrue();
     }
@@ -37,7 +38,7 @@ class ConflictDecisionTest {
     @Test
     void aChangedCopyAfterAServerSideChangeIsKeptAside() {
         ConflictCheck.Analysis analysis = analyse(copy("changed"), stored("edited", false, false),
-            List.of(upload(0, UPLOADER), edit(1)), Map.of(0L, state("first")));
+            List.of(upload(0, UPLOADER), edit(1)), Map.of(0L, state("first"), 1L, state("edited")));
         ConflictCheck check = ConflictCheck.analysed(null, context(copy("changed"), stored("edited", false, false)),
             analysis);
 
@@ -86,7 +87,7 @@ class ConflictDecisionTest {
             Optional.of(item("changed", "version1").toString()), Optional.empty());
 
         assertThat(ConflictDetection.analysis(context(copy, stored("edited", false, false)), open,
-            states(Map.of(0L, state("first")))).open()).isEqualTo(ConflictCheck.OpenCopy.SAME);
+            states(Map.of(0L, state("first"), 1L, state("edited")))).open()).isEqualTo(ConflictCheck.OpenCopy.SAME);
     }
 
     // ---------------------------------------------------------------- uploader without a base of their own
@@ -103,7 +104,8 @@ class ConflictDecisionTest {
             .as("equal to the current state").isEqualTo(ConflictCheck.Outcome.NOTHING);
         assertThat(decide(copy("changed"), stored("first", false, false), created, Map.of()).afterChecks())
             .isEqualTo(ConflictCheck.Outcome.APPLY);
-        assertThat(decide(copy("first"), stored("edited", false, false), edited, Map.of()).afterChecks())
+        assertThat(decide(copy("first"), stored("edited", false, false), edited,
+            Map.of(0L, state("first"), 1L, state("edited"))).afterChecks())
             .as("equal to the first revision, but a server-side change since")
             .isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
     }
@@ -116,6 +118,79 @@ class ConflictDecisionTest {
             .ownBase()).isTrue();
         assertThat(analyse(copy("first"), stored("first", false, false), baselineOnly, Map.of()).ownBase())
             .as("not the creator").isFalse();
+    }
+
+    /**
+     * A revision the uploader's phone did not make is a server-side change only if it changed the compared state,
+     * whatever its command (journal-guards re-check, item 11). One that changed nothing the comparison reads, such as
+     * one that changed only a form-version label or a label that follows the assignment, leaves nothing for the copy to
+     * conflict with: the uploader's changed copy applies. The same revision with another document keeps it aside.
+     */
+    @Test
+    void aServerSideRevisionIsAServerSideChangeOnlyIfItChangedTheComparedState() {
+        Map<String, Revision> serverSide = new LinkedHashMap<>();
+        serverSide.put("an edit", edit(1));
+        serverSide.put("a move", move(1));
+        serverSide.put("a split", byAdmin(1, "SPLIT"));
+        serverSide.put("a restore", byAdmin(1, "RESTORE"));
+        serverSide.put("another uploader's accept", new Revision(1, "UPDATE", "CONFLICT_ACCEPT", "admin1", OTHER, false));
+
+        serverSide.forEach((name, revision) -> {
+            List<Revision> revisions = List.of(upload(0, UPLOADER), revision);
+            StoredState unchangedState = stored("first", false, false);
+            ConflictCheck.Analysis unchanged = analyse(copy("changed"), unchangedState, revisions,
+                Map.of(0L, state("first"), 1L, state("first")));
+            assertThat(unchanged.serverSideChange()).as("%s that changed nothing compared", name).isFalse();
+            assertThat(ConflictCheck.analysed(null, context(copy("changed"), unchangedState), unchanged).afterChecks())
+                .as("%s that changed nothing compared", name).isEqualTo(ConflictCheck.Outcome.APPLY);
+
+            StoredState changedState = stored("second", false, false);
+            ConflictCheck.Analysis changed = analyse(copy("changed"), changedState, revisions,
+                Map.of(0L, state("first"), 1L, state("second")));
+            assertThat(changed.serverSideChange()).as("%s that changed the document", name).isTrue();
+            assertThat(ConflictCheck.analysed(null, context(copy("changed"), changedState), changed).afterChecks())
+                .as("%s that changed the document", name).isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
+        });
+    }
+
+    /**
+     * A server-side revision that only gave rows their ids changes nothing compared, since rows' structure keys are
+     * left out of the comparison: no server-side change, and the uploader's base stays their upload.
+     */
+    @Test
+    void aServerSideRevisionOfRowStructureKeysAloneIsNoServerSideChange() {
+        ComparedState withoutIds = new ComparedState(rows(false), false, "assignment1", null);
+        ComparedState withIds = new ComparedState(rows(true), false, "assignment1", null);
+        List<Revision> edited = List.of(upload(0, UPLOADER), edit(1));
+        StoredState stored = new StoredState("submission1-id", 1, rows(true).toString(), false, "assignment1", null,
+            true);
+
+        ConflictCheck.Analysis analysis = analyse(copy("changed"), stored, edited, Map.of(0L, withoutIds, 1L, withIds));
+
+        assertThat(analysis.serverSideChange()).isFalse();
+        assertThat(analysis.base()).isZero();
+    }
+
+    /**
+     * The rule holds for deletes too. A gap repair's deleted baseline after a re-send that landed on the deleted
+     * submission, recording the same state, changed nothing compared: no server-side change, and the copy is kept
+     * aside only because the submission is deleted now. With another document it is a server-side change.
+     */
+    @Test
+    void aDeletedBaselineThatChangedNothingComparedIsNoServerSideChange() {
+        List<Revision> revisions = List.of(upload(0, UPLOADER), adminDelete(1), upload(2, UPLOADER),
+            new Revision(3, "BASELINE", "GAP_REPAIR", null, null, true));
+        StoredState deletedNow = new StoredState("submission1-id", 3, document("re-sent").toString(), true,
+            "assignment1", null, false);
+
+        ConflictCheck unchanged = decide(copy("changed"), deletedNow, revisions,
+            Map.of(2L, deletedState("re-sent"), 3L, deletedState("re-sent")));
+        assertThat(unchanged.afterChecks()).isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
+        assertThat(unchanged.cause()).isEqualTo(ConflictCause.SUBMISSION_DELETED);
+
+        assertThat(decide(copy("changed"), deletedNow, revisions,
+            Map.of(2L, deletedState("re-sent"), 3L, deletedState("found deleted"))).cause())
+            .isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
     }
 
     /** Deleted before the journal began: the deleted first baseline counts for every uploader, its creator included. */
@@ -157,16 +232,17 @@ class ConflictDecisionTest {
     @Test
     void anAccessRefusalIsKeptAsideOnlyAfterAMoveSinceTheUploadersOwnBase() {
         List<Revision> moved = List.of(upload(0, UPLOADER), move(1));
-        ConflictCheck afterAMove = decide(copy("changed"), stored("first", false, false), moved,
-            Map.of(0L, state("first")));
+        Map<Long, ComparedState> movedStates = Map.of(0L, state("first"), 1L, moved("first"));
+        ConflictCheck afterAMove = decide(copy("changed"), stored("first", false, false), moved, movedStates);
 
         assertThat(afterAMove.keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).isTrue();
         assertThat(afterAMove.keepsAsideOnRefusal(AccessRefusal.FORM_NOT_PERMITTED)).isTrue();
         assertThat(afterAMove.keepsAsideOnRefusal(null)).as("any other refusal").isFalse();
         assertThat(decide(copy("changed"), stored("edited", false, false), List.of(upload(0, UPLOADER), edit(1)),
-            Map.of(0L, state("first"))).keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).as("no move").isFalse();
+            Map.of(0L, state("first"), 1L, state("edited"))).keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE))
+            .as("no move").isFalse();
         assertThat(decide(copy("changed"), stored("first", false, false), List.of(upload(0, OTHER), move(1)),
-            Map.of()).keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).as("no base of their own").isFalse();
+            movedStates).keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).as("no base of their own").isFalse();
     }
 
     /** While a conflict of theirs is open, it comes first: even an unchanged re-send replaces its copy. */
@@ -179,7 +255,7 @@ class ConflictDecisionTest {
             Optional.of(item("changed", "version1").toString()), Optional.empty());
 
         ConflictCheck.Analysis analysis = ConflictDetection.analysis(context(unchanged, stored), openWithAnother,
-            states(Map.of(0L, state("first"))));
+            states(Map.of(0L, state("first"), 1L, state("edited"))));
         ConflictCheck check = ConflictCheck.analysed(null, context(unchanged, stored), analysis);
 
         assertThat(analysis.open()).isEqualTo(ConflictCheck.OpenCopy.DIFFERENT);
@@ -187,7 +263,7 @@ class ConflictDecisionTest {
         assertThat(check.afterChecks()).isEqualTo(ConflictCheck.Outcome.KEEP_ASIDE);
         assertThat(ConflictDetection.analysis(context(unchanged, stored), new ConflictDetection.Facts(revisions,
                 Set.of(), Optional.of(item("first", "version1").toString()), Optional.empty()),
-            states(Map.of(0L, state("first")))).open()).isEqualTo(ConflictCheck.OpenCopy.SAME);
+            states(Map.of(0L, state("first"), 1L, state("edited")))).open()).isEqualTo(ConflictCheck.OpenCopy.SAME);
     }
 
     @Test
@@ -206,14 +282,16 @@ class ConflictDecisionTest {
     @Test
     void aServerSideChangeAfterTheBaseIsTheCause() {
         assertThat(decide(copy("changed"), stored("edited", false, false), List.of(upload(0, UPLOADER), edit(1)),
-            Map.of(0L, state("first"))).cause()).as("an edit").isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
+            Map.of(0L, state("first"), 1L, state("edited"))).cause()).as("an edit")
+            .isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
         assertThat(decide(copy("changed"), stored("first", true, false), List.of(upload(0, UPLOADER), adminDelete(1)),
-            Map.of(0L, state("first"))).cause()).as("an admin delete after the base, the submission deleted now")
+            Map.of(0L, state("first"), 1L, deletedState("first"))).cause())
+            .as("an admin delete after the base, the submission deleted now")
             .isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
         assertThat(decide(copy("first"), stored("first", true, true), List.of(baseline(3, true)), Map.of()).cause())
             .as("a deleted first baseline").isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
         ConflictCheck moved = decide(copy("changed"), stored("first", false, false),
-            List.of(upload(0, UPLOADER), move(1)), Map.of(0L, state("first")));
+            List.of(upload(0, UPLOADER), move(1)), Map.of(0L, state("first"), 1L, moved("first")));
         assertThat(moved.keepsAsideOnRefusal(AccessRefusal.OUT_OF_SCOPE)).isTrue();
         assertThat(moved.cause()).as("a move, its refused copy kept aside").isEqualTo(ConflictCause.SERVER_SIDE_CHANGE);
     }
@@ -349,8 +427,31 @@ class ConflictDecisionTest {
         return new ComparedState(document(name), true, "assignment1", null);
     }
 
+    /** The state after a move to another assignment, the document unchanged. */
+    private static ComparedState moved(String name) {
+        return new ComparedState(document(name), false, "assignment2", null);
+    }
+
     private static Revision move(long version) {
         return new Revision(version, "UPDATE", "MOVE", "admin1", null, false);
+    }
+
+    /** One of submission review's changing methods, by an admin, the submission live afterwards. */
+    private static Revision byAdmin(long version, String command) {
+        return new Revision(version, "UPDATE", command, "admin1", null, false);
+    }
+
+    /** A document with two rows, with their structure keys or without. */
+    private static JsonNode rows(boolean withIds) {
+        ObjectNode main = JSON.createObjectNode();
+        var households = main.putArray("households");
+        for (int i = 1; i <= 2; i++) {
+            ObjectNode row = households.addObject().put("count", i);
+            if (withIds) {
+                row.put("_id", "01HROW00000000000000000000".substring(0, 25) + i).put("_index", i);
+            }
+        }
+        return JSON.createObjectNode().set("main", main);
     }
 
     private static Revision baseline(long version, boolean deleted) {
