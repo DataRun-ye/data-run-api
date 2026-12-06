@@ -41,8 +41,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 /**
- * An assignment with any submission, live or deleted, or any upload held for it that can still be released, keeps its
- * team, org unit and activity (E1124), on every admin route that saves an assignment: {@code PUT /{uid}},
+ * An assignment any submission was ever made under (at any revision: live or deleted, or moved away since), or any
+ * upload held for it that can still be released, keeps its team, org unit and activity (E1124), on every admin route that saves an assignment: {@code PUT /{uid}},
  * {@code POST}, {@code POST /bulk} and {@code POST /return}, under {@code /api/v1} and {@code /api/custom}. Its forms,
  * name, day and soft delete still change; an assignment without submissions, or with practice uploads only, may still
  * change its team. Integrity check 13 counts a move the guard cannot see, made with SQL. Two assignments of team two
@@ -106,6 +106,25 @@ class UsedAssignmentScopeIT extends A2GoldenSupport {
             .getStatus()).isEqualTo(204);
 
         assertRefused(save("PUT", V1 + "/" + USED, assignment(USED, TEAM_THREE, VILLAGE_2)), "PUT");
+    }
+
+    /**
+     * A submission ever made under the assignment counts, at any revision: one a re-send has since moved to another
+     * assignment still keeps the team, org unit and activity of the one it was made under, as its history shows them.
+     */
+    @Test
+    void aSubmissionMovedAwayByAReSendStillCounts() throws Exception {
+        String submission = jdbc.queryForObject("SELECT uid FROM data_submission WHERE assignment_uid = :uid",
+            Map.of("uid", USED), String.class);
+        MockHttpServletResponse moved = upload(EDITOR, item(G3, submission, FORM_A, version("FORM_A.v1"), FREE,
+            ordinary(G3, submission, "first", "r1", "s1", 1)));
+        assertThat(json.readTree(moved.getContentAsString(StandardCharsets.UTF_8)).path("updated").toString())
+            .isEqualTo("[\"" + submission + "\"]");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM data_submission WHERE assignment_uid = :uid",
+            Map.of("uid", USED), Long.class)).as("no submission is under it now").isZero();
+
+        assertRefused(save("PUT", V1 + "/" + USED, assignment(USED, TEAM_THREE, VILLAGE_2)), "PUT");
+        assertThat(placement(USED)).isEqualTo(TEAM_TWO + " " + VILLAGE_2 + " " + ACTIVITY);
     }
 
     @Test

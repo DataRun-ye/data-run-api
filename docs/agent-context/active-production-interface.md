@@ -91,9 +91,12 @@ supervisor's scope went from 3.3 s to 28 ms).
 Every admin save of an existing assignment (`PUT /{uid}`, `POST`, `POST /bulk`
 and `POST /return`, under `/api/v1` and `/api/custom`) goes through
 `DefaultAssignmentService.saveWithRelations` and `AssignmentScopeGuard`. An
-assignment with any submission, live or deleted, or any upload held for it that
-can still be released (before a go-live, held or discarded; not a practice
-upload), keeps its team, org unit and activity (`E1124`, 400). A submission's
+assignment any submission was ever made under (any revision in the journal:
+live or deleted, or moved away by a re-send since), or any upload held for it
+that can still be released (before a go-live, held or discarded; not a practice
+upload), keeps its team, org unit and activity (`E1124`, 400). The guard reads
+one entry of the journal's index on the stored assignment
+(`idx_submission_revision_assignment_uid`, changeset `20261206-01`). A submission's
 team is a copy taken at upload, and the published feed reads the assignment's
 team (Decision A3), so a used assignment keeps its team, org unit and activity;
 a handover takes a new assignment, as practice already does. The rule holds by

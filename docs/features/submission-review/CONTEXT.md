@@ -274,7 +274,8 @@ Operations never see these: they see history and "deleted".
 | **Journal** | The revision journal, `journal.submission_revision`: every change of every submission, append-only |
 | **Revision** | One recorded change of a submission: version, kind, command, actor, on-behalf-of user, reason, time, and the full state after it. Operations see it as one change in the history. API: `revisions`. _Avoid_: audit record |
 | **Version** | A submission's revision number: 0 at creation, plus one per revision; the `ETag`. Write "revision 3", never "v3", and never a bare "version" beside a form version. API: `version` |
-| **Head** | A submission's newest revision; its version is the submission's version |
+| **Head** | A submission's newest revision; its version is the submission's version, and the full state it recorded is the submission's current state. Code reads heads only through the journal's head reader (`SubmissionHeadReader`), by submission id, through the journal's primary key |
+| **Current state** | A submission's state now: the full state its head recorded (document, form version, placement, status, deleted). What no write changes after creation (form, entry times, creation time, creator) is not current state: it stays on the submission's own record. _Avoid_: the row, for `data_submission`'s state columns, a copy kept while the journal is not yet the only write target |
 | **Baseline** | The revision that recorded a submission's state when the journal started, or after a gap; history begins there |
 | **Base version** | The version a phone copy was based on, taken from the journal: the newest revision equal to what that uploader last sent. Phones send no version. _Avoid_: sync point |
 | **Kind** | What a revision did: `CREATE`, `UPDATE`, `DELETE`, `BASELINE`; this feature adds `RESTORE`. _Avoid_: type |

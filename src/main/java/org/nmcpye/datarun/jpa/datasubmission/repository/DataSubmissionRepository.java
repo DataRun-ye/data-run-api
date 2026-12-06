@@ -38,13 +38,14 @@ public interface DataSubmissionRepository
     Optional<DataSubmission> findByUidForWrite(@Param("uid") String uid);
 
     /**
-     * Whether any submission, live or deleted, was made under the assignment with this uid. Once one was, the
-     * assignment's team, org unit and activity never change ({@code AssignmentScopeGuard}): the published feed reads
-     * them from the assignment.
+     * The record of the submission with this uid: what its head does not hold ({@link SubmissionRecord}), read without
+     * loading the entity. {@code CurrentSubmissionReader} adds its head from the journal.
      */
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM data_submission WHERE assignment_uid = :assignmentUid)",
-        nativeQuery = true)
-    boolean existsAnyForAssignment(@Param("assignmentUid") String assignmentUid);
+    @Query("""
+        SELECT new org.nmcpye.datarun.jpa.datasubmission.repository.SubmissionRecord(
+            s.id, s.uid, s.serialNumber, s.form, s.createdBy, s.createdDate, s.startEntryTime)
+        FROM DataSubmission s WHERE s.uid = :uid""")
+    Optional<SubmissionRecord> findRecordByUid(@Param("uid") String uid);
 
     @Override
     default Optional<DataSubmission> findFirstByCode(String code) {
