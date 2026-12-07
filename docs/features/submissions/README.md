@@ -46,8 +46,8 @@ This is the content, not the storage. The journal's physical shape is being rede
 envelope plus one versioned payload, behind a single journal API, with no code outside it reading its columns or keys.
 
 A revision, one per version, records only (approved design):
-- the submission, its version, the form version that types its values, and the kind of change (code, since 6.5.6);
-  also whether the submission is in effect or deleted at that version, so the head answers "deleted now?" without
+- the submission, its version, the form version that types its values, the kind of change, and the command that made
+  it (code, since 6.5.6); also whether the submission is in effect or deleted at that version, so the head answers "deleted now?" without
   walking back. A delete is an appended revision, never a flag changed in place;
 - the state: the phone format today (code); the canonical format after step C;
 - the placement, per decision A3 (owner, 2026-11-27, N46): the subject; the activity; the assignment the work was done
@@ -62,8 +62,6 @@ Nothing else: minimal by default. Today's revisions also copy the submission's o
 The identity record keeps the id, the client's uid, the form and the creation time (approved design). The uid is an
 alias for installed phones only, retired with them (owner, 2026-11-24, N6). Whether the activity belongs there too is
 the spike's question: search was fast only with it there (measured, step M).
-
-Open for R1's design note: the command, which today's journal records (code) and the approved list leaves out.
 
 ## The format
 
