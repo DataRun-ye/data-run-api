@@ -12,15 +12,17 @@ import java.util.regex.Pattern;
 
 /**
  * What an exception to an architecture rule records beside its rule and its pair: what authorised it, why, and what
- * retires it. {@link ModuleBoundariesTest#EXCEPTIONS} are made of it. The authority and the exit are typed values the
- * build checks, never free text:
+ * retires it: one exception system. {@link ModuleBoundariesTest#EXCEPTIONS} are made of it, and so are
+ * {@link NewCodeSeamsTest}'s {@code LEFTOVERS}, {@code BREACHES} and breaching uid uses. The authority and the exit are
+ * typed values the build checks, never free text:
  * <ul>
  *   <li><b>The authority</b> is a tracked file under {@code docs/} that records the decision: a {@link DesignNote}, or
  *       a {@link Decision} record under {@code docs/features/<feature>/adr/}, optionally with {@code #a-heading}. The
  *       build checks that the file and the heading exist. The private review notes are outside the repository, so the
  *       build can't check them: a decision recorded only there authorises nothing until a tracked file records it.</li>
- *   <li><b>The exit</b> is one of a closed set: a {@link ReadinessStep}, a tracked note under {@code docs/} that exists,
- *       or an {@link Event} from the fixed list, each recorded in a tracked file. Never a date, never "never".</li>
+ *   <li><b>The exit</b> is one of a closed set: a {@link ReadinessStep}, a tracked note under {@code docs/} that
+ *       exists, or an {@link Event} from the fixed list, each recorded in a tracked file. Never a date, never
+ *       "never".</li>
  * </ul>
  * <p>The build checks that the authority exists, not what it says: that it records this decision is review's.</p>
  */

@@ -161,15 +161,18 @@ reads of the placement resolver.
 | --- | --- | --- |
 | [`OutboxClaimServiceImpl`](../../src/main/java/org/nmcpye/datarun/outbox/service/impl/OutboxClaimServiceImpl.java) | `etl.config.EtlProperties` (its claim lease) | the claim loop leaves `etl` |
 | [`OutboxProcessingServiceImpl`](../../src/main/java/org/nmcpye/datarun/outbox/service/impl/OutboxProcessingServiceImpl.java) | `etl.service.EtlRunService` (outcomes counted on the ETL's run) | the claim loop leaves `etl` |
-| [`DataTemplateInstanceServiceImpl`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java) | `TemplateElementGeneratorService`: publishing a form version writes `canonical_element` in the same call ([`:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144)) | `canonical_element` goes |
+| [`DataTemplateInstanceServiceImpl`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java) | `TemplateElementGeneratorService`: publishing a form version writes `canonical_element` in the same call ([`:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144)) | the old analytics retire, `canonical_element` with them |
+
+`NewCodeSeamsTest` lists each with this section as what authorised it and its exit as a named event, typed as every
+exception is ([module-map.md](module-map.md#exceptions)).
 
 Known and unguarded: [`CacheConfiguration.java:139`](../../src/main/java/org/nmcpye/datarun/config/CacheConfiguration.java#L139) names
 `RefTypeValueResolutionService.REF_RESOLUTION_CACHE_NAME`, a constant the compiler inlines, so no rule sees this use
 of `etl`.
 
 Uids in new code and `outbox.processing` (owner, 2026-11-26: new work keys by ids, and the 11-character uid is an
-alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid until a
-named change removes it, and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
+alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid, an exception
+with what authorised it and its exit ([module-map.md](module-map.md#exceptions)), and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
 for a uid, uid accessor calls, uid columns in SQL (`uid` or ending in `_uid`), and a uid column, JSON key or bind
 parameter named by a literal that is only its name (`uid`, ending in `_uid`, or camelCase ending in `Uid` or
 `Uids`, such as `teamUid`). A `Username` value's login text is adapted the same way, at the same edge, so new code names users by id;

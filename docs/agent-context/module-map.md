@@ -148,6 +148,9 @@ An exception never enters the store. S3 fails on a missing field, an authority o
 rule would not report, and once the pair no longer occurs, so the list only shrinks. The build checks that the
 authority exists, not what it says: that it records this decision is review's. None is recorded now.
 
+`NewCodeSeamsTest`'s leftovers, breaches and breaching uid uses are exceptions too, with the same typed fields
+([legacy-seams.md](legacy-seams.md#exceptions)): one exception system.
+
 The release gate runs all of it: `scripts/release/verify.sh` runs `./mvnw test`.
 
 ## Left Out
