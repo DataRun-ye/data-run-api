@@ -1,6 +1,7 @@
 # Submissions
 
-The words for how DataRun records submissions: the journal and its revisions, the record, its format and its reads.
+The words for how DataRun records submissions: the journal and its revisions, the identity record, the format and the
+reads.
 Status: LIVING. Started on 2026-12-07 with the design the owner approved that day (N63). The words of the journal
 moved here from [submission review's glossary](../submission-review/CONTEXT.md), unchanged in meaning. Words marked
 **proposed** are chosen here before any code uses them; each is settled in the design note of the step that builds it.
@@ -55,7 +56,27 @@ Which action made a revision: `UPLOAD`, `LEGACY_UPLOAD`, `HELD_RELEASE`, `ADMIN_
 `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, `CONFLICT_ACCEPT`, one per changing method. In v2 code a command is also any
 changing request.
 
-### The record
+### The journal's shape
+
+Proposed for the journal's design note, from engineering's direction (N64, N65; [the journal's
+shape](README.md#the-journals-shape)). Each is settled, renamed or dropped there.
+
+**Stream** (proposed):
+A submission's revisions in version order. In N65's direction, a held upload's hold, release and discard are recorded
+in it too.
+_Avoid_: event stream, log (alone)
+
+**Envelope** (proposed):
+What a revision carries for the journal's own job: the submission, the version and the previous version, the command,
+the time recorded, and the payload's schema.
+_Avoid_: header, metadata
+
+**Payload** (proposed):
+A revision's one versioned document: the submission's state at that version. Not the outbox's `payload` column, a
+copy of `form_data` that no code reads.
+_Avoid_: body, data (alone)
+
+### Identity, subject and context
 
 **Identity record** (proposed):
 What `data_submission` shrinks to once the journal is the only truth: the facts fixed at creation. The approved design

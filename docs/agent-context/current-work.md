@@ -16,21 +16,23 @@ or deployment authority.
   [DataRun API #34](https://github.com/DataRun-ye/data-run-api/issues/34).
 - Submissions: the owner approved the design and its sequence on 2026-12-07,
   on the condition that each step's contract, separation and shape is designed
-  and reviewed before it is built (N63). The direction, the record and the
-  sequence: [submissions](../features/submissions/README.md). Released so far:
-  `completed-work.md`, 6.5.4 to 6.5.10. On `develop`, not released
-  (`555c7d76`): one head reader in the journal; the old ETL reads heads; the
-  assignment guard counts any submission ever made under it, from the journal.
+  and reviewed before it is built (N63). The direction, what a revision
+  records, and the sequence: [submissions](../features/submissions/README.md).
+  Released so far: `completed-work.md`, 6.5.4 to 6.5.10. On `develop`, not
+  released (`555c7d76`): one head reader in the journal; the old ETL reads
+  heads; the assignment guard counts any submission ever made under it, from
+  the journal.
 
   Next, in the approved order, each step's design note first:
   - this docs pass, with the exit register in `legacy-seams.md`; then the
     ratchet test;
   - the journal's design note: its shape and API, reviewed before the spike
     (engineering direction, N64 and N65; see the submissions home);
-  - one throwaway spike on staging's data: the record per A3, the write
-    appending first with its upload latency, the canonical format and rows,
-    a field's stable identity, legacy data that doesn't map, search on real
-    shapes. Its results become the build plan;
+  - one throwaway spike on staging's data: what a revision records per A3
+    and the identity record, the write appending first with its upload
+    latency, the canonical format and rows, a field's stable identity, legacy
+    data that doesn't map, search on real shapes. Its results become the build
+    plan;
   - the v1 submission reads retire (owner, 2026-12-06, N61): `/objects`
     answers an empty page to everyone, and the other four reads are removed;
   - then R1, submission review's reading (role lines with their optional end,

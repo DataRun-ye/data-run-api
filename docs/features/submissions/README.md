@@ -27,8 +27,8 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
   authority and shrinks to an identity record (approved design).
 - **Reads come from the journal.** A read model is added only when a measurement shows the journal can't meet a need
   (owner, 2026-12-07).
-- **Minimal by default:** nothing goes into the record before the mechanism that needs it, and that mechanism defines
-  it (owner, 2026-12-07).
+- **Minimal by default:** nothing goes into the journal before the mechanism that needs it, and that mechanism
+  defines it (owner, 2026-12-07).
 - **The core is strict:** past mistakes, such as legacy data that doesn't map, are fixed, migrated or retired, never
   designed around (owner, 2026-12-06 and 2026-12-07).
 - **No database guard holds two stores together** (owner, 2026-12-06, N60: "I hate guards at the database level if the
@@ -50,8 +50,8 @@ This is the content, not the storage: how the journal stores it is [the journal'
 
 A revision, one per version, records only (approved design):
 - the submission, its version, the form version that types its values, the kind of change, and the command that made
-  it (code, since 6.5.6); also whether the submission is in effect or deleted at that version, so the head answers "deleted now?" without
-  walking back. A delete is an appended revision, never a flag changed in place;
+  it (code, since 6.5.6); also whether the submission is deleted at that version, so the head answers "deleted now?"
+  without walking back. A delete is an appended revision, never a flag changed in place;
 - the state: the phone format today (code); the canonical format after step C;
 - the placement, per decision A3 (owner, 2026-11-27, N46): the subject; the activity; the assignment the work was done
   under, which may be empty. No team: it is read from the assignment, since a used assignment keeps its team, org unit
@@ -156,7 +156,7 @@ Proposals approved on 2026-12-07 (owner, N63). Each starts with its design note,
 | --- | --- | --- | --- |
 | 0 | Docs pass: what is decided folded in, what is superseded marked; the exit register in `legacy-seams.md` | — | a review of the docs against their origins |
 | 0b | The ratchet test: legacy classes, and the dependencies on them, can only shrink | 0 | it fails on a new legacy dependency |
-| 1 | Spike, one throwaway pass on staging's data: the record per A3; the write appending first, with upload latency; the canonical format and N2's rows; N4's field identity; legacy data that doesn't map (counts); search on real shapes | 0 | its results become the build plan |
+| 1 | Spike, one throwaway pass on staging's data: what a revision records per A3, and the identity record; the write appending first, with upload latency; the canonical format and N2's rows; N4's field identity; legacy data that doesn't map (counts); search on real shapes | 0 | its results become the build plan |
 | 2 | The v1 submission reads retire (owner, 2026-12-06, N61): `/objects` answers an empty page to everyone; the other four reads are removed | — | goldens (the deliberate `/objects` change) |
 | 3 | **R1:** the write appends first; revisions record A3's placement; no team copy; the old row still filled for 6.5.10 | 1 | parity on the kept fields; uploads against 6.5.10 |
 | 4 | Submission review's reading: role lines (with N62's optional end), view, history, notes, from the journal | 3 | its tests |
@@ -183,7 +183,7 @@ write direction back to the phone format is ever built.
 
 | File | Role |
 | --- | --- |
-| [CONTEXT.md](CONTEXT.md) | The glossary: the journal's words, the record, the formats, reads. |
+| [CONTEXT.md](CONTEXT.md) | The glossary: the journal's words, the identity record, the formats, reads. |
 
 There are no ADRs and no specification yet: an ADR records what a spike settled (engineering rule), and the spike is
 step 1.
