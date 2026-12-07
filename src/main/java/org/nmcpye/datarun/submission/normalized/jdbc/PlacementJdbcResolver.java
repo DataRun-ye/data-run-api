@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Turns the uids a stored submission names its placement by into the ids of the rows they name ({@link Placement}),
@@ -28,6 +29,9 @@ public final class PlacementJdbcResolver {
                (SELECT o.id FROM org_unit o WHERE o.uid = :orgUnitUid) AS org_unit_id,
                (SELECT a.id FROM assignment a WHERE a.uid = :assignmentUid) AS assignment_id,
                (SELECT a.team_id FROM assignment a WHERE a.uid = :assignmentUid) AS team_id""";
+
+    private static final String ASSIGNMENT_TEAMS = """
+        SELECT a.id, a.team_id FROM assignment a WHERE a.id IN (:ids)""";
 
     private static final String TEAMS = """
         SELECT t.id, t.uid FROM team t WHERE t.uid IN (:stored) OR t.id IN (:stored)""";
@@ -69,6 +73,19 @@ public final class PlacementJdbcResolver {
                 return new Placement(rs.getString("activity_id"), orgUnitId == null ? null : Placement.ORG_UNIT,
                     orgUnitId, rs.getString("assignment_id"), rs.getString("team_id"));
             });
+    }
+
+    /** The teams of these assignments, by decision A3: each assignment's id that names one, to its team's id. */
+    public Map<String, String> teamsOfAssignments(Collection<String> assignmentIds) {
+        Map<String, String> teams = new HashMap<>();
+        if (assignmentIds.isEmpty()) {
+            return teams;
+        }
+        jdbc.query(ASSIGNMENT_TEAMS, new MapSqlParameterSource("ids", Set.copyOf(assignmentIds)),
+            rs -> {
+                teams.put(rs.getString("id"), rs.getString("team_id"));
+            });
+        return teams;
     }
 
     /** The teams these stored texts name by uid or by id: each text that names one, to its id. */

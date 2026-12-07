@@ -319,8 +319,8 @@ class NewCodeSeamsTest {
         // Planned by engineering (2026-11-26) and built for the feed.
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java",
             Set.of("data_submission"), BUILT,
-            "stored submissions by id and in batches, as StoredSubmission, with the creator's stored user id: their "
-                + "heads from the journal's SubmissionHeadReader, and what a revision leaves out from their records"),
+            "the feed's pages of stored submissions in id order, with their forms, and the entry times the feed "
+                + "publishes; heads and creation facts come from the journal's API"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/UserJdbcResolver.java",
             Set.of("app_user"), BUILT,
             "a Username value's login text to a user id: exactly, else the one login matching ignoring case"),
@@ -366,12 +366,12 @@ class NewCodeSeamsTest {
             "turn the data element and option set uids a template's fields name into ids",
             "parse(fieldIdForUid)", "parse(optionSetIdForUid)"),
         edge(NORMALIZED + "jdbc.StoredSubmissionJdbcReader",
-            "reads the form a submission's record stores by uid, and the pinned version its head's metadata stores by "
-                + "uid, and turns them into ids once",
-            "sql template_uid", "reads template_uid", "reads template_version_uid"),
+            "its paging reads the form a submission's row stores by uid, and turns it into an id once; heads come "
+                + "from the journal's API by id",
+            "sql template_uid", "reads template_uid"),
         edge(NORMALIZED + "jdbc.StoredSubmissionJdbcReader$StoredForm",
-            "the stored form and pin uids as read, until the reader turns them into ids",
-            "templateUid", "templateVersionUid"),
+            "the stored form uid as the page reads it, until the reader turns it into an id",
+            "templateUid"),
         edge(NORMALIZED + "jdbc.PlacementJdbcResolver",
             "reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or "
                 + "team a stored uid or id names, to turn them into ids",
