@@ -3,7 +3,8 @@
 The words of the submission feed: DataRun's own current-state read model of submissions, for its reporting and
 analytics; how a reader reads it, and how the publisher keeps it complete. Status: LIVING. Contract version 1 is
 proposed and reviewed (2026-11-25), revised before its first publication (2026-11-27), written in DataRun's own terms
-(2026-12-01), and the feed is built to it and switched off; its first publication waits for phase B.
+(2026-12-01), and the feed is built to it and switched off; its first publication waits for phase B. **Parked
+2026-12-07** (N63): history only ([README](README.md)).
 
 - These are engineering words; operations see none of them.
 - Words shared with [submission review](../submission-review/CONTEXT.md) mean the same in both: form, activity,
