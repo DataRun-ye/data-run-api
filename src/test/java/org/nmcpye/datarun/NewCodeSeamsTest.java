@@ -192,7 +192,7 @@ class NewCodeSeamsTest {
         row("jpa.migration..", SYSTEM_OF_RECORD, "the team form grant migration"),
         row("security..", SYSTEM_OF_RECORD, "the principal and the access snapshot built for each request"),
         row("userdetail..", SYSTEM_OF_RECORD, "form access in the access snapshot"),
-        row("service..", SYSTEM_OF_RECORD, "account mail"),
+        row("service..", SYSTEM_OF_RECORD, "an account exception, EmailAlreadyUsedException"),
         row("jpa.common..", SYSTEM_OF_RECORD, "generic entity bases, services and repositories"),
         row("jpa.auditing..", SYSTEM_OF_RECORD, "entity audit events"),
         row("common", SYSTEM_OF_RECORD, "generic identifiable objects and their services"),
