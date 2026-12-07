@@ -45,8 +45,10 @@ or deployment authority.
 - The sync contract between phones and the server: its own track, not designed
   (owner, 2026-12-07, N63: "still ideas and a draft, it really need a deeper
   thought and design... following established widely known strategies in
-  similar cases, in a similar architecture"). Bounded by decision B (owner,
-  2026-12-01, N51: offline work is judged by the dated place map) and N49's
+  similar cases, in a similar architecture"). Bounded by decision B (the
+  option the owner chose, 2026-12-01, N51: "then a it is"; the consequence
+  the spike measured for it, not his words: offline work is judged by the
+  dated place map) and N49's
   concern 3 (owner, 2026-11-30: a uniform work interface at the phone
   boundary). The mobile repository's local work projection comes first; the
   server's work interface is designed after it, with that model as input

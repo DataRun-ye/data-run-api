@@ -225,7 +225,7 @@ planned as step 0b, lets legacy classes and the dependencies on them only shrink
 | Inherited generic routes and the query language, beyond submissions | domain routes, or removal | each route's callers gone | the route-use record | not yet planned |
 | Login, refresh and profile; `CurrentUserProfileV1`'s legacy fields | none planned | — | — | not yet planned |
 | v1 errors (`ErrorCode` text) | RFC 9457 problems, in v2 (code) | v1's callers gone | — | not yet planned |
-| uids | ids (owner, 2026-11-24, N6): the uid stays only as installed phones' alias | installed phones retired, behind the gate | G2 in `NewCodeSeamsTest` keeps uids out of new code (code); the route-use record | not yet planned |
+| uids | ids, the uid staying only as installed phones' alias: engineering's id plan, which the owner accepted in full on 2026-11-24 (N6: no DHIS2 exchange is needed) | installed phones retired, behind the gate | G2 in `NewCodeSeamsTest` keeps uids out of new code (code); the route-use record | not yet planned |
 | Login as identity: `created_by`, `last_modified_by`, held uploads' logins | user ids (code, 6.5.10: the creator, the uploader, the decider) | — | — | the pre-journal `last_modified_by` logins at R3 (step 10; owner, 2026-12-07); the rest not yet planned |
 
 ## Gaps

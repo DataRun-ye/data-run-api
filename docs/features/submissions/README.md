@@ -66,8 +66,9 @@ Nothing else: minimal by default. Today's revisions also copy the submission's o
 the journal's design note decides ([below](#the-journals-shape)).
 
 The identity record keeps the id, the client's uid, the form and the creation time (approved design). The uid is an
-alias for installed phones only, retired with them (owner, 2026-11-24, N6). Whether the activity belongs there too is
-the spike's question: search was fast only with it there (measured, step M).
+alias for installed phones only, retired with them: engineering's id plan, which the owner accepted on 2026-11-24
+(N6). Whether the activity belongs there too is the spike's question: search was fast only with it there (measured,
+step M).
 
 **The creator's home is open for R1's design note,** leaning towards the identity record, beside the other facts fixed
 at creation (engineering). Revision 0 can't supply it: a baseline names no user (code: its actor is the system,
