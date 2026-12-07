@@ -67,8 +67,10 @@ _Avoid_: repeat alone (it names the section as often as the row), item, event, e
 A value outside every repeating section of a submission. API: `topLevel` (in a split).
 
 **Placement** (القرية والفريق):
-Where a submission belongs: its assignment, and so its team, org unit and activity. Access, counts and the feed
-follow it. API: `assignment`; `destination` in a move or split.
+Where a submission belongs, per decision A3 (an option the owner chose, 2026-11-27, N46): its subject (for all of
+today's data an org unit, the place), its activity, and the assignment the work was done under, which may be empty.
+The team is not part of it: it is read from the assignment. Access and counts follow it. What a revision records of it:
+[submissions](../submissions/README.md#what-a-revision-records). API: `assignment`; `destination` in a move or split.
 _Avoid_: location, owner, village (one activity's org-unit level, which names no team)
 
 **Assignment**:
