@@ -83,16 +83,22 @@ slice, role lines, is designed in submission review's spec §8 and not built.
 | Accounts, access scope | `app_user`, `app_authority`, `app_user_authority`, `refresh_token`, `user_group`; the access snapshot built per request | [`jpa/user`](../../src/main/java/org/nmcpye/datarun/jpa/user/), `jpa/userauthority`, `jpa/userrefreshtoken`, `jpa/usegroup`, [`security`](../../src/main/java/org/nmcpye/datarun/security/), [`jpa/accessfilter`](../../src/main/java/org/nmcpye/datarun/jpa/accessfilter/), `userdetail`, `jpa/migration` | identity: [`ApiCaller`](../../src/main/java/org/nmcpye/datarun/web/v2/caller/ApiCaller.java), through its seam (conflict detection also reads `CurrentUserDetails`, listed under Exceptions); the v2 chain resolves the token with `DomainUserDetailsService`. Scope: none (gap 4) | `CurrentUserDetails`, `SecurityUtils`, `AssignmentFormAccessService`, `UserAccessService` and its filters |
 | Generic internals | none of their own | [`jpa/common`](../../src/main/java/org/nmcpye/datarun/jpa/common/), `common` (entity bases, `IdentifiableObjectService` family), `common.enumeration`, `common.repository`, `common.translation`, [`jpa/auditing`](../../src/main/java/org/nmcpye/datarun/jpa/auditing/), `service` | none | all |
 
-The old readers read current state through the journal too. The old ETL reads a submission through
+The old readers read current state through the journal's API. The old ETL reads a submission through
 [`CurrentSubmissionReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/CurrentSubmissionReader.java),
-old code beside the repository: by the phone's uid, its head from `SubmissionHeadReader` in the stored terms (form
-version and placement by uid), and from `data_submission` only its record
-([`SubmissionRecord`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/SubmissionRecord.java)):
-the facts fixed at creation. No state column is read from the row. The login the ETL writes to
-`analytics.events.last_modified_by` is the login, read through `UserRepository` when the change is processed, of the
-user the head names by id: the uploader an admin acted for (a held release), else the actor; none for a baseline,
-which names no user. Retiring code takes no dependency on the journal's reader (rule a): the adapter is the system of
-record's.
+the old analytics' one adapter, old code beside the repository (release E). It looks the submission up by the uid the
+outbox names it by, the one lookup by the phones' uid it may make (G3), and turns what the API gives by id back into
+the uids the old analytics key by, in one statement of its own over `data_template`, `data_template_version`,
+`assignment`, `team`, `activity` and `org_unit`: SQL in old code, which no rule sees, retiring with the old analytics
+(exit register). The team is the assignment's, by decision A3. From the row it reads only the two fields the journal
+does not carry for older submissions, the creator's login and the start of filling the form
+([`LegacyRowFields`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/LegacyRowFields.java)),
+legacy reading legacy until R3. The login the ETL writes to `analytics.events.last_modified_by` is the login, read
+through `UserRepository` when the change is processed, of the user the head names by id: the uploader an admin acted
+for (a held release), else the actor; none for a baseline, which names no user. Retiring code takes no dependency on
+the journal (rule a): the adapter is the system of record's. Its output is unchanged where every stored uid names its
+row and each head's team copy is its assignment's team (`OldAnalyticsOutputIT`, a golden dump recorded before the
+move); `scripts/ops/old-analytics-journal-reads.sql` counts the submissions on a database where it would change, and
+what R3 changes for them.
 
 Where today's seams serve new code poorly:
 
@@ -219,6 +225,7 @@ planned as step 0b, lets legacy classes and the dependencies on them only shrink
 | The outbox insert: the write path writes an outbox row beside each revision, in the change's transaction ([`DefaultDataSubmissionService.java:146-149`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/DefaultDataSubmissionService.java#L146-L149)), a link from the core to the old analytics against the target above | none decided | the outbox retires (its row above) | the outbox's consumers (code: the ETL only) | with the outbox; not yet planned |
 | The `canonical_element` write: publishing a form version runs the element generator in the same call ([`DataTemplateInstanceServiceImpl.java:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144); under Exceptions), a link from the core to the old analytics against the target above | none | `canonical_element` goes, with the old analytics (their row above) | — | with the old analytics; not yet planned |
 | The feed: [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) and its publisher, schemas `feed` and `feed_ops`, the switch `submission-feed`, the admin route `/management/feedpublication` | none: reads come from the journal, and a read model only on measured need (owner, 2026-12-07, in the approved design) | parked (approved design, N63): it retires unless a measured need appears; the owner's question about DataRun's reports decides ([submissions](../features/submissions/README.md#open-for-the-owner)) | the owner's answer; a need the journal is measured not to meet | not yet planned |
+| The old analytics' adapter's ids-to-uids statement and its two row fields (`CurrentSubmissionReader`, `LegacyRowFields`) | none: the old analytics retire, or read by id and do without (N58(4)) | the old analytics retire, or the owner decides they do without; R2 moves the capture times into converted items | `scripts/ops/old-analytics-journal-reads.sql`: its R3 lines | with the old analytics, R3 (step 10) at the earliest |
 | The journal's legacy edge: `ItemReader`'s uid statements, which read schema-0 items' stored uids and the identity record's form uid into ids | schema-1 items, by id; the identity's form by id | R2 converts every item, once 6.5.10 and E are out of the rollback window; the identity record gets its form id | R2's checks: every item at schema 1 or later, each equal to what this edge reads from its archived original | R2 (step 5); the legacy columns at R3 |
 | The journal's gap repair, which reads outbox rows without a version | none | no pre-journal image (6.5.5 or earlier) is a rollback target | the release notes' rollback target | not yet planned (the write path proposed R2) |
 | The outbox's `payload` copy; `canonical_element_anchor`, `outbox_event`; the empty `jpa.etl` | none | none: no code reads them (code, above) | — | to go without waiting for the owner's certainty (N56's answer, 2026-12-05; N58); not yet planned |

@@ -39,9 +39,50 @@ final class EtlFixture {
         return UUID.nameUUIDFromBytes((templateUid + "|" + path).getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * The configuration rows the fixture's submissions name by uid: the form, the form version, and the placement
+     * (an assignment of a team, at an org unit, in an activity). The old analytics read a submission's form and
+     * placement through the journal's ids, so the uids must name rows.
+     */
+    private void configuration(String templateUid) {
+        Map<String, String> by = Map.of("by", "etl-test");
+        jdbc.update("""
+            INSERT INTO project (id, name, created_by) VALUES ('etl-test-project', 'etl test', :by)
+            ON CONFLICT DO NOTHING""", by);
+        jdbc.update("""
+            INSERT INTO activity (id, uid, name, project_id, disabled, created_by)
+            VALUES ('etl-test-activity', 'etlActiv001', 'etl test activity', 'etl-test-project', false, :by)
+            ON CONFLICT DO NOTHING""", by);
+        jdbc.update("""
+            INSERT INTO org_unit (id, uid, code, name, path, parent_id, created_by)
+            VALUES ('etl-test-org-unit', 'etlOrgUn001', 'etlOrgUn001', 'etl village', ',etlOrgUn001', NULL, :by)
+            ON CONFLICT DO NOTHING""", by);
+        jdbc.update("""
+            INSERT INTO team (id, uid, code, name, activity_id, disabled, form_permissions, created_by)
+            VALUES ('etl-test-team', 'etlTeam0001', 'etlTeam0001', 'etl team', 'etl-test-activity', false,
+                    '[]'::jsonb, :by)
+            ON CONFLICT DO NOTHING""", by);
+        jdbc.update("""
+            INSERT INTO assignment (id, uid, team_id, activity_id, org_unit_id, forms, deleted, created_by)
+            VALUES ('etl-test-assignment', 'etlAssign01', 'etl-test-team', 'etl-test-activity', 'etl-test-org-unit',
+                    '[]'::jsonb, false, :by)
+            ON CONFLICT DO NOTHING""", by);
+        jdbc.update("""
+            INSERT INTO data_template (id, uid, code, name, version_uid, version_number, created_by)
+            VALUES ('etl-test-form-' || :uid, :uid, :uid, 'etl test form ' || :uid, :uid, 1, :by)
+            ON CONFLICT DO NOTHING""", Map.of("uid", templateUid, "by", "etl-test"));
+        jdbc.update("""
+            INSERT INTO data_template_version (id, uid, template_uid, version_number, sections, fields,
+                                               data_template_id, created_by)
+            SELECT 'etl-test-version', :version, :uid, 1, '[]'::jsonb, '[]'::jsonb, t.id, :by
+            FROM data_template t WHERE t.uid = :uid
+            ON CONFLICT DO NOTHING""", Map.of("uid", templateUid, "version", TEMPLATE_VERSION, "by", "etl-test"));
+    }
+
     /** Root fields in a section, a repeatable section and the fields inside it. */
     void defineTemplate(String templateUid) {
         tx.executeWithoutResult(status -> {
+            configuration(templateUid);
             for (String path : ROOT_PATHS) {
                 element(templateUid, path, path.endsWith("hh_size") ? "INTEGER" : "TEXT", null, null);
             }
@@ -59,6 +100,7 @@ final class EtlFixture {
      */
     void defineTemplateTheApplicationCannotRead(String templateUid) {
         tx.executeWithoutResult(status -> {
+            configuration(templateUid);
             for (String path : ROOT_PATHS) {
                 element(templateUid, path, "TEXT", null, null);
             }
@@ -280,6 +322,10 @@ final class EtlFixture {
             plain.update("DELETE FROM analytics.events");
             SubmissionTestPurge.purge(jdbc, "s.created_by = 'etl-test'", Map.of());
             plain.update("DELETE FROM canonical_element WHERE template_uid LIKE 'etl%'");
+            for (String table : List.of("assignment", "team", "org_unit", "activity", "project",
+                "data_template_version", "data_template")) {
+                plain.update("DELETE FROM " + table + " WHERE created_by = 'etl-test'");
+            }
         });
     }
 }

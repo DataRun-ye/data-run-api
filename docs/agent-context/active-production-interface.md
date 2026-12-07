@@ -571,10 +571,14 @@ Data repairs and operations SQL (a rule, not yet a guard):
 
 The ETL (`etl/`) is the only consumer of the current `outbox`. For each row it
 re-reads the submission and projects it into `analytics.tall_canonical` and
-`analytics.events`; a `DELETE` row marks the submission's events deleted. On
-`develop` (`1c700e17`, not released), it reads the submission's current state
-from its journal head through `CurrentSubmissionReader`, never the revision a
-row names; 6.5.10 still reads the row. *(The projector step once planned here
+`analytics.events`; a `DELETE` row marks the submission's events deleted. From
+release E (not released), it reads the submission's current state through the
+journal's API, by the uid the row names, in `CurrentSubmissionReader`, never the
+revision a row names: ids back to uids, the team from the assignment (A3), and
+from the row only the creator's login and the start time; 6.5.10 still reads
+the row. The output is unchanged where the stored uids name their rows
+(`OldAnalyticsOutputIT`); `scripts/ops/old-analytics-journal-reads.sql` counts
+the submissions where it is not. *(The projector step once planned here
 is not planned; the old analytics' exit is in the
 [exit register](legacy-seams.md#exit-register).)* While the submission
 feed is on, the same runtime also hands each row's submission id and

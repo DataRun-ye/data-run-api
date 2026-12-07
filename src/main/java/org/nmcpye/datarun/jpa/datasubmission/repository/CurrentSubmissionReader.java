@@ -5,45 +5,69 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.nmcpye.datarun.common.enumeration.FlowStatus;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionHeadReader;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Attribution;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.State;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Subject;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Submission;
 import org.nmcpye.datarun.jpa.user.repository.UserRepository;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.sql.Types;
 import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Reads a submission's current state for the old readers, in the terms {@code data_submission} stores it in: the state
- * from its head in the journal ({@link SubmissionHeadReader}), with its form version and placement by uid as the head
- * stores them; from its record ({@link SubmissionRecord}) what the head does not hold; and the login of the user its
- * head names, from the accounts ({@link UserRepository}). The old readers key by the phone's uid and copy uids and
- * logins, so this adapter is old code: the journal's reader keys by id and hands on no uid or login. Read-only, in the
- * caller's transaction.
+ * The old analytics' adapter (the old ETL's one way into submissions): a submission's current state in the terms the
+ * old analytics key and copy, uids and logins. It reads the submission through the journal's API by the uid the outbox
+ * names it by, the one lookup by the phones' uid this adapter may make (G3 in {@code NewCodeSeamsTest}), and turns
+ * what the API gives by id back into the uids of the rows it names. The old analytics never shape the core: the core
+ * gains nothing for them, and this adapter is old code, read-only, in the caller's transaction.
  *
- * <p>The record is read first, by uid, then the head by id, then the login by the head's user id, each in a statement
- * of its own. The record holds only facts fixed at creation, so a write committed in between changes nothing it read;
- * the login is the user's login when it is read.</p>
+ * <ul>
+ *   <li><b>From the journal's API:</b> the head's state (form version, placement, progress status, deleted, version,
+ *       values) and the identity record's serial number, form and creation time.</li>
+ *   <li><b>The team</b> is the assignment's team, by decision A3: a used assignment keeps its team (E1124), and the
+ *       state stores none.</li>
+ *   <li><b>From the old row</b>, the two fields the journal does not carry for older submissions: the creator's login
+ *       and the start of filling the form ({@link LegacyRowFields}), legacy reading legacy until R3.</li>
+ *   <li><b>The last modifier's login</b> is that of the user the head's change is credited to, read by id from the
+ *       accounts when it is read.</li>
+ * </ul>
+ *
+ * <p>An id that names no row gives no uid, as a stored uid that named nothing gave the API no id.</p>
  */
 @Component
 @RequiredArgsConstructor
 public class CurrentSubmissionReader {
 
+    /** The uids of the rows a submission's ids name, and the assignment's team: one statement. */
+    private static final String UIDS = """
+        SELECT (SELECT t.uid FROM data_template t WHERE t.id = :formId) AS form,
+               (SELECT v.uid FROM data_template_version v WHERE v.id = :formVersionId) AS form_version,
+               (SELECT a.uid FROM assignment a WHERE a.id = :assignmentId) AS assignment,
+               (SELECT tm.uid FROM assignment a JOIN team tm ON tm.id = a.team_id WHERE a.id = :assignmentId) AS team,
+               (SELECT c.uid FROM activity c WHERE c.id = :activityId) AS activity,
+               (SELECT o.uid FROM org_unit o WHERE o.id = :orgUnitId) AS org_unit""";
+
     /**
-     * A submission's current state with its record, named as {@code DataSubmission} names them.
+     * A submission's current state with the facts fixed at its creation, named as {@code DataSubmission} names them.
      *
-     * @param formVersion the pinned form version's uid, as the head stores it ({@code template_version_uid})
-     * @param assignment  the assignment's uid, as the head stores it
-     * @param activity    the activity's uid, as the head stores it
-     * @param team        the team's uid, as the head stores it
-     * @param orgUnit     the org unit's uid, as the head stores it
-     * @param status      the progress status the head stores, or {@code null}
-     * @param deleted     whether the submission is deleted at its head
-     * @param version     the head's version
-     * @param formData    the head's document, parsed as Hibernate parses the entity's {@code form_data}; {@code null}
-     *                    when the head holds none
-     * @param lastModifiedBy the login of the user the head's change is credited to: the uploader an admin acted for
-     *                       (a held upload's release), else the actor. {@code null} for a baseline, which names no
-     *                       user; never the creator in its place, who may not be the user who last changed it
+     * @param formVersion    the pinned form version's uid
+     * @param assignment     the assignment's uid
+     * @param activity       the activity's uid
+     * @param team           the uid of the assignment's team
+     * @param orgUnit        the org unit's uid, the subject's
+     * @param status         the progress status, or {@code null}
+     * @param deleted        whether the submission is deleted at its head
+     * @param version        the head's version
+     * @param formData       the head's document, parsed as Hibernate parses the entity's {@code form_data};
+     *                       {@code null} when the head holds none
+     * @param lastModifiedBy the login of the user the head's change is credited to: the uploader an admin acted for (a
+     *                       held upload's release), else the actor. {@code null} for a baseline, which names no user;
+     *                       never the creator in its place, who may not be the user who last changed it
      */
     public record CurrentSubmission(
         String id,
@@ -65,29 +89,44 @@ public class CurrentSubmissionReader {
         String lastModifiedBy) {
     }
 
+    private final SubmissionJournal journal;
     private final DataSubmissionRepository submissions;
-    private final SubmissionHeadReader heads;
     private final UserRepository users;
+    private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
-    /**
-     * The current state of the submission with this uid, or empty when none is stored.
-     *
-     * @throws IllegalStateException when the submission is stored and the journal holds no revision of it: every write
-     *                               appends one, so only SQL outside the application leaves such a submission
-     */
+    /** The current state of the submission an installed phone names by this uid, or empty when it has none. */
     public Optional<CurrentSubmission> byUid(String uid) {
-        return submissions.findRecordByUid(uid).map(record -> {
-            SubmissionHeadReader.Head head = heads.head(record.id()).orElseThrow(() -> new IllegalStateException(
-                "Submission " + record.id() + " is stored without a revision in the journal"));
-            JsonNode state = head.metadata();
-            String status = text(state, "status");
-            return new CurrentSubmission(record.id(), record.uid(), record.serialNumber(), record.form(),
-                text(state, "template_version_uid"), text(state, "assignment_uid"), text(state, "activity_uid"),
-                text(state, "team_uid"), text(state, "org_unit_uid"),
-                status == null ? null : FlowStatus.valueOf(status), head.deleted(), head.version(),
-                document(head), record.createdBy(), record.createdDate(), record.startEntryTime(), login(head));
+        return journal.submissionByClientUid(uid).map(submission -> {
+            LegacyRowFields legacy = submissions.findLegacyRowFields(submission.id())
+                .orElseThrow(() -> new IllegalStateException("Submission " + submission.id() + " has no row"));
+            State state = submission.head().state();
+            Uids uids = uids(submission);
+            return new CurrentSubmission(submission.id(), uid, submission.identity().serialNumber(), uids.form(),
+                uids.formVersion(), uids.assignment(), uids.activity(), uids.team(), uids.orgUnit(),
+                state.progressStatus() == null ? null : FlowStatus.valueOf(state.progressStatus().name()),
+                state.deleted(), submission.head().version(), document(submission), legacy.createdBy(),
+                submission.identity().created() == null ? null : submission.identity().created().toInstant(),
+                legacy.startEntryTime(), login(submission.head().attribution()));
         });
+    }
+
+    private record Uids(String form, String formVersion, String assignment, String team, String activity,
+                        String orgUnit) {
+    }
+
+    private Uids uids(Submission submission) {
+        State state = submission.head().state();
+        Subject subject = state.subject();
+        return jdbc.queryForObject(UIDS, new MapSqlParameterSource()
+                .addValue("formId", submission.identity().formId(), Types.VARCHAR)
+                .addValue("formVersionId", state.formVersionId(), Types.VARCHAR)
+                .addValue("assignmentId", state.assignmentId(), Types.VARCHAR)
+                .addValue("activityId", state.activityId(), Types.VARCHAR)
+                .addValue("orgUnitId", subject != null && subject.type() == Subject.Type.ORG_UNIT ? subject.id() : null,
+                    Types.VARCHAR),
+            (rs, n) -> new Uids(rs.getString("form"), rs.getString("form_version"), rs.getString("assignment"),
+                rs.getString("team"), rs.getString("activity"), rs.getString("org_unit")));
     }
 
     /**
@@ -95,8 +134,9 @@ public class CurrentSubmissionReader {
      * held release records the admin as actor and the uploader as on-behalf-of, and is the uploader's submission. Both
      * ids reference {@code app_user}, so a user is always found; a baseline names no user and gets none.
      */
-    private String login(SubmissionHeadReader.Head head) {
-        String userId = head.onBehalfOfUserId() != null ? head.onBehalfOfUserId() : head.actorUserId();
+    private String login(Attribution attribution) {
+        String userId = attribution.onBehalfOfUserId() != null ? attribution.onBehalfOfUserId()
+            : attribution.actorUserId();
         return userId == null ? null : users.findLoginById(userId).orElse(null);
     }
 
@@ -104,21 +144,17 @@ public class CurrentSubmissionReader {
      * The document as the entity holds it: Hibernate reads a {@code jsonb} column's text with Jackson's
      * {@code readValue(text, JsonNode)} on a mapper whose tree reading this one shares (decimals as doubles).
      */
-    private JsonNode document(SubmissionHeadReader.Head head) {
-        if (head.document() == null) {
+    private JsonNode document(Submission submission) {
+        SubmissionJournal.Document document = submission.head().state().document();
+        if (document == null) {
             return null;
         }
         try {
-            return objectMapper.readValue(head.document(), JsonNode.class);
+            return objectMapper.readValue(document.text(), JsonNode.class);
         } catch (JsonProcessingException e) {
             // the column is jsonb, which always prints as JSON; the message is the kind of failure, never the text
-            throw new IllegalStateException("Submission " + head.submissionId() + " has a document that is not JSON: "
+            throw new IllegalStateException("Submission " + submission.id() + " has a document that is not JSON: "
                 + e.getClass().getSimpleName());
         }
-    }
-
-    private static String text(JsonNode state, String key) {
-        JsonNode value = state.get(key);
-        return value == null || value.isNull() ? null : value.asText();
     }
 }

@@ -214,7 +214,8 @@ public final class JournalFixture {
     /** Removes every row this fixture wrote: submissions with their items, configuration, users. */
     public void purge() {
         tx.executeWithoutResult(status -> {
-            SubmissionTestPurge.purge(jdbc, "s.created_by = :by", Map.of("by", by()));
+            SubmissionTestPurge.purge(jdbc, "s.created_by = :by OR s.id LIKE :ids",
+                Map.of("by", by(), "ids", (prefix + "S").toUpperCase() + "%"));
             update("DELETE FROM assignment WHERE created_by = :by", Map.of("by", by()));
             update("DELETE FROM team WHERE created_by = :by", Map.of("by", by()));
             update("DELETE FROM org_unit WHERE created_by = :by", Map.of("by", by()));

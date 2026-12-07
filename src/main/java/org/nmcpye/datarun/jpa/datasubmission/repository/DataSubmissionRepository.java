@@ -38,14 +38,14 @@ public interface DataSubmissionRepository
     Optional<DataSubmission> findByUidForWrite(@Param("uid") String uid);
 
     /**
-     * The record of the submission with this uid: what its head does not hold ({@link SubmissionRecord}), read without
-     * loading the entity. {@code CurrentSubmissionReader} adds its head from the journal.
+     * What the old analytics read from the row of the submission with this id and the journal does not carry
+     * ({@link LegacyRowFields}), read without loading the entity. {@code CurrentSubmissionReader} reads the rest through
+     * the journal's API.
      */
     @Query("""
-        SELECT new org.nmcpye.datarun.jpa.datasubmission.repository.SubmissionRecord(
-            s.id, s.uid, s.serialNumber, s.form, s.createdBy, s.createdDate, s.startEntryTime)
-        FROM DataSubmission s WHERE s.uid = :uid""")
-    Optional<SubmissionRecord> findRecordByUid(@Param("uid") String uid);
+        SELECT new org.nmcpye.datarun.jpa.datasubmission.repository.LegacyRowFields(s.createdBy, s.startEntryTime)
+        FROM DataSubmission s WHERE s.id = :id""")
+    Optional<LegacyRowFields> findLegacyRowFields(@Param("id") String id);
 
     @Override
     default Optional<DataSubmission> findFirstByCode(String code) {

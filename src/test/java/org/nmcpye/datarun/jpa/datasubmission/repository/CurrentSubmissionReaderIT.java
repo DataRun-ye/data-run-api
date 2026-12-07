@@ -7,9 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.IntegrationTest;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader.CurrentSubmission;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionTestPurge;
+import org.nmcpye.datarun.jpa.datasubmission.revision.JournalFixture;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -20,22 +19,16 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * What the old readers read of a submission through the journal ({@link CurrentSubmissionReader}) is what they read
- * from its entity while the row is written with each revision: every value the old ETL reads, the document's nodes
- * included, number types and all, on submissions written as the application and the baseline write them. The last
- * modifier's login is the one value not read from the row: it is the login of the user the head credits its change to.
+ * What the old analytics read of a submission through their adapter ({@link CurrentSubmissionReader}), which reads
+ * the journal's API, is what they read from its entity while the row is written with each revision: every value the
+ * old ETL reads, the document's nodes included, number types and all, on submissions written as the application and
+ * the baseline write them, whose uids name their rows. Two values are not read from the row by design: the last
+ * modifier's login, the login of the user the head credits its change to, and the team, the assignment's (A3).
  */
 @IntegrationTest
 class CurrentSubmissionReaderIT {
-
-    private static final String CREATOR = "current-test";
-    private static final String ACTOR = "01CURRENTTESTACTOR00000001";
-    private static final String ADMIN = "01CURRENTTESTADMIN00000001";
-    private static final String SUBMITTER = "01CURRENTTESTSUBMITTER0001";
-    private static final String ACTOR_LOGIN = "current-test-actor";
 
     /** Documents whose reading could differ: decimals, exponents, big and negative numbers, nulls, text, nesting. */
     private static final List<String> DOCUMENTS = List.of(
@@ -59,53 +52,45 @@ class CurrentSubmissionReaderIT {
     private PlatformTransactionManager transactionManager;
 
     private TransactionTemplate tx;
+    private JournalFixture fixture;
 
     @BeforeEach
     void setUp() {
         tx = new TransactionTemplate(transactionManager);
-        clean();
-        tx.executeWithoutResult(status -> {
-            user(ACTOR, "currTest001", ACTOR_LOGIN);
-            user(ADMIN, "currTest002", "current-test-admin");
-            user(SUBMITTER, "currTest003", "current-test-submitter");
-        });
-    }
-
-    private void user(String id, String uid, String login) {
-        jdbc.update("""
-            INSERT INTO app_user (id, uid, login, password_hash, activated, lang_key, created_by)
-            VALUES (:id, :uid, :login, 'x', true, 'en', :creator)""",
-            Map.of("id", id, "uid", uid, "login", login, "creator", CREATOR));
+        fixture = new JournalFixture(jdbc, transactionManager, "CUR");
+        fixture.purge();
+        fixture.seed("actor", "admin", "submitter");
     }
 
     @AfterEach
     void tearDown() {
-        clean();
-    }
-
-    private void clean() {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            SubmissionTestPurge.purge(jdbc, "s.created_by = :creator", Map.of("creator", CREATOR));
-            jdbc.update("DELETE FROM app_user WHERE id IN (:ids)", Map.of("ids", List.of(ACTOR, ADMIN, SUBMITTER)));
-        });
+        fixture.purge();
     }
 
     @Test
     void theCurrentStateIsWhatTheEntityHoldsForEveryKindOfHeadAndDocument() {
         int n = 0;
         for (String document : DOCUMENTS) {
-            String created = "cuCreate" + n;
+            String created = "cre" + n;
             create(created, document);
-            String updated = "cuUpdate" + n;
+            String updated = "upd" + n;
             create(updated, "{\"before\": 1}");
-            update(updated, document, "cuAssign002", "DONE", "other-login");
-            String deleted = "cuDelete" + n;
+            fixture.change(fixture.submissionId(updated), """
+                    form_data = CAST(:document AS jsonb), assignment_uid = :assignment, team_uid = :team,
+                    org_unit_uid = :orgUnit, status = 'DONE', last_modified_by = 'other-login'""",
+                Map.of("document", document, "assignment", fixture.uid("assign2"), "team", fixture.uid("team2"),
+                    "orgUnit", fixture.uid("ou2")), true);
+            fixture.legacyItem(fixture.submissionId(updated), "UPDATE", "UPLOAD", "actor", null, null);
+            String deleted = "del" + n;
             create(deleted, document);
-            delete(deleted);
-            String baseline = "cuBaseln" + n;
-            baseline(baseline, document);
-            for (String uid : List.of(created, updated, deleted, baseline)) {
-                assertSameAsTheEntity(uid);
+            fixture.change(fixture.submissionId(deleted), "deleted = true, deleted_at = timezone('UTC', now())",
+                Map.of(), true);
+            fixture.legacyItem(fixture.submissionId(deleted), "DELETE", "UPLOAD", "actor", null, null);
+            String baseline = "bas" + n;
+            fixture.row(baseline, document);
+            fixture.baseline(fixture.submissionId(baseline), "MIGRATION");
+            for (String name : List.of(created, updated, deleted, baseline)) {
+                assertSameAsTheEntity(fixture.clientUid(name));
             }
             n++;
         }
@@ -114,18 +99,17 @@ class CurrentSubmissionReaderIT {
     /** No pinned version, no entry time, no status, a null document: absent values stay absent. */
     @Test
     void absentValuesStayAbsent() {
-        String uid = "cuAbsent01";
-        row(uid, null);
-        tx.executeWithoutResult(status -> jdbc.update("""
-            UPDATE data_submission SET template_version_uid = NULL, start_entry_time = NULL, form_data = NULL
-            WHERE uid = :uid""", Map.of("uid", uid)));
-        revision(uid, "CREATE");
+        String id = fixture.row("absent", "{}");
+        fixture.change(id, "template_version_uid = NULL, start_entry_time = NULL, form_data = NULL, status = NULL",
+            Map.of(), false);
+        fixture.legacyItem(id, "CREATE", "UPLOAD", "actor", null, null);
 
-        CurrentSubmission current = assertSameAsTheEntity(uid);
+        CurrentSubmission current = assertSameAsTheEntity(fixture.clientUid("absent"));
 
         assertThat(current.formVersion()).isNull();
         assertThat(current.formData()).isNull();
         assertThat(current.status()).isNull();
+        assertThat(current.startEntryTime()).isNull();
     }
 
     /**
@@ -136,49 +120,152 @@ class CurrentSubmissionReaderIT {
      */
     @Test
     void theLastModifierIsTheUserTheHeadCreditsItsChangeTo() {
-        create("cuUploaded", "{}");
-        row("cuReleased", "{}");
-        tx.executeWithoutResult(s -> append("cuReleased", "CREATE", "HELD_RELEASE", ADMIN, SUBMITTER));
-        create("cuChanged0", "{}");
-        tx.executeWithoutResult(s -> {
-            jdbc.update("UPDATE data_submission SET lock_version = 1 WHERE uid = 'cuChanged0'", Map.of());
-            append("cuChanged0", "UPDATE", "UPLOAD", SUBMITTER, null);
-        });
-        baseline("cuBaseline", "{}");
-        tx.executeWithoutResult(s -> jdbc.update(
-            "UPDATE data_submission SET last_modified_by = 'someone-else' WHERE uid IN ('cuBaseline', 'cuUploaded')",
-            Map.of()));
+        create("uploaded", "{}");
+        String released = fixture.row("released", "{}");
+        fixture.legacyItem(released, "CREATE", "HELD_RELEASE", "admin", "submitter", "a note");
+        String changed = fixture.row("changed", "{}");
+        fixture.legacyItem(changed, "CREATE", "UPLOAD", "actor", null, null);
+        fixture.change(changed, "form_data = '{\"v\": 1}'::jsonb", Map.of(), true);
+        fixture.legacyItem(changed, "UPDATE", "UPLOAD", "submitter", null, null);
+        String baseline = fixture.row("baseline", "{}");
+        fixture.baseline(baseline, "MIGRATION");
+        fixture.change(baseline, "last_modified_by = 'someone-else'", Map.of(), false);
+        fixture.change(fixture.submissionId("uploaded"), "last_modified_by = 'someone-else'", Map.of(), false);
 
-        assertThat(lastModifiedBy("cuUploaded")).as("the uploader, not the row's column").isEqualTo(ACTOR_LOGIN);
-        assertThat(lastModifiedBy("cuReleased")).as("the uploader, not the admin").isEqualTo("current-test-submitter");
-        assertThat(lastModifiedBy("cuChanged0")).as("the head's change's user").isEqualTo("current-test-submitter");
-        assertThat(lastModifiedBy("cuBaseline")).as("a baseline names no user, and the creator is not one")
-            .isNull();
+        assertThat(lastModifiedBy("uploaded")).as("the uploader, not the row's column")
+            .isEqualTo(fixture.login("actor"));
+        assertThat(lastModifiedBy("released")).as("the uploader, not the admin").isEqualTo(fixture.login("submitter"));
+        assertThat(lastModifiedBy("changed")).as("the head's change's user").isEqualTo(fixture.login("submitter"));
+        assertThat(lastModifiedBy("baseline")).as("a baseline names no user, and the creator is not one").isNull();
 
-        tx.executeWithoutResult(s -> jdbc.update("UPDATE app_user SET login = 'current-test-renamed' WHERE id = :id",
-            Map.of("id", ACTOR)));
-        assertThat(lastModifiedBy("cuUploaded")).as("the user's login when it is read")
-            .isEqualTo("current-test-renamed");
+        tx.executeWithoutResult(s -> jdbc.update("UPDATE app_user SET login = 'cur-renamed' WHERE id = :id",
+            Map.of("id", fixture.id("actor"))));
+        assertThat(lastModifiedBy("uploaded")).as("the user's login when it is read").isEqualTo("cur-renamed");
     }
 
-    private String lastModifiedBy(String uid) {
-        return tx.execute(status -> reader.byUid(uid)).orElseThrow().lastModifiedBy();
-    }
-
+    /**
+     * The team is the assignment's (decision A3), whatever team the row copied: a used assignment keeps its team
+     * (E1124), so the two agree on every row written since; the staging count of rows where they differ is in
+     * {@code scripts/ops/old-analytics-journal-reads.sql}.
+     */
     @Test
-    void aUidNoSubmissionHasReadsNothingAndAStoredSubmissionWithoutARevisionFails() {
-        Optional<CurrentSubmission> none = tx.execute(status -> reader.byUid("cuNoSuch001"));
-        assertThat(none).isEmpty();
+    void theTeamIsTheAssignmentsTeam() {
+        String id = fixture.row("teamCopy", "{}");
+        fixture.change(id, "team_uid = :team", Map.of("team", fixture.uid("team2")), false);
+        fixture.legacyItem(id, "CREATE", "UPLOAD", "actor", null, null);
 
-        row("cuNoRevisn", "{}");
-        assertThatThrownBy(() -> tx.execute(status -> reader.byUid("cuNoRevisn")))
-            .isInstanceOf(IllegalStateException.class).hasMessageContaining("without a revision");
+        CurrentSubmission current = read(fixture.clientUid("teamCopy")).orElseThrow();
+
+        assertThat(current.team()).isEqualTo(fixture.uid("team"));
+        assertThat(current.assignment()).isEqualTo(fixture.uid("assign"));
+    }
+
+    /** A stored uid that names no row reads as none: the journal turns it into no id. Counted on staging likewise. */
+    @Test
+    void aStoredUidThatNamesNoRowReadsAsNone() {
+        String id = fixture.row("dangling", "{}");
+        fixture.change(id, "assignment_uid = 'curNoAssig1', activity_uid = 'curNoActiv1'", Map.of(), false);
+        fixture.legacyItem(id, "CREATE", "UPLOAD", "actor", null, null);
+
+        CurrentSubmission current = read(fixture.clientUid("dangling")).orElseThrow();
+
+        assertThat(current.assignment()).isNull();
+        assertThat(current.team()).isNull();
+        assertThat(current.activity()).isNull();
+        assertThat(current.orgUnit()).isEqualTo(fixture.uid("ou"));
+    }
+
+    /**
+     * A uid no submission has reads nothing; so does a submission the journal holds no accepted revision of, which only
+     * SQL outside the application can leave: every stored submission has a baseline or a revision, and the journal
+     * refuses deletes.
+     */
+    @Test
+    void aUidWithoutAnAcceptedSubmissionReadsNothing() {
+        assertThat(read("curNoSuch01")).isEmpty();
+
+        fixture.row("noItem", "{}");
+        assertThat(read(fixture.clientUid("noItem"))).isEmpty();
+    }
+
+    /**
+     * The staging counts ({@code scripts/ops/old-analytics-journal-reads.sql}) count exactly the submissions whose old
+     * analytics' reads differ from their row, each by its cause: here each cause once, beside one that reads as its
+     * row. The counts are taken before and after, since other tests' submissions share the database.
+     */
+    @Test
+    void theStagingCountsCountWhatTheAdapterReadsDifferently() throws java.io.IOException {
+        Map<String, Long> before = stagingCounts();
+        Map<String, String> causes = new java.util.LinkedHashMap<>();
+        causes.put("fine", null);
+        causes.put("noForm", "template_uid = 'curNoForm01'");
+        causes.put("noVersion", "template_version_uid = 'curNoVers01'");
+        causes.put("noAssign", "assignment_uid = 'curNoAssig1'");
+        causes.put("noActivity", "activity_uid = 'curNoActiv1'");
+        causes.put("noOrgUnit", "org_unit_uid = 'curNoOrgUn1'");
+        causes.put("teamDiffers", "team_uid = '" + fixture.uid("team2") + "'");
+        causes.put("noStart", "start_entry_time = NULL");
+        causes.put("otherLogin", "created_by = 'someone-else'");
+        causes.forEach((name, cause) -> {
+            String id = fixture.row(name, "{}");
+            if (!name.equals("noStart") && !name.equals("noForm") && !name.equals("noVersion")
+                && !name.equals("noAssign") && !name.equals("noActivity") && !name.equals("noOrgUnit")
+                && !name.equals("teamDiffers")) {
+                fixture.change(id, "created_by_user_id = :u, created_by = :login",
+                    Map.of("u", fixture.id("actor"), "login", fixture.login("actor")), false);
+            }
+            if (cause != null) {
+                fixture.change(id, cause, Map.of(), false);
+            }
+            fixture.legacyItem(id, "CREATE", "UPLOAD", "actor", null, null);
+        });
+
+        Map<String, Long> after = stagingCounts();
+        Map<String, Long> added = new java.util.TreeMap<>();
+        after.forEach((key, n) -> added.put(key, n - before.getOrDefault(key, 0L)));
+
+        assertThat(added).isEqualTo(new java.util.TreeMap<>(Map.ofEntries(
+            Map.entry("e1", 1L), Map.entry("e2", 1L), Map.entry("e3", 1L), Map.entry("e4", 1L), Map.entry("e5", 1L),
+            Map.entry("e6", 1L), Map.entry("r1", 7L), Map.entry("r2", 1L), Map.entry("r3", 1L), Map.entry("r4", 0L),
+            Map.entry("total", 9L))));
+        CurrentSubmission fine = read(fixture.clientUid("fine")).orElseThrow();
+        DataSubmission entity = tx.execute(status -> repository.findByUid(fixture.clientUid("fine"))).orElseThrow();
+        assertThat(List.of(fine.form(), fine.formVersion(), fine.assignment(), fine.activity(), fine.orgUnit(),
+            fine.team())).as("a submission no line counts reads as its row")
+            .isEqualTo(List.of(entity.getForm(), entity.getFormVersion(), entity.getAssignment(), entity.getActivity(),
+                entity.getOrgUnit(), entity.getTeam()));
+        assertThat(read(fixture.clientUid("noForm")).orElseThrow().form()).isNull();
+        assertThat(read(fixture.clientUid("noVersion")).orElseThrow().formVersion()).isNull();
+        assertThat(read(fixture.clientUid("noAssign")).orElseThrow().team()).isNull();
+        assertThat(read(fixture.clientUid("teamDiffers")).orElseThrow().team()).isEqualTo(fixture.uid("team"));
+    }
+
+    private Map<String, Long> stagingCounts() throws java.io.IOException {
+        String sql = java.nio.file.Files.readString(
+            java.nio.file.Path.of("scripts", "ops", "old-analytics-journal-reads.sql"));
+        Map<String, Long> counts = new java.util.TreeMap<>();
+        tx.executeWithoutResult(status -> jdbc.getJdbcTemplate().query(sql, rs -> {
+            counts.put(rs.getString("key"), rs.getLong("n"));
+        }));
+        return counts;
     }
 
     // ---------------------------------------------------------------- the comparison
 
+    private Optional<CurrentSubmission> read(String uid) {
+        return tx.execute(status -> reader.byUid(uid));
+    }
+
+    private String lastModifiedBy(String name) {
+        return read(fixture.clientUid(name)).orElseThrow().lastModifiedBy();
+    }
+
+    private void create(String name, String document) {
+        fixture.legacyItem(fixture.row(name, document), "CREATE", "UPLOAD", "actor", null, null);
+    }
+
     private CurrentSubmission assertSameAsTheEntity(String uid) {
-        CurrentSubmission current = tx.execute(status -> reader.byUid(uid)).orElseThrow();
+        CurrentSubmission current = read(uid).orElseThrow();
         DataSubmission entity = tx.execute(status -> repository.findByUid(uid)).orElseThrow();
 
         assertThat(current.id()).as(uid).isEqualTo(entity.getId());
@@ -221,86 +308,5 @@ class CurrentSubmissionReaderIT {
                 assertSameNodes(where + "[" + i++ + "]", element, others.next());
             }
         }
-    }
-
-    // ---------------------------------------------------------------- fixture
-
-    private static String id(String uid) {
-        return ("01CURRENT" + uid.toUpperCase() + "00000000000000000").substring(0, 26);
-    }
-
-    private void row(String uid, String document) {
-        tx.executeWithoutResult(status -> jdbc.update("""
-                INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
-                                             assignment_uid, activity_uid, team_uid, org_unit_uid, status,
-                                             form_data, lock_version, created_by, created_date,
-                                             last_modified_by, last_modified_date, deleted, start_entry_time)
-                VALUES (:id, :uid, 'cuForm00001', 'cuFormVer01', 1, 'cuAssign001', 'cuActivity1', 'cuTeam00001',
-                        'cuOrgUnit01', NULL, CAST(:document AS jsonb), 0, :creator,
-                        timezone('UTC', now()) - interval '1 second' + interval '123456 microseconds',
-                        :creator, timezone('UTC', now()), false, timezone('UTC', now()) - interval '10 minutes')""",
-            new MapSqlParameterSource().addValue("id", id(uid)).addValue("uid", uid).addValue("document", document)
-                .addValue("creator", CREATOR)));
-    }
-
-    private void create(String uid, String document) {
-        row(uid, document);
-        revision(uid, "CREATE");
-    }
-
-    private void revision(String uid, String kind) {
-        tx.executeWithoutResult(status -> append(uid, kind));
-    }
-
-    private void update(String uid, String document, String assignment, String flowStatus, String modifiedBy) {
-        tx.executeWithoutResult(s -> {
-            jdbc.update("""
-                    UPDATE data_submission SET form_data = CAST(:document AS jsonb), assignment_uid = :assignment,
-                                               status = :status, last_modified_by = :modifiedBy,
-                                               lock_version = lock_version + 1,
-                                               last_modified_date = timezone('UTC', now())
-                    WHERE uid = :uid""",
-                new MapSqlParameterSource().addValue("uid", uid).addValue("document", document)
-                    .addValue("assignment", assignment).addValue("status", flowStatus)
-                    .addValue("modifiedBy", modifiedBy));
-            append(uid, "UPDATE");
-        });
-    }
-
-    private void delete(String uid) {
-        tx.executeWithoutResult(s -> {
-            jdbc.update("""
-                UPDATE data_submission SET deleted = true, deleted_at = timezone('UTC', now()),
-                                           lock_version = lock_version + 1
-                WHERE uid = :uid""", Map.of("uid", uid));
-            append(uid, "DELETE");
-        });
-    }
-
-    /** The revision the persistence layer appends after a change: the row's state, copied by the database. */
-    private void append(String uid, String kind) {
-        append(uid, kind, "UPLOAD", ACTOR, null);
-    }
-
-    private void append(String uid, String kind, String command, String actor, String onBehalfOf) {
-        jdbc.update("""
-                INSERT INTO journal.submission_revision (submission_id, version, previous_version, kind, command,
-                                                         actor_user_id, on_behalf_of_user_id, form_data, metadata)
-                SELECT s.id, s.lock_version, CASE WHEN :kind = 'CREATE' THEN NULL ELSE s.lock_version - 1 END, :kind,
-                       :command, :actor, :onBehalfOf, s.form_data, journal.submission_revision_metadata(s)
-                FROM data_submission s WHERE s.uid = :uid""",
-            new MapSqlParameterSource().addValue("uid", uid).addValue("kind", kind).addValue("command", command)
-                .addValue("actor", actor).addValue("onBehalfOf", onBehalfOf));
-    }
-
-    /** A submission whose journal starts with a baseline of its row, as the journal's first migration wrote it. */
-    private void baseline(String uid, String document) {
-        row(uid, document);
-        tx.executeWithoutResult(s -> jdbc.update("""
-            INSERT INTO journal.submission_revision (submission_id, version, kind, command, actor_system, form_data,
-                                                     metadata)
-            SELECT s.id, s.lock_version, 'BASELINE', 'MIGRATION', 'MIGRATION', s.form_data,
-                   journal.submission_revision_metadata(s)
-            FROM data_submission s WHERE s.uid = :uid""", Map.of("uid", uid)));
     }
 }
