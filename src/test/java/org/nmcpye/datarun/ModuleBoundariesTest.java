@@ -123,8 +123,9 @@ import static org.nmcpye.datarun.ModuleBoundariesTest.Module.WEB_EDGE;
  *       {@code archunit.properties} turns its creation and update off.</li>
  *   <li><b>Strict rules</b> (S1 to S3): nothing is recorded, and any violation fails.</li>
  * </ul>
- * <p>An agent never adds debt or an exception on its own: when a change needs one, it stops and reports, or the
- * change's reviewed design note authorises it with its exit.</p>
+ * <p>Never add a line to the debt store: nothing authorises one. An agent never adds an exception on its own: when a
+ * change needs one, it stops and reports. A reviewed design note or decision under {@code docs/} may authorise an
+ * exception entry, with its exit, and never a debt line.</p>
  * <p>New code is classified by {@link NewCodeSeamsTest}, whose kinds and seams this test reuses and never copies; its
  * rules keep new code off legacy code, and S1 adds only new code reaching into another module's new code.</p>
  */

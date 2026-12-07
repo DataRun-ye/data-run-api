@@ -86,8 +86,9 @@ named by entity (`CacheConfiguration`), the security chain (`DomainUserDetailsSe
 The debt rules' violations are committed in the debt store,
 [`src/test/resources/archunit-debt`](../../src/test/resources/archunit-debt). **Every line there is architectural debt
 to remove. Nothing there is approved design. Never add a line; a change may only remove lines.** The store's README
-says so too. An agent never adds debt or an exception on its own: when a
-change needs one, it stops and reports, or the change's reviewed design note authorises it with its exit.
+says so too. Nothing authorises a new line, neither a design note nor a decision. An agent never adds an exception on
+its own: when a change needs one, it stops and reports. A reviewed design note or decision under `docs/` may authorise
+an exception entry ([below](#exceptions)), with its exit, and never a debt line.
 
 How the store works (ArchUnit 1.4.0's `FreezingArchRule`): `stored.rules` names each rule's file, and each file holds
 one violation per line. [`archunit.properties`](../../src/test/resources/archunit.properties) turns the store's creation
