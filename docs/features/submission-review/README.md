@@ -7,6 +7,10 @@ conventions it uses are on `develop`
 ([api-v2.md](../../agent-context/api-v2.md)), and the revision journal that records its changes is in production
 since 6.5.6.
 
+**Superseded in part, 2026-12-07** (N63): its steps follow the [approved
+sequence](../submissions/README.md#the-sequence), each designed again before it is built. Search reads the journal's
+heads after step C, not the feed, which is parked; the details are in [spec.md](spec.md)'s first note.
+
 Submission review is how operations search, check and change the submissions of any form after phones send them:
 search, view, history and notes; edits with a required reason; moves and splits; delete and restore; and the
 conflicts that arise when a phone sends a changed copy after a change on the server. Every change becomes a new
@@ -20,9 +24,9 @@ revision with who, when and why. The admin's tools use the v2 API first; a scree
 | [CONTEXT.md](CONTEXT.md) | The glossary: the words this feature uses, their API spellings, and the words it avoids. New code and docs use these words. |
 | [spec.md](spec.md) | The specification: review cases, constraints, requirements, capabilities, move and split, invariants, concurrency, conflicts, permissions, API conventions, and the use of the journal and the feed. |
 
-Related: the [submission feed](../submission-feed/README.md), DataRun's current-state read model, which publishes
-every change for DataRun's reporting and which search reads; [access scope](../access-scope/CONTEXT.md), whose role
-lines say who reviews an activity; and the revision journal in
+Related: [submissions](../submissions/README.md), the journal and the approved sequence; the [submission
+feed](../submission-feed/README.md), parked since 2026-12-07 (N63); [access scope](../access-scope/CONTEXT.md), whose
+role lines say who reviews an activity; and the revision journal in
 [active-production-interface.md](../../agent-context/active-production-interface.md).
 
 There are no ADRs. An ADR records only what a spike settled (engineering rule), and this feature has no spike: its
@@ -31,6 +35,9 @@ risks are tested as invariants (spec §5), and search is measured at scale in bu
 ## Build order
 
 What each step proves is in [spec.md §12](spec.md#12-build-order-and-activation).
+
+*Superseded 2026-12-07 (N63): the order is the [approved sequence](../submissions/README.md#the-sequence). Reading comes
+after R1, search and changes after step C; step 1's write direction and step 3's feed prerequisites are not built.*
 
 0. The revision journal in production (6.5.6) and the v2 foundation (done).
 1. The submission normalizer, which reads stored submissions by row id and field id with typed values (on
@@ -49,6 +56,9 @@ What each step proves is in [spec.md §12](spec.md#12-build-order-and-activation
 ## Activation
 
 Deployment and activation are separate. Nothing is on by default, and each gate is switched on at the owner's go.
+
+*Gate A's search condition and gate B's condition are decided again in their steps' design notes (2026-12-07, N63):
+the feed is parked, and the old analytics never shape the core.*
 
 | Gate | Turns on | When |
 | --- | --- | --- |

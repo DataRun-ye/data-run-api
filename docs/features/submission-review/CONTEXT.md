@@ -93,8 +93,9 @@ API: `entriesOutsidePlacement`; problem `entry-outside-placement`.
 **Search** (بحث):
 Listing the submissions the caller may review, by anything, at any time: activity, form, team, place or area, created
 time, creator and field values, inside repeated rows too; deleted ones only on request. Every filter is optional, and
-the caller's scope, their current role lines, applies by itself: a filter outside it matches nothing. It reads the
-feed, so it shows each submission as of `asOf`. API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
+the caller's scope, their current role lines, applies by itself: a filter outside it matches nothing. It was to read
+the feed, as of `asOf` (superseded 2026-12-07, N63: search reads the journal's heads after step C, and the feed's
+`asOf` no longer applies). API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
 _Avoid_: find, query, filter (as the name of the action), browse
 
 **Condition** (شرط):
@@ -279,15 +280,15 @@ Operations never see these: they see history and "deleted".
 | **Unmapped value** | A stored value no field keys, kept whole at its path: mostly one at a path no version of its form defines, also a second value for a field that already has one. A split cannot name a top-level one, so it stays in the source; one inside a split row travels with the row |
 | **Submission lock** | The database lock on the submission (`SELECT … FOR NO KEY UPDATE` on `data_submission`, the lock every update of it takes), taken first in every changing transaction, the upload routes' included, and waited for at most `datarun.submissions.lock-timeout` (5 s). _Avoid_: row lock |
 | **Outbox** | The table where each change's transaction leaves one row naming its revision, for the ETL and the feed's publisher |
-| **ETL** | The outbox consumer that projects each change into tall (`analytics.tall_canonical`) and events (`analytics.events`), the analytics interface until the feed replaces them. Its **split re-attribution** moves split rows to their new submission in tall |
+| **ETL** | The outbox consumer that projects each change into tall (`analytics.tall_canonical`) and events (`analytics.events`), the old analytics, which stay until the owner is certain and never shape the core (N58(4), N63; the feed no longer replaces them, 2026-12-07). Its **split re-attribution** moves split rows to their new submission in tall |
 | **Data path** | Where a value sits in a stored document: the stored keys from the root, joined by dots. Never a target in the API |
-| **Submission normalizer** | The one module that turns a stored submission into values keyed by row id and field id, typed by its form version (`SubmissionNormalizer.normalize`). It never fails on data: it flags what it meets. Edits also need the write direction, back to stored places. _Avoid_: translation |
-| **Feed** | The published change feed of submissions' current state, in schema `feed` ([its glossary](../submission-feed/CONTEXT.md)) |
+| **Submission normalizer** | The one module that turns a stored submission into values keyed by row id and field id, typed by its form version (`SubmissionNormalizer.normalize`). It never fails on data: it flags what it meets. Edits were to need a write direction back to stored places (superseded 2026-12-07, N63: changes come after step C, in the canonical format). _Avoid_: translation |
+| **Feed** | The published change feed of submissions' current state, in schema `feed` ([its glossary](../submission-feed/CONTEXT.md)); parked since 2026-12-07 (N63) |
 | **Publisher** | The feed's single writer |
 | **Position** | The feed's order: one number per published record, in commit order. A row's place among its siblings is its row index |
 | **Tombstone** | In prose only: a feed record with `deleted = true`, which keeps its last values |
 | **Activation switch** | A setting, off by default, that turns on one or more methods, or one edit operation ([api-v2.md](../../agent-context/api-v2.md)); step 3's are in spec §12 |
-| **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability, its search once the feed's first publication is complete; gate B when DataRun's own derived data handles a removed or cleared value (spec §12) |
+| **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability, its search once the feed's first publication is complete; gate B when DataRun's own derived data handles a removed or cleared value (spec §12). Both conditions are decided again in their steps' design notes (2026-12-07, N63) |
 
 ## Words to avoid
 

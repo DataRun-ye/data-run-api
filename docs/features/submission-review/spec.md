@@ -8,6 +8,13 @@ check on staging on 2026-11-27. Steps 3 to 7 are designed, not built; step 3 (§
 The v2 conventions this feature uses are built on `develop` and described in [api-v2.md](../../agent-context/api-v2.md);
 this document adds what is particular to the feature.
 
+**Superseded in part, 2026-12-07.** The owner approved the design for submissions and its sequence (N63;
+[submissions](../submissions/README.md)). Search no longer reads the feed, which is parked: it reads the journal's
+heads in the canonical format, after step C (measured, step M). Reading (role lines, view, history, notes) comes after
+R1; changes (build steps 4 and 5) after step C, in the canonical format, so no write direction back to stored places is
+built. Each part affected says so in one line, and each step is designed again in its own design note before it is
+built.
+
 **Origins.** Each decision is labelled **owner** (the owner's answer or direction, dated: evidence of intent),
 **operations** (a fact of operations' work) or **engineering** (practice, measured debt, safety). Counts come from
 read-only measurements on a production clone holding 67,176 submissions (November 2026).
@@ -67,7 +74,10 @@ teams' assignments. Phones authorize by team scope and team form grants.
 So: a move stays inside one activity, as review access is per activity (§8), and its destination is an assignment
 that carries the form.
 
-**C4. Tall and events are DataRun's derived tables until the feed replaces them.** For each change the ETL upserts every present
+**C4. Tall and events are DataRun's derived tables until the feed replaces them.**
+*(Superseded 2026-12-07: the feed is parked and replaces nothing; tall and events stay until the owner is certain and
+never shape the core, N58(4), N63. Whether clears and row removals still wait on them is decided in the changes'
+design note, under that rule.)* For each change the ETL upserts every present
 value with the current placement, marks events deleted on a delete and unmarks them on the next update, and never
 removes a value or a row. On a row it already holds, tall keeps the old `submission_id`, `submission_uid` and
 serial, while events updates them.
@@ -95,14 +105,14 @@ their own.
 | 6 | Run no form rules on the server; validate value types, option codes, mandatory fields, row shape and list entries | owner, 2026-11-24 |
 | 7 | Who may review an activity is access, on the server: a reviewer role line by ids, current from when it is written until it is ended or its optional end time passes, both recorded with who, when and why; one per activity to start, with room for reviewers limited to an area; no hardcoded approval workflow | owner, 2026-11-25; 2026-11-30 (N49); 2026-12-03 (N52, N54); 2026-12-07 (N62) |
 | 8 | Move and split for any form; no moving rows into an existing submission | owner, 2026-11-25 |
-| 9 | DataRun's reporting reads the current state through the feed, deleted records included | owner, 2026-11-25; 2026-12-01 |
+| 9 | DataRun's reporting reads the current state through the feed, deleted records included. *Superseded 2026-12-07: the feed is parked; what DataRun's reports read waits on the owner's answer* | owner, 2026-11-25; 2026-12-01; superseded 2026-12-07 (N63) |
 | 10 | Ids are opaque strings, never the uid | owner, 2026-11-24; engineering, 2026-11-25 |
 | 11 | The wire format is not the storage format; ordinary change stays inside v2 | owner, 2026-11-24 |
 | 12 | Installed phones never break, and no upload item fails because of a server-side change | engineering |
 | 13 | Changes are reversible; resolving a conflict never drops server-side edits silently; a split never duplicates a row or a value | engineering |
 | 14 | Search is made fast with indexes, never with a rule the user meets; a statement timeout is the server's only safeguard | owner, 2026-12-03 (N53); engineering |
 | 15 | Deployment and activation are separate | engineering |
-| 16 | No values, reasons, notes or logins in logs; this feature's tables are internal, and DataRun publishes data only through the feed | engineering; owner, 2026-11-25; 2026-12-01 |
+| 16 | No values, reasons, notes or logins in logs; this feature's tables are internal, and DataRun publishes data only through the feed (parked since 2026-12-07, N63) | engineering; owner, 2026-11-25; 2026-12-01 |
 | 17 | List entries are never re-homed | engineering |
 | 18 | Things that happen later are new submissions; the past is never rewritten | engineering, on the owner's answer, 2026-11-25 |
 
@@ -170,6 +180,11 @@ build step 4 gives changing a role of its own.
   applies only to uploads with no server-side change since their base.
 
 ### 3.1 Search
+
+*Superseded in part, 2026-12-07 (N63): search reads the journal's heads in the canonical format, not the feed's
+tables, and is built after step C ([submissions, Reads](../submissions/README.md#reads)). Superseded with it: the
+indexes on the feed, `asOf`, the 503 `search-unavailable`, and "Where it reads" below. The request, the scope, paging,
+the safeguard and the target stand until search's design note checks them again.*
 
 A reviewer searches the submissions they may review, by anything, at any time (owner, 2026-12-03, N53). Every member
 of a search is optional; the caller's access scope applies by itself; answers come in pages, newest first. Speed is
@@ -275,9 +290,9 @@ Example, with invented ids. A household form has a repeating section of househol
 - **The target:** p95 under 1 s for common shapes, measured on a production clone (§12). A shape that misses gets an
   index or another physical change, never a rule the user meets.
 
-**Where it reads** (engineering, 2026-12-03): the [feed](../submission-feed/README.md)'s tables, DataRun's own
-current-state read model of submissions, read as its contract publishes them
-([contract §13](../submission-feed/contract.md#13-reading-the-feed)).
+*(Superseded 2026-12-07: see this section's first note.)* **Where it reads** (engineering, 2026-12-03): the
+[feed](../submission-feed/README.md)'s tables, DataRun's own current-state read model of submissions, read as its
+contract publishes them ([contract §13](../submission-feed/contract.md#13-reading-the-feed)).
 - **One value model.** Values are the published state of each submission: the normalizer's values, references
   resolved to ids, built by one builder for the feed and for view (§3.2). No second reading of stored values is
   written in SQL.
@@ -545,7 +560,7 @@ I5 refuses the opposite order, and refuses to restore the new submission while i
   answers, dry runs and history. A small table, `submission_review.entry_outside_placement` (submission, row, field,
   entry), tracks them: maintained in the transaction of every move, split and accept that leaves such rows, and
   cleared by the `setEntry`, removal or move back that resolves them. Search does not need it: a condition on an
-  entry finds the rows that hold it wherever they are now, through the feed (§3.1). Whether the table is still needed
+  entry finds the rows that hold it wherever they are now, through search (§3.1). Whether the table is still needed
   for answers and history is decided with build step 5 (engineering, 2026-12-03).
 - **After a move or split,** `setEntry` re-points rows to the destination's entries where they exist. Entries left
   without rows stay on phones, as after today's re-entry workaround; retiring and linking them is the lists
@@ -896,6 +911,11 @@ commit as the route.
 
 ## 10. The journal and the feed
 
+*Superseded in part, 2026-12-07 (N63): the journal becomes the only truth and the write appends first (R1), so "one
+writer: the submission, its revision and its outbox row" holds until R1; changes come after step C, in the canonical
+format, so the write direction back to stored places is not built; search reads heads, not the feed, which is parked.
+The current statements: [submissions](../submissions/README.md).*
+
 | Piece | From the journal | From the submission normalizer, the ETL and the feed |
 | --- | --- | --- |
 | View, `ETag` | The version equals the head's | The state by field id and row id, typed |
@@ -938,15 +958,25 @@ DataRun publishes data only through the feed (owner, 2026-12-01).
   stays `updated`. New goldens per phone contract cover copies after each server-side action, copies refused after a
   move, copies without row ids, detection errors, and held and practice uploads (unaffected).
 - **Derived tables.** The load is small: about 800 changes a day, against the ETL's capacity of about 40,000 an hour.
-- **The feed.** Search reads it (§3.1), so it gains a second reader inside DataRun beside reporting, and its tables
-  gain search indexes that its publisher maintains; their cost is measured in step 3. Before its first publication it
-  changes twice, each in its own commit (§12): a row's `deleted` means only "not in the current state", and
-  `freshness` gains a complete-through time. Its evolution rules then protect search as they protect reporting.
+- **The feed.** *(Superseded 2026-12-07: the feed is parked and search reads heads, N63.)* Search reads it (§3.1), so it
+  gains a second reader inside DataRun beside reporting, and its tables gain search indexes that its publisher
+  maintains; their cost is measured in step 3. Before its first publication it changes twice, each in its own commit
+  (§12): a row's `deleted` means only "not in the current state", and `freshness` gains a complete-through time. Its
+  evolution rules then protect search as they protect reporting.
 - **Privacy.** Logs carry ids, versions, commands and counts only; problems never repeat a value or a reason.
 - **v1.** The v1 admin delete retires as its own step (§12). `/objects` keeps its answer to old apps until they
-  retire.
+  retire. *(Superseded 2026-12-06, owner N61: the v1 submission reads retire, and `/objects` answers an empty page to
+  everyone, step 2 of the [approved sequence](../submissions/README.md#the-sequence); not yet built.)*
 
 ## 12. Build order and activation
+
+*Superseded 2026-12-07 as the build order (N63): the order is the [approved
+sequence](../submissions/README.md#the-sequence). Reading (role lines with their optional end, view, history, notes)
+comes after R1; search after step C; build steps 4 and 5 after step C. Step 1's write direction is not built. Step 3's
+prerequisites 3a and 3b change the parked feed and are not planned; 3c and 3d are checked again in the reading step's
+design note. Search's switch no longer depends on the feed's. Step 6 measures search on canonical heads. Gate A's search
+condition and gate B's condition are decided again in their steps' design notes, under the rule that the old analytics
+never shape the core (N63). The tables below are history.*
 
 There is no delivery deadline, and no search-only release: searching is of no use without acting on the results
 (owner, 2026-11-25). Each step ends reviewed and rehearsed, and users get one coherent capability.
@@ -1048,9 +1078,10 @@ Invented ids and values. Team T312 has assignment A7 in village V7 and assignmen
 4. **History of S** shows "Split by ‹user› · 4 Dec 10:12 · 23 households of V9 recorded under V7 · 23 rows to
    …9c2e (V9)". In the journal this is S's revision 1, kind `UPDATE`, and the new submission's revision 0, kind
    `CREATE`, both with command `SPLIT`.
-5. **The feed** publishes, in one feed transaction, S at version 1, its 23 row records now `deleted = true`, and the
-   new submission at version 0 with the 23 rows; each keeps its creator, and neither carries a command or an editor.
-   Once the derived tables and the feed carry them, V9 no longer shows as uncovered.
+5. *(Superseded 2026-12-07: the feed is parked.)* **The feed** publishes, in one feed transaction, S at version 1, its
+   23 row records now `deleted = true`, and the new submission at version 0 with the 23 rows; each keeps its creator,
+   and neither carries a command or an editor. Once the derived tables and the feed carry them, V9 no longer shows as
+   uncovered.
 6. **An edit.**
    ```http
    POST /api/v2/submissions/…7f3a:edit
