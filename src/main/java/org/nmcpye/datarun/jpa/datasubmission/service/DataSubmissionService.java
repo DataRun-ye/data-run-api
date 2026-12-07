@@ -4,7 +4,7 @@ import org.nmcpye.datarun.common.EntitySaveSummaryVM;
 import org.nmcpye.datarun.jpa.common.JpaIdentifiableObjectService;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
-import org.nmcpye.datarun.jpa.datasubmission.revision.RevisionContext;
+import org.nmcpye.datarun.jpa.datasubmission.command.RevisionContext;
 import org.springframework.transaction.annotation.Transactional;
 
 /**

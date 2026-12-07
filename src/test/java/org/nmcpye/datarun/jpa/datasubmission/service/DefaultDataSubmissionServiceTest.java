@@ -15,9 +15,8 @@ import org.nmcpye.datarun.common.enumeration.FlowStatus;
 import org.nmcpye.datarun.jpa.accessfilter.UserAccessService;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
-import org.nmcpye.datarun.jpa.datasubmission.revision.RevisionContext;
-import org.nmcpye.datarun.jpa.datasubmission.revision.RevisionKind;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionWriter;
+import org.nmcpye.datarun.jpa.datasubmission.command.RevisionContext;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.outbox.repository.OutboxWritePort;
 import org.springframework.cache.CacheManager;
 
@@ -54,14 +53,14 @@ class DefaultDataSubmissionServiceTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private DataSubmissionRepository repository;
     private OutboxWritePort outbox;
-    private SubmissionRevisionWriter revisions;
+    private SubmissionJournal revisions;
     private DefaultDataSubmissionService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(DataSubmissionRepository.class);
         outbox = mock(OutboxWritePort.class);
-        revisions = mock(SubmissionRevisionWriter.class);
+        revisions = mock(SubmissionJournal.class);
         service = new DefaultDataSubmissionService(
             repository,
             mock(CacheManager.class),
@@ -103,7 +102,7 @@ class DefaultDataSubmissionServiceTest {
         service.upsert(incoming, existing, summary, UPLOAD);
 
         assertEquals(List.of("mutable0001"), summary.getUpdated(), field);
-        verifySingleUpdate(existing, RevisionKind.UPDATE, "UPDATE");
+        verifySingleUpdate(existing, "UPDATE");
     }
 
     @Test
@@ -205,7 +204,7 @@ class DefaultDataSubmissionServiceTest {
         assertTrue(existing.getDeleted());
         assertEquals(deletedAt, existing.getDeletedAt());
         assertEquals("changed-act", existing.getActivity());
-        verifySingleUpdate(existing, RevisionKind.UPDATE, "DELETE");
+        verifySingleUpdate(existing, "DELETE");
     }
 
     @Test
@@ -234,7 +233,7 @@ class DefaultDataSubmissionServiceTest {
         assertNotEquals(suppliedDeletedAt, existing.getDeletedAt());
         assertEquals(originalFormData, existing.getFormData());
         assertEquals(originalActivity, existing.getActivity());
-        verifySingleUpdate(existing, RevisionKind.DELETE, "DELETE");
+        verifySingleUpdate(existing, "DELETE");
     }
 
     /** A new submission gets an id, is persisted at version 0, and is recorded before its outbox row announces it. */
@@ -254,7 +253,7 @@ class DefaultDataSubmissionServiceTest {
         verify(repository, never()).updateAllAndFlush(anyList());
 
         var recorded = org.mockito.Mockito.inOrder(revisions, outbox);
-        recorded.verify(revisions).append(incoming.getId(), 0L, null, RevisionKind.CREATE, UPLOAD);
+        recorded.verify(revisions).recordRowChange(incoming.getId(), 0L, null, UPLOAD.command(), UPLOAD.attribution());
         ArgumentCaptor<List<OutboxWritePort.OutboxInsert>> outboxCaptor =
             ArgumentCaptor.forClass((Class) List.class);
         recorded.verify(outbox).insert(outboxCaptor.capture());
@@ -296,7 +295,7 @@ class DefaultDataSubmissionServiceTest {
         service.upsert(incoming, null, new EntitySaveSummaryVM(), release);
 
         assertEquals("01JUPLOADER0000000000000001", incoming.getCreatedByUserId());
-        verify(revisions).append(incoming.getId(), 0L, null, RevisionKind.CREATE, release);
+        verify(revisions).recordRowChange(incoming.getId(), 0L, null, release.command(), release.attribution());
     }
 
     /** The legacy route's uploader is credited too; a change to a stored submission never re-credits it. */
@@ -348,7 +347,8 @@ class DefaultDataSubmissionServiceTest {
         assertNotNull(stored.getDeletedAt());
         var recorded = org.mockito.Mockito.inOrder(repository, revisions, outbox);
         recorded.verify(repository).flush();
-        recorded.verify(revisions).append("01DELETE000000000000000002", STORED + 1, STORED, RevisionKind.DELETE, delete);
+        recorded.verify(revisions).recordRowChange("01DELETE000000000000000002", STORED + 1, STORED, delete.command(),
+            delete.attribution());
         recorded.verify(outbox).insert(List.of(new OutboxWritePort.OutboxInsert("01DELETE000000000000000002",
             "delete00002", "version0001", "{\"nested\":{\"value\":\"delete00002\"}}", (long) "delete00002".hashCode(),
             STORED + 1, "DELETE")));
@@ -365,7 +365,7 @@ class DefaultDataSubmissionServiceTest {
         service.upsert(incoming, null, summary, UPLOAD);
 
         assertEquals(List.of("newdel00001"), summary.getCreated());
-        verify(revisions).append(incoming.getId(), 0L, null, RevisionKind.CREATE, UPLOAD);
+        verify(revisions).recordRowChange(incoming.getId(), 0L, null, UPLOAD.command(), UPLOAD.attribution());
         verify(outbox).insert(org.mockito.ArgumentMatchers.argThat(rows -> rows.size() == 1
             && rows.get(0).eventType().equals("DELETE") && rows.get(0).submissionVersion() == 0L));
     }
@@ -438,7 +438,7 @@ class DefaultDataSubmissionServiceTest {
 
         assertEquals(List.of("jsonnull001"), summary.getUpdated(), transition);
         if (expectsUpdate) {
-            verifySingleUpdate(existing, RevisionKind.UPDATE, "UPDATE");
+            verifySingleUpdate(existing, "UPDATE");
             assertEquals(incomingFormData, existing.getFormData());
             if (incomingFormData != null) {
                 assertNotSame(incomingFormData, existing.getFormData());
@@ -516,14 +516,15 @@ class DefaultDataSubmissionServiceTest {
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private void verifySingleUpdate(DataSubmission expected, RevisionKind kind, String eventType) {
+    private void verifySingleUpdate(DataSubmission expected, String eventType) {
         ArgumentCaptor<List<DataSubmission>> updateCaptor =
             ArgumentCaptor.forClass((Class) List.class);
         verify(repository).updateAllAndFlush(updateCaptor.capture());
         assertEquals(List.of(expected), updateCaptor.getValue());
 
         var recorded = org.mockito.Mockito.inOrder(revisions, outbox);
-        recorded.verify(revisions).append(expected.getId(), STORED + 1, STORED, kind, UPLOAD);
+        recorded.verify(revisions).recordRowChange(expected.getId(), STORED + 1, STORED, UPLOAD.command(),
+            UPLOAD.attribution());
         ArgumentCaptor<List<OutboxWritePort.OutboxInsert>> outboxCaptor =
             ArgumentCaptor.forClass((Class) List.class);
         recorded.verify(outbox).insert(outboxCaptor.capture());

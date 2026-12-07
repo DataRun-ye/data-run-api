@@ -224,7 +224,7 @@ change and the `outbox` row that announces it (Change Record below), and
 `SubmissionWriteOwnershipTest` (ArchUnit) fails the build when any other class
 calls the write methods of the persistence layer (`DataSubmissionService`, the
 submission repository, `SubmissionIntake.hold`, `HeldSubmissionRepository`,
-`OutboxWriter`, `SubmissionRevisionWriter`); it accepts no violation. The rule cannot see writes through
+`OutboxWriter`, `SubmissionJournal.recordRowChange`); it accepts no violation. The rule cannot see writes through
 the generic `IdentifiableObjectService` types; `DataSubmissionResource`
 inherits none of the generic writes since 6.5.5 (it extends the read-only
 `BaseReadResource` and declares its own routes), so no route reaches one. Log
@@ -439,7 +439,10 @@ re-send writes nothing. With `conflict-detection` on, a copy equal to its base
 version's state or to the current state writes nothing at all, so it no longer
 refreshes copied labels. `DefaultDataSubmissionService` reads the versions
 back after each flush and writes, in the same transaction, the revision and
-then one outbox row naming it (`SubmissionRevisionWriter`, the only writer).
+then one outbox row naming it (`SubmissionJournal.recordRowChange`, the only writer). From release E the kind it stores
+is derived in the journal from the accepted state before the change, and the command and who acted come from the
+command handler's `RevisionContext`, which keeps the rule of which command names whom; the item equals 6.5.10's for
+the same change (`JournalParityIT`).
 
 A revision holds `kind` (`BASELINE`, `CREATE`, `UPDATE`, `DELETE`),
 `command`, `previous_version`, exactly one of `actor_user_id` (an

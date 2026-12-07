@@ -2,6 +2,8 @@ package org.nmcpye.datarun.jpa.datasubmission.revision;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.Collection;
@@ -31,6 +33,7 @@ import java.util.Set;
 public class SubmissionJournal {
 
     private final ItemReader items;
+    private final RowChangeRecorder rowChanges;
 
     // ================================================================================================================
     // The API's types
@@ -255,5 +258,25 @@ public class SubmissionJournal {
     /** The submission's accepted revision at this version, or empty when it has none there. */
     public Optional<Revision> revision(String id, long version) {
         return revisions(id).stream().filter(revision -> revision.version() == version).findFirst();
+    }
+
+    // ================================================================================================================
+    // Records
+    // ================================================================================================================
+
+    /**
+     * Records that the submission's row reached {@code version} by this command: the row's state copied as an
+     * accepted revision of today's shape, in the transaction of the change, which it requires. Transitional: the write
+     * path still writes the row first, so the journal copies it; R1 appends from the command instead and removes this.
+     *
+     * @param version         its version after the change, which the stored row must have
+     * @param previousVersion its version before the change; null when it was created
+     * @throws IllegalStateException when the stored row is not at {@code version}: the change was not flushed, or
+     *                               something else wrote the row
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordRowChange(String id, long version, Long previousVersion, Command command,
+                                Attribution attribution) {
+        rowChanges.record(id, version, previousVersion, command, attribution);
     }
 }

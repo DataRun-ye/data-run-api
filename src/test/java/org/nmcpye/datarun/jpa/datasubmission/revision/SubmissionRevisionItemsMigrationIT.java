@@ -70,43 +70,6 @@ class SubmissionRevisionItemsMigrationIT {
         PG.stop();
     }
 
-    /** 6.5.10's journal insert, as released: {@code SubmissionRevisionWriter.java:25-32} at {@code v6.5.10}. */
-    static final String RELEASED_APPEND_SQL = """
-        INSERT INTO journal.submission_revision (submission_id, version, previous_version, kind, command, actor_user_id,
-                                         on_behalf_of_user_id, reason, form_data, metadata)
-        SELECT s.id, s.lock_version, :previousVersion, :kind, :command, :actorUserId, :onBehalfOf, :reason,
-               s.form_data, journal.submission_revision_metadata(s)
-        FROM data_submission s
-        WHERE s.id = :submissionId AND s.lock_version = :version
-        """;
-
-    /**
-     * 6.5.10's gap repair, as released: changeset {@code 20261124-c08} at {@code v6.5.10}
-     * ({@code 20261124-submission-revision-gap-repair.xml:48-67}), its XML entities unescaped. A rollback to 6.5.10 runs
-     * it at that image's first start, on this schema.
-     */
-    static final List<String> RELEASED_GAP_REPAIR = List.of(
-        "SET LOCAL jit = off",
-        """
-            INSERT INTO journal.submission_revision (submission_id, version, previous_version, kind, command,
-                                                     actor_system, form_data, metadata)
-            SELECT s.id, s.lock_version,
-                   (SELECT max(h.version) FROM journal.submission_revision h WHERE h.submission_id = s.id),
-                   'BASELINE', 'GAP_REPAIR', 'MIGRATION', s.form_data, journal.submission_revision_metadata(s)
-            FROM data_submission s
-            WHERE (coalesce((SELECT max(o.outbox_id) FROM outbox o WHERE o.submission_version IS NULL), 0)
-                       > coalesce((SELECT w.outbox_id FROM journal.outbox_watermark w), 0)
-                   OR coalesce((SELECT c.id FROM databasechangelog c ORDER BY c.orderexecuted DESC LIMIT 1), '')
-                      <> '20261124-c08-submission-revision-gap-repair')
-              AND NOT EXISTS (SELECT 1 FROM journal.submission_revision r
-                              WHERE r.submission_id = s.id AND r.version >= s.lock_version)
-            """,
-        """
-            INSERT INTO journal.outbox_watermark (outbox_id)
-            SELECT coalesce(max(outbox_id), 0) FROM outbox
-            ON CONFLICT (singleton) DO UPDATE SET outbox_id = excluded.outbox_id
-            """);
-
     @Test
     @Order(1)
     void sixFiveTensInsertSucceedsAndIsMarkedAnAcceptedRevisionOfSchemaZero() {
@@ -140,7 +103,7 @@ class SubmissionRevisionItemsMigrationIT {
             SELECT id, serial_number, uid, template_version_uid, form_data, 'UPDATE', 'success', 0, localtimestamp
             FROM data_submission WHERE id = ?""", id);
 
-        inOneTransaction(RELEASED_GAP_REPAIR);
+        inOneTransaction(ReleasedJournalInserts.GAP_REPAIR);
 
         assertThat(db.queryForMap("""
                 SELECT version, previous_version, kind, command, actor_system, item_type, payload_schema::int AS payload_schema
@@ -270,7 +233,7 @@ class SubmissionRevisionItemsMigrationIT {
     }
 
     private static int releasedAppend(String id, long version, Long previous, String kind, String command) {
-        return named.update(RELEASED_APPEND_SQL, new MapSqlParameterSource()
+        return named.update(ReleasedJournalInserts.APPEND_SQL, new MapSqlParameterSource()
             .addValue("submissionId", id)
             .addValue("version", version)
             .addValue("previousVersion", previous, Types.BIGINT)
