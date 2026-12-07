@@ -3,7 +3,8 @@
 The words for searching, checking and changing the submissions of any form after phones send them. Status: LIVING.
 Adopted for the first build (engineering, 2026-11-25), with the owner's answers of 2026-11-25; the words of searching
 and reading revised on 2026-12-03, with build step 3's design. Who may do it is access: its words are in [access
-scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check).
+scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check). The journal's words (journal,
+revision, head, current state) are in [the submissions glossary](../submissions/CONTEXT.md).
 
 - **Arabic** in brackets is proposed; to confirm with operations before any Arabic document or screen uses it.
 - **English** labels, states and codes appear verbatim in operations' Arabic documents (owner, 2026-11-19).
@@ -271,15 +272,8 @@ Operations never see these: they see history and "deleted".
 
 | Word | Meaning |
 | --- | --- |
-| **Journal** | The revision journal, `journal.submission_revision`: every change of every submission, append-only |
-| **Revision** | One recorded change of a submission: version, kind, command, actor, on-behalf-of user, reason, time, and the full state after it. Operations see it as one change in the history. API: `revisions`. _Avoid_: audit record |
-| **Version** | A submission's revision number: 0 at creation, plus one per revision; the `ETag`. Write "revision 3", never "v3", and never a bare "version" beside a form version. API: `version` |
-| **Head** | A submission's newest revision; its version is the submission's version, and the full state it recorded is the submission's current state. Code reads heads only through the journal's head reader (`SubmissionHeadReader`), by submission id, through the journal's primary key |
-| **Current state** | A submission's state now: the full state its head recorded (document, form version, placement, status, deleted). What no write changes after creation (form, entry times, creation time, creator) is not current state: it stays on the submission's own record. _Avoid_: the row, for `data_submission`'s state columns, a copy kept while the journal is not yet the only write target |
-| **Baseline** | The revision that recorded a submission's state when the journal started, or after a gap; history begins there |
+| **Journal**, **revision**, **version**, **head**, **current state**, **baseline**, **kind**, **command** | The journal's words, in [the submissions glossary](../submissions/CONTEXT.md) since 2026-12-07, with the commands and the kind this feature adds |
 | **Base version** | The version a phone copy was based on, taken from the journal: the newest revision equal to what that uploader last sent. Phones send no version. _Avoid_: sync point |
-| **Kind** | What a revision did: `CREATE`, `UPDATE`, `DELETE`, `BASELINE`; this feature adds `RESTORE`. _Avoid_: type |
-| **Command** | Which action made a revision: `UPLOAD`, `LEGACY_UPLOAD`, `HELD_RELEASE`, `ADMIN_DELETE`; this feature adds `EDIT`, `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, `CONFLICT_ACCEPT`, one per changing method. In v2 code a command is also any changing request |
 | **Lineage** | The submissions linked by splits, splits of splits included, recorded both ways. API: `splitFrom`, `splitTo` |
 | **Live** | Not deleted, for a submission; in a live submission's current state, for a row. A row id is live in at most one submission of a lineage |
 | **Unmapped value** | A stored value no field keys, kept whole at its path: mostly one at a path no version of its form defines, also a second value for a field that already has one. A split cannot name a top-level one, so it stays in the source; one inside a split row travels with the row |
