@@ -83,7 +83,8 @@ code is open to every module.
 
 **The composition root** (`config..`) is exempt by name: wiring the modules is its job. Its 25 pairs today are caches
 named by entity (`CacheConfiguration`), the security chain (`DomainUserDetailsService`, `CurrentUserDetails`,
-`SecurityUtils`) and error reporting (`ExceptionTranslator`, `V2ProblemResolver`). No rule records or checks them.
+`SecurityUtils`) and error reporting (`ExceptionTranslator`, `V2ProblemResolver`). No rule records or checks them;
+each run prints them, by the module they reach (see [Left Out](#left-out)).
 
 ## The Debt
 
@@ -111,7 +112,8 @@ that added the test.
 - **A missing store** fails the build. `freeze.refreeze`, which records every current violation again, is never used
   after the baseline. The store's size is not pinned in the test: a line can only be added by a diff that review sees.
 
-Each run prints the debt per module: the pairs from it and into it, and its classes on the model.
+Each run prints the debt per module: the pairs from it and into it, and its classes on the model; and the composition
+root's pairs, which no rule records.
 
 ### Which Step Retires It
 
@@ -159,6 +161,17 @@ The release gate runs all of it: `scripts/release/verify.sh` runs `./mvnw test`.
 
 ## Left Out
 
+- **126 pairs and 56 classes have no planned step** ([the table above](#which-step-retires-it)): the store records
+  them, and nothing retires them yet. They stay debt until a step is planned for them, and no step may treat them as
+  settled.
+- **A recorded pair covers every use between its two classes.** The store's unit is the class pair, not ArchUnit's
+  dependency line (1,365 at the design's measure, changing with every rename in legacy code), so a class with a
+  recorded pair may add further calls, fields or uses of the same target class without failing. Only a new pair fails.
+- **The composition root (`config..`) is exempt** from every rule: its 25 pairs (caches by entity, the security
+  chain, error reporting) are neither recorded nor checked. Each run prints them, so their growth shows in the test's
+  output, not as a failure.
+- **The build checks that an exception's authority exists, not what it says**: that the file records the decision is
+  review's.
 - **New classes in legacy packages** are not counted; the debt rules fail any cross-module pair they add, and D4 any
   of them on the model.
 - **SQL** is not seen: the normalizer's readers and the old ETL's dimensions cross modules by SQL.

@@ -520,6 +520,31 @@ class ModuleBoundariesTest {
         System.out.println(report);
     }
 
+    /**
+     * Prints the composition root's pairs on each run, by the module they reach. It is exempt from every rule, so
+     * nothing records or checks them: their growth shows here, never as a failure.
+     */
+    @Test
+    void theCompositionRootsPairsArePrinted() {
+        ArchRule wiring = classes().that(DescribedPredicate.describe("the composition root",
+                ModuleBoundariesTest::inCompositionRoot))
+            .should(pairs("reach no module", (origin, target) -> crossedInto(origin, target).isPresent()))
+            .allowEmptyShould(true);
+        List<String> pairs = details(wiring, MAIN);
+        Map<Module, List<String>> byModule = new EnumMap<>(Module.class);
+        for (String pair : pairs) {
+            Module into = moduleOfName(pair.split(" -> ", 2)[1]).orElseThrow();
+            byModule.computeIfAbsent(into, m -> new ArrayList<>()).add(pair);
+        }
+        StringBuilder report = new StringBuilder("The composition root (").append(COMPOSITION_ROOT)
+            .append("..), exempt from every rule: ").append(pairs.size()).append(" pairs into modules\n");
+        byModule.forEach((module, intoModule) -> {
+            report.append(String.format("  into %s: %d%n", module.label, intoModule.size()));
+            intoModule.forEach(pair -> report.append("    ").append(pair).append('\n'));
+        });
+        System.out.println(report);
+    }
+
     // The tests: the strict rules on the main classes.
 
     /** S1: new code reaches another module's new code only through its API. */
