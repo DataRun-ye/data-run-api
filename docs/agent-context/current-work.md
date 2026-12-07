@@ -64,9 +64,10 @@ or deployment authority.
   made the single-submission read admin-only; submission review's scoped read
   replaces the remaining generic submission reads.
 - Go-live and held uploads (#42): the first slice, admin API only, shipped in
-  6.5.0. Releasing and discarding held uploads moves to the activity's
-  reviewers, over v2, instead of an admin screen (owner, 2026-12-03, N55;
-  2026-12-06, N58(2): "releasing them can be the reviewer's for now"). The
+  6.5.0. Instead of an admin screen: a way to release held uploads (owner,
+  2026-12-03, N55), the activity's reviewers' to decide (owner, 2026-12-06,
+  N58(2): "releasing them can be the reviewer's for now"), over v2
+  (engineering's answer to N55). The
   held uploads themselves become part of the submission's own stream, a
   direction for the journal's design note (N65; engineering direction, see
   the submissions home). Still listed in #42: a phone indicator, a closing
