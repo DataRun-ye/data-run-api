@@ -3,7 +3,7 @@ package org.nmcpye.datarun.jpa.datasubmission.conflict;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
-import org.nmcpye.datarun.submission.normalized.StoredJson;
+import org.nmcpye.datarun.utils.StoredJson;
 
 /**
  * What the conflict comparison reads of a submission's state or of a phone copy (spec, Conflicts). A copy is unchanged

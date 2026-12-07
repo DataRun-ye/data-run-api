@@ -17,7 +17,7 @@ import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.State;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Subject;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Submission;
-import org.nmcpye.datarun.submission.normalized.StoredJson;
+import org.nmcpye.datarun.utils.StoredJson;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;

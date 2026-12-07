@@ -19,7 +19,7 @@ import org.nmcpye.datarun.jpa.datasubmissionbatching.job.MigrationRepeatIdGenera
 import org.nmcpye.datarun.jpa.datatemplate.TemplateVersionContext;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 import org.nmcpye.datarun.security.CurrentUserDetails;
-import org.nmcpye.datarun.submission.normalized.StoredJson;
+import org.nmcpye.datarun.utils.StoredJson;
 import org.nmcpye.datarun.submission.normalized.SubmissionNormalizer;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;

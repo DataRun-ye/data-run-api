@@ -51,6 +51,7 @@ import org.nmcpye.datarun.security.CurrentUserDetails;
 import org.nmcpye.datarun.security.DomainUserDetailsService;
 import org.nmcpye.datarun.submission.feed.publisher.DictionaryPublisher;
 import org.nmcpye.datarun.utils.FormSubmissionDataUtil;
+import org.nmcpye.datarun.utils.StoredJson;
 import org.nmcpye.datarun.utils.UuidUtils;
 import org.nmcpye.datarun.web.filter.LastSeenFilter;
 import org.nmcpye.datarun.web.rest.v1.PivotController;
@@ -239,6 +240,7 @@ class NewCodeSeamsTest {
         row(DatabaseFailures.class, NEUTRAL, "database failure classification"),
         row(CodeGenerator.class, NEUTRAL, "ids (nextUlid); its generateUid mints phone uids"),
         row(UuidUtils.class, NEUTRAL, "uuid helpers"),
+        row(StoredJson.class, NEUTRAL, "stored JSON documents read and written with every number exact"),
         row(LatinDigits.class, NEUTRAL, "a pure digit utility"));
 
     /**

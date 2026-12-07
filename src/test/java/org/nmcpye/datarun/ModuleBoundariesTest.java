@@ -71,6 +71,7 @@ import org.nmcpye.datarun.security.SecurityUtils;
 import org.nmcpye.datarun.submission.feed.publisher.DictionaryPublisher;
 import org.nmcpye.datarun.submission.normalized.SubmissionNormalizer;
 import org.nmcpye.datarun.utils.FormSubmissionDataUtil;
+import org.nmcpye.datarun.utils.StoredJson;
 import org.nmcpye.datarun.utils.UuidUtils;
 import org.nmcpye.datarun.web.filter.LastSeenFilter;
 import org.nmcpye.datarun.web.rest.common.BaseReadResource;
@@ -294,6 +295,7 @@ class ModuleBoundariesTest {
         row(DatabaseFailures.class, SHARED_INFRASTRUCTURE),
         row(CodeGenerator.class, SHARED_INFRASTRUCTURE),
         row(UuidUtils.class, SHARED_INFRASTRUCTURE),
+        row(StoredJson.class, SHARED_INFRASTRUCTURE),
         row(LatinDigits.class, SHARED_INFRASTRUCTURE),
 
         // The generic base: the inherited object model
@@ -805,6 +807,18 @@ class ModuleBoundariesTest {
         }
         assertThat(violates(Rule.D1, writePath, api)).as("D1 into the API").isFalse();
         assertThat(violates(Rule.S1, conflictDetection, api)).as("S1 into the API").isFalse();
+    }
+
+    /**
+     * The journal reaches shared code only (step 1's note), not even another module's API, so the modules that read
+     * it are never read by it in return.
+     */
+    @Test
+    void theJournalReachesSharedCodeOnly() {
+        ArchRule journalReachesNoModule = classes()
+            .that(DescribedPredicate.describe("the journal", c -> moduleOf(c).equals(Optional.of(JOURNAL))))
+            .should(pairs("reach no module", (origin, target) -> crossedInto(origin, target).isPresent()));
+        assertThat(details(journalReachesNoModule, MAIN)).isEmpty();
     }
 
     /**

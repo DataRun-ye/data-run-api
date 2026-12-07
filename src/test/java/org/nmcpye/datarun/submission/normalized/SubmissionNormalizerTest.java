@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
+import org.nmcpye.datarun.utils.StoredJson;
+import org.nmcpye.datarun.utils.StoredJsonTest;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -368,6 +370,26 @@ class SubmissionNormalizerTest {
         assertThat(StoredJson.write(byPath.get("details.more.amount"))).isEqualTo("12345678901234567890.125");
         assertThat(normalized.rows().get(0).values().get(0).value().isIntegralNumber()).isTrue();
         assertThat(byPath.get("details.choices")).isEqualTo(json("['a', 'b']"));
+    }
+
+    @Test
+    void aNormalizedValueWrittenForTheFeedKeepsTheStoredNumbersText() {
+        String form = "01HZY8X3K2ABCDEFGHJKMNPQRS";
+        FormVersionDefinition v1 = version("01JV0000000000000000000001", 1)
+            .field("deUidAmount1", null, "amount", "Number")
+            .field("deUidBig0001", null, "big", "Integer")
+            .field("deUidScale01", null, "scaled", "Number")
+            .build(form);
+        String digits401 = "1" + "0".repeat(400);
+        String stored = "{\"big\": " + digits401 + ", \"amount\": 12345678901234567890.123, \"scaled\": 2.50}";
+
+        NormalizedSubmission normalized = SubmissionNormalizer.normalize(
+            new StoredSubmission("01J2Q7Y0V6M3N4P5R6S7T8V9WX", FORM_ID, "01JV0000000000000000000001", stored),
+            FormDefinition.of(form, List.of(v1)));
+
+        assertThat(normalized.values()).extracting(v -> StoredJson.write(v.value()))
+            .containsExactly("12345678901234567890.123", digits401, "2.50");
+        assertThat(normalized.values()).extracting(FieldValue::issue).containsOnlyNulls();
     }
 
     @Test

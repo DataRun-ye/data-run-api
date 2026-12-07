@@ -1,4 +1,4 @@
-package org.nmcpye.datarun.submission.normalized;
+package org.nmcpye.datarun.utils;
 
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonProcessingException;

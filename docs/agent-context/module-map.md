@@ -10,7 +10,7 @@ and changes no class's kind: every retiring class is in the old analytics, every
 and every neutral class in shared infrastructure. Names follow the feature glossaries: form, place, entry, access
 model. Package names are relative to `org.nmcpye.datarun`. The map is engineering's proposal, reviewed with the
 module boundaries' design (2026-12-07); class counts were read at `99a3df81`, after that design's dead-code removals,
-except submissions', the journal's and the total, read at release E's freeze (step 1).
+except submissions', the journal's, shared infrastructure's and the total, read at release E's freeze (step 1).
 
 ## The Modules
 
@@ -19,7 +19,7 @@ metamodel class. The most specific row wins: a class row first, then the longest
 
 | Module | Today's code | Classes | API today: only what exists |
 | --- | --- | --- | --- |
-| **Submissions** | `jpa.datasubmission..` except the journal (`conflict` is conflict detection, called by the write path), `jpa.intake..`, `jpa.datasubmissionbatching..`, `submission.normalized..`; `FlowStatus`, the progress status | 74 | `SubmissionCommandService`, `SubmissionActor`, `HeldDecisionResult`; `CurrentSubmissionReader`, the old analytics' adapter; the normalizer's package, `submission.normalized`, without its JDBC readers (`.jdbc`) |
+| **Submissions** | `jpa.datasubmission..` except the journal (`conflict` is conflict detection, called by the write path), `jpa.intake..`, `jpa.datasubmissionbatching..`, `submission.normalized..`; `FlowStatus`, the progress status | 73 | `SubmissionCommandService`, `SubmissionActor`, `HeldDecisionResult`; `CurrentSubmissionReader`, the old analytics' adapter; the normalizer's package, `submission.normalized`, without its JDBC readers (`.jdbc`) |
 | **The journal** (step 1) | `jpa.datasubmission.revision..`: the only truth for submissions; its tables and stored keys are read and written here alone | 4 | `SubmissionJournal`, with its nested types: the typed reads by id, the named query `assignmentUsed`, the transitional `recordRowChange` ([submissions](../features/submissions/README.md#the-journals-shape)) |
 | **Forms** | `jpa.datatemplate..` except the six old-analytics classes and the v1 `dto` and `mapper`; `datatemplateelement..`, `datatemplateprocessor..`, `jpa.dataelement..`, `jpa.option..`; `ValueTypeRendering` | 66 | `ValueType`. Read by SQL in `FormDefinitionJdbcReader` |
 | **Lists** (entries; Reference today) | `jpa.reference..` | 6 | none. Read by SQL in `ReferenceEntryJdbcResolver` |
@@ -32,7 +32,7 @@ metamodel class. The most specific row wins: a class row first, then the longest
 | **Old analytics** (retiring), with the outbox | `etl..`, `outbox..`, `jpa.datatemplategenerator..`; `CanonicalElement`, `CanonicalElementRepository`, `MetadataUpsertService`, `TemplateElement`, `SemanticType`, `DataType`; `PivotController` | 76 | `outbox.processing..` |
 | **Submission feed** (parked) | `submission.feed..` | 20 | none |
 | **Web edge**, v1 and v2 | `web.rest..` except `PivotController`; `web.v2..`; `clientrouteuse..`; `LastSeenFilter`. Client contracts that sit elsewhere: `apiquery..`, `common.feedback..`, `jpa.assignment.dto..` and `.mapper..`, `jpa.datatemplate.dto..` and `.mapper..`, `jpa.user.dto..`, `jpa.userrefreshtoken.dto..`, `service.dto..`, `EntitySaveSummaryVM`, `BaseMapper`, `BaseDto`, `ErrorCodeException`, `IllegalQueryException`, `FormSubmissionDataUtil` | 132 | none: nothing depends on the edge |
-| **Shared: infrastructure** | the application package, `config..` (the composition root), `aop..`, `management..`, `web.filter..` except `LastSeenFilter`; `FailureShape`, `DatabaseFailures`, `CodeGenerator`, `UuidUtils`, `LatinDigits` | 34 | everything |
+| **Shared: infrastructure** | the application package, `config..` (the composition root), `aop..`, `management..`, `web.filter..` except `LastSeenFilter`; `FailureShape`, `DatabaseFailures`, `CodeGenerator`, `UuidUtils`, `LatinDigits`, `StoredJson` | 35 | everything |
 | **Shared: generic base** (the inherited object model) | `common` (identifiable objects and their services), `common.repository..`, `common.translation..`, `jpa.common..`, `jpa.auditing..` | 30 | none. It is shared, so no rule counts a use of it; that is not approval: the classes building on it are debt (D4), its reach into the modules is debt (D3), and new code may not use it (`NewCodeSeamsTest`) |
 
 538 classes in all: top-level classes, with nested and JPA metamodel classes folded into theirs.
@@ -50,9 +50,9 @@ pairs inside one module, with no coupling removed.
 The journal is its own module (step 1's design note; its freeze, release E). Every other module reaches it through
 `SubmissionJournal` only: D1 and D2 hold legacy code to that, and S1 new code, so the journal's statements and shapes,
 which read and write its tables and stored keys, stay its own. Its tables are named in SQL inside it alone
-(`SubmissionWriteOwnershipTest`). It reaches one other module, through that module's API: submissions' `StoredJson`,
-the normalizer's exact-number JSON reader, which its shapes parse the stored documents with. The design note expected
-the journal to reach shared infrastructure only.
+(`SubmissionWriteOwnershipTest`). It reaches shared code only, as the design note designs, and a test holds it there:
+`StoredJson`, the exact-number reader of stored JSON that its shapes and the normalizer share, is shared infrastructure
+by its job, so no module the journal serves is read by it in return.
 
 ## The APIs
 
