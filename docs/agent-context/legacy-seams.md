@@ -58,10 +58,9 @@ beside the revision it announces ([`DefaultDataSubmissionService.java:146`](../.
 the pattern's emission point and the outbox's only insert, which goes if the journal becomes the single change
 record. Each row references its revision
 ([`20261124-outbox-revision-key.xml:32`](../../src/main/resources/config/liquibase/changelog/etl/20261124-outbox-revision-key.xml#L32)).
-Two links run the wrong way today: the journal's gap repair reads outbox rows without a version as its cue
-([`20261124-submission-revision-gap-repair.xml:25`](../../src/main/resources/config/liquibase/changelog/data_submission/20261124-submission-revision-gap-repair.xml#L25), `:56`),
-until no pre-journal image is a rollback target; and the write path copies `form_data` into `payload`, until the
-retention step (C3). Whether the outbox should exist beside the journal at all is an open question, for a later spike.
+One link runs the wrong way today: the write path copies `form_data` into `payload`, until the retention step (C3).
+The other, the journal's gap repair, which read outbox rows without a version as its cue, is gone from release E: no
+pre-journal image is a rollback target. Whether the outbox should exist beside the journal at all is an open question, for a later spike.
 *(Answered 2026-12-07: the outbox retires with the old analytics, its only consumer (N59; the approved design's
 retirement section, N63). See the [exit register](#exit-register).)*
 
@@ -224,7 +223,7 @@ planned as step 0b, lets legacy classes and the dependencies on them only shrink
 | The feed: [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) and its publisher, schemas `feed` and `feed_ops`, the switch `submission-feed`, the admin route `/management/feedpublication` | none: reads come from the journal, and a read model only on measured need (owner, 2026-12-07, in the approved design) | parked (approved design, N63): it retires unless a measured need appears; the owner's question about DataRun's reports decides ([submissions](../features/submissions/README.md#open-for-the-owner)) | the owner's answer; a need the journal is measured not to meet | not yet planned |
 | The old analytics' adapter's ids-to-uids statement and its two row fields (`CurrentSubmissionReader`, `LegacyRowFields`) | none: the old analytics retire, or read by id and do without (N58(4)) | the old analytics retire, or the owner decides they do without; R2 moves the capture times into converted items | `scripts/ops/old-analytics-journal-reads.sql`: its R3 lines | with the old analytics, R3 (step 10) at the earliest |
 | The journal's legacy edge: `ItemReader`'s uid statements, which read schema-0 items' stored uids and the identity record's form uid into ids | schema-1 items, by id; the identity's form by id | R2 converts every item, once 6.5.10 and E are out of the rollback window; the identity record gets its form id | R2's checks: every item at schema 1 or later, each equal to what this edge reads from its archived original | R2 (step 5); the legacy columns at R3 |
-| The journal's gap repair, which reads outbox rows without a version | none | no pre-journal image (6.5.5 or earlier) is a rollback target | the release notes' rollback target | not yet planned (the write path proposed R2) |
+| The journal's gap repair, which read outbox rows without a version | none | no pre-journal image (6.5.5 or earlier) is a rollback target: holds since 6.5.10 | the release notes' rollback target | release E (step 1), from the changelog; its rows stay in `databasechangelog`, and `journal.outbox_watermark`, which it alone wrote, goes at R3. 6.5.10 still runs it on a rollback to it, on E's schema (`SubmissionRevisionItemsMigrationIT`) |
 | The outbox's `payload` copy; `canonical_element_anchor`, `outbox_event`; the empty `jpa.etl` | none | none: no code reads them (code, above) | — | to go without waiting for the owner's certainty (N56's answer, 2026-12-05; N58); not yet planned |
 | `error_event` | GlitchTip and logs (owner, N8, N17) | none: unwritten since 6.5.5 | — | decided: dropped in a release after 6.5.5 (N8); not yet planned |
 | G0's routes and ids: the legacy `bulk` upload, `MigrationRepeatIdGenerator`, and `/api/custom/**` (G0's metadata sync; the admin's tool) | `bulk?referenceVersion=1`; `/api/v1`, the same handlers | apps 5.2 and 5.3 gone, behind the owner's minimum-app-version decision (pending; N10); the admin's tool on `/api/v1` | `X-App-Version` (sent from 6.1.0), `user_last_seen`, the route-use record by user agent | not yet planned |

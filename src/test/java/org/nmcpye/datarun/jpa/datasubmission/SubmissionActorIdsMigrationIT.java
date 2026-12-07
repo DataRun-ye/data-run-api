@@ -53,8 +53,8 @@ class SubmissionActorIdsMigrationIT {
         "public.held_submission", List.of("submitted_by_user_id", "decided_by_user_id"),
         "journal.submission_revision", List.of("item_type", "payload_schema", "payload", "detail"));
     /**
-     * Not compared: Liquibase's own tables, and the gap repair's watermark, which that changeset (run at every start,
-     * last) moves to the newest outbox row whatever ran before it.
+     * Not compared: Liquibase's own tables, and the gap repair's watermark, which that changeset moved to the newest
+     * outbox row at every start until release E removed it.
      */
     private static final List<String> NOT_COMPARED = List.of(
         "public.databasechangelog", "public.databasechangeloglock", "journal.outbox_watermark");

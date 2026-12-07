@@ -470,7 +470,7 @@ changes after creation (form, entry times, creation time).
 | Held release | `CREATE` at 0, `HELD_RELEASE` | admin | uploader | release note | `SAVE` 0 |
 | Held or practice upload, discard, superseded or changed release | none | | | | none |
 | Baseline (Liquibase, once) | `BASELINE` at `lock_version`, `MIGRATION` | system `MIGRATION` | | | none |
-| Gap repair (Liquibase, each start) | `BASELINE` jumping to `lock_version`, `GAP_REPAIR` | system `MIGRATION` | | | none |
+| Gap repair (Liquibase, each start; removed in release E, still run by 6.5.10) | `BASELINE` jumping to `lock_version`, `GAP_REPAIR` | system `MIGRATION` | | | none |
 
 The outbox contract:
 - `submission_version`: the version after the change. `(submission_id,
@@ -525,6 +525,11 @@ Deploy, rollback and history:
   wrote 173 MB of WAL; the journal is 105 MB with its key; the outbox column,
   default and partial index about 0.1 s, the triggers about 20 ms each, the
   outbox key about 80 ms. Check 11 took 3.5 to 6 s on that dataset.
+- Release E removes the gap repair (changeset c08) from the changelog: no
+  image without the journal is a rollback target. A version raised without a
+  revision is then recorded by nothing; check 11b counts it. On a rollback to
+  6.5.10, that image runs its own copy at its start, on E's schema, and it
+  succeeds (`SubmissionRevisionItemsMigrationIT`). Until E:
 - The gap repair runs at every start, last. It reads every submission only on
   a cue: an outbox row without a version above `journal.outbox_watermark`
   (a release without the journal wrote; the newest such row is one probe of
@@ -563,12 +568,9 @@ Data repairs and operations SQL (a rule, not yet a guard):
   check 9a counts.
 - Why: a version raised without a revision makes every re-send of that
   submission fail at `submission_revision_no_gap`, and its change is recorded
-  without who or why. A changeset that breaks the rule is still recorded at
-  its own deploy, as a gap revision without its reason, because the gap
-  repair runs after every changeset (`runOrder="last"`) and a deploy is its
-  cue. Direct SQL outside a deploy leaves no cue: it is recorded by nothing
-  until the gap repair's `INSERT` (changeset c08) is run by hand without its
-  cue condition, and check 11b counts the submissions it left behind.
+  without who or why. From release E nothing records it (the gap repair is
+  gone): check 11b counts the submissions such a change left behind, and the
+  repair must write their revisions itself.
 
 ### Outbox Consumer (ETL)
 
