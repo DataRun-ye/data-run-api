@@ -209,7 +209,6 @@ class NewCodeSeamsTest {
         row("jpa.datatemplate.dto..", CLIENT_CONTRACT, "v1 form template payloads"),
         row("jpa.datatemplate.mapper..", CLIENT_CONTRACT, "v1 form template mapping"),
         row("jpa.user.dto..", CLIENT_CONTRACT, "v1 account payloads"),
-        row("jpa.user.mapper..", CLIENT_CONTRACT, "v1 account mapping"),
         row("jpa.userrefreshtoken.dto..", CLIENT_CONTRACT, "v1 refresh payloads"),
         row("service.dto..", CLIENT_CONTRACT, "v1 account payloads"),
         row(EntitySaveSummaryVM.class, CLIENT_CONTRACT, "the upload summary phones read"),
