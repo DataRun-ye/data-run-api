@@ -905,7 +905,9 @@ commit as the route.
 | Search | — | The feed's tables: the normalizer's values, references as ids, rows as records (§3.1) |
 | Derived tables | Each change is revisions and outbox rows | The ETL's split re-attribution now; the feed later |
 
-**The journal grows additively** in this feature's changesets (engineering, 2026-11-25). Build step 2's adds the
+**The journal grows additively** in this feature's changesets (engineering, 2026-11-25). *(The journal's physical
+shape is being redesigned, owner, 2026-12-07: an envelope plus one versioned payload behind a single journal API. The
+columns and changesets named in this paragraph are today's, and what the commands record is re-designed with them.)* Build step 2's adds the
 commands `EDIT`, `MOVE`, `SPLIT`, `DELETE`, `RESTORE` and `CONFLICT_ACCEPT` (the v1 admin delete keeps
 `ADMIN_DELETE` until it retires) and allows `on_behalf_of_user_id` for `CONFLICT_ACCEPT`, so conflict detection
 recognises them before anything writes them. Step 4's adds the kind `RESTORE`; `reason` required for those commands;
