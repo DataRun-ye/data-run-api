@@ -16,8 +16,8 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
 - **owner** with a date only: a direction recorded in the design he approved on 2026-12-07 (N63); no register entry
   keeps his words.
 - **approved design**: an engineering proposal the owner accepted on 2026-12-07 (N63).
-- **engineering direction**: a direction recorded in the register for a design note (N64, N65); neither the owner's
-  words nor part of the design he approved.
+- **engineering direction**: a direction recorded in the register for a design note (N64, N65), not the owner's
+  words; the design note settles it, reviewed before it is built.
 - **measured**; **code**, with its release or `develop`.
 
 ## Direction
@@ -90,8 +90,8 @@ of the submission envelope to make versioning future evolution of the envelope e
 clear and clean api with the rest of the system by the way, we are not exploading dependency to the journal properties
 everywhere."
 
-**Engineering direction for the journal's design note** (N64 and N65, 2026-12-07): not the owner's words, and not part
-of the design he approved (N63). It is the first design note, reviewed before the spike (step 1):
+**Engineering direction for the journal's design note** (N64 and N65, 2026-12-07), not the owner's words. It is the
+first design note, reviewed before the spike (step 1):
 - an envelope: the submission (its stream), the version and the previous version, the command, the time recorded and
   the payload's schema;
 - one versioned payload: the submission's state at that version (the form version, the subject as `{type, id}`, the
