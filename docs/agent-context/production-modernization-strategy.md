@@ -179,6 +179,10 @@ are classified by stored-template evidence before removal.
 
 #### Submissions
 
+*Superseded 2026-12-07 as the target: the journal becomes the only truth for submissions (owner, 2026-12-06, N60), and
+the owner approved the design and its sequence on 2026-12-07 (N63): [submissions](../features/submissions/README.md).
+The list below describes the owner as built through 6.5.10, which R1 changes. Its last two points still hold.*
+
 Target separation:
 
 - the versioned upload application service owns request mapping, access checks,
@@ -284,9 +288,9 @@ Do not land a second owner merely because the first owner is difficult.
 | --- | --- | --- |
 | 0 | Executable and data-contract roots | IN PROGRESS |
 | 1 | Source-dead leaves and orphan graphs | IN PROGRESS |
-| 2 | Assignment, synchronization, and access | ACTIVE OWNER CONSOLIDATED; EXITS SCHEDULED |
+| 2 | Assignment, synchronization, and access | ACTIVE OWNER CONSOLIDATED; target model in `docs/features/access-scope/` (decision B, N51); exits in the [exit register](legacy-seams.md#exit-register), not yet planned |
 | 3 | Form templates, versions, elements, and rules | IN PROGRESS |
-| 4 | Submission upload, persistence, validation, and compatibility | ACTIVE OWNER CONSOLIDATED; POLICY EXITS SCHEDULED |
+| 4 | Submission upload, persistence, validation, and compatibility | ACTIVE OWNER CONSOLIDATED; target in [submissions](../features/submissions/README.md) (design approved 2026-12-07, N63); exits in the [exit register](legacy-seams.md#exit-register), each step designed before it is built |
 | 5 | Outbox, ETL, events, tall tables, exports, analytics, and MVs | PENDING |
 | 6 | Remaining operational, generic-resource, audit, cache, and utility surfaces | PENDING |
 | 7 | Source-owner consolidation within each surviving boundary | PENDING |
@@ -323,6 +327,8 @@ Do not land a second owner merely because the first owner is difficult.
   generic inherited routes are separate API/product decisions.
 - Assignment path maintenance is currently registered as scheduled and
   operational behavior. Necessity may be reviewed, but it is not source-dead.
+  *Superseded 2026-12-01: removed in 6.5.9 with its admin route; `path` and
+  `level` are deprecated and no longer written (owner, 2026-11-30, N50).*
 - `ValueType`, `RuleAction`, and `FormDataElementConf` are serialized template
   contracts and require stored-data evidence before contraction.
 

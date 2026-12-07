@@ -1,0 +1,124 @@
+# Submissions
+
+The words for how DataRun records submissions: the journal and its revisions, the identity record, the format and the
+reads.
+Status: LIVING. Started on 2026-12-07 with the design the owner approved that day (N63). The words of the journal
+moved here from [submission review's glossary](../submission-review/CONTEXT.md), unchanged in meaning. Words marked
+**proposed** are chosen here before any code uses them; each is settled in the design note of the step that builds it.
+
+- These are engineering words. Operations see history and "deleted", never these.
+- Words shared with submission review mean the same in both: form, form version, field, row, submission, activity,
+  assignment, place, placement, creator, created, entered.
+- These words name what a revision records, never how the journal stores it: [the journal's
+  shape](README.md#the-journals-shape).
+- **API** gives the v2 spelling where a term has one.
+
+## Language
+
+### The journal
+
+**Journal**:
+The revision journal: every change of every submission, append-only, since 6.5.6. It is becoming the only truth for
+submissions (owner, 2026-12-06, N60). Only the journal's package names its table (`SubmissionWriteOwnershipTest`);
+some readers outside it still read keys of its state ([the journal's shape](README.md#the-journals-shape)).
+_Avoid_: audit log, event store, change log
+
+**Revision**:
+One recorded change of a submission: its version, kind, command, actor, on-behalf-of user, reason, time, and the full
+state after it. Operations see it as one change in the history. API: `revisions`.
+_Avoid_: audit record, entry (a list's word), event
+
+**Version**:
+A submission's revision number: 0 at creation, plus one per revision; the `ETag`. Write "revision 3", never "v3", and
+never a bare "version" beside a form version. API: `version`.
+
+**Head**:
+A submission's newest revision. Its version is the submission's version, and the full state it recorded is the
+submission's current state. Code reads heads only through the journal's head reader (`SubmissionHeadReader`), by
+submission id.
+
+**Current state**:
+A submission's state now: the full state its head recorded (the values, the form version, the placement, its
+progress status, whether it is deleted). What no write changes after creation (the form, the creation time, the
+creator, when it was entered) is not current state; where each is kept is in [What a revision
+records](README.md#what-a-revision-records).
+_Avoid_: the row, for `data_submission`'s state columns: a copy kept while the journal is not yet the only write target
+
+**Baseline**:
+The revision that recorded a submission's state when the journal started, or after a gap; history begins there.
+
+**Kind**:
+What a revision did: `CREATE`, `UPDATE`, `DELETE`, `BASELINE`; submission review adds `RESTORE`.
+_Avoid_: type
+
+**Command**:
+Which action made a revision: `UPLOAD`, `LEGACY_UPLOAD`, `HELD_RELEASE`, `ADMIN_DELETE`; submission review adds `EDIT`,
+`MOVE`, `SPLIT`, `DELETE`, `RESTORE`, `CONFLICT_ACCEPT`, one per changing method. In v2 code a command is also any
+changing request.
+
+### The journal's shape
+
+Proposed for the journal's design note, from engineering's direction (N64, N65; [the journal's
+shape](README.md#the-journals-shape)). Each is settled, renamed or dropped there.
+
+**Stream** (proposed):
+A submission's revisions in version order. In N65's direction, a held upload's hold, release and discard are recorded
+in it too.
+_Avoid_: event stream, log (alone)
+
+**Envelope** (proposed):
+What a revision carries for the journal's own job: the submission, the version and the previous version, the command,
+the time recorded, and the payload's schema.
+_Avoid_: header, metadata
+
+**Payload** (proposed):
+A revision's one versioned document: the submission's state at that version. Not the outbox's `payload` column, a
+copy of `form_data` that no code reads.
+_Avoid_: body, data (alone)
+
+### Identity, subject and context
+
+**Identity record** (proposed):
+What `data_submission` shrinks to once the journal is the only truth: the facts fixed at creation. The approved design
+names the id, the client's uid, the form and the creation time; whether the activity belongs there too is the
+spike's question, and the creator's home is open for R1's design note, leaning here
+([README](README.md#what-a-revision-records)). The old readers read these facts today as `SubmissionRecord`.
+_Avoid_: record alone (the lists feature's word, and the feed's), the row
+
+**Subject**:
+What a submission is about: a typed reference by id, recorded on each revision (decision A3; owner, 2026-11-27, N46).
+For all of today's data it is an org unit, which is also the place. Other types arrive only with the forms that need
+them. Installed phones don't send it, so it is derived from the assignment. A party named in a row, such as a team or
+a household, is row data, by id, not a second subject (owner, 2026-11-30, N49's correction). In the feed:
+`subject_type`, `subject_id`.
+_Avoid_: target, about, owner
+
+**Operational context** (proposed):
+What surrounds collection without being the collected data: access, assignments, teams, roles and planning. It is
+owned apart from submissions (owner, N33, N34, N49). A revision keeps what is needed to understand its history at
+capture, and history is never re-derived from today's context (N49's caution).
+_Avoid_: metadata, configuration (alone)
+
+### The format
+
+**Phone format**:
+The document a phone sends and the server stores today: values nested by section and keyed by element name, repeat
+rows carrying `_id`, `_index`, `_parentId` and `_submissionUid`. The submission normalizer translates it on read. It
+stays the installed phones' upload contract, at the edge.
+_Avoid_: raw format, legacy format (alone)
+
+**Canonical format** (proposed):
+DataRun's own format for a submission's state, the target from step C (design approved 2026-12-07, N63): values keyed
+by a stable field id (the owner's note N1, 2026-11-24, captured), plain sections as layout only, repeating sections as
+rows with ids, references as ids. Uploads are translated into it only inbound, at the edge. Whether rows sit inside
+the revision or as child records (N2), and what gives a field its stable identity (N4), are open for the spike.
+_Avoid_: standard format (it reads as an outside standard; the owner keeps "standards" for external exchange, N6),
+normalized format (the normalizer's output today)
+
+### Reads
+
+**Read model**:
+A copy of submissions' state derived from the journal and kept for reading. There is none now: reads come from the
+journal, and one is added only when a measurement shows a need (owner, 2026-12-07). The feed was built as one, and is
+parked (design approved 2026-12-07, N63).
+_Avoid_: projection (alone), view (a review capability, and a database word)

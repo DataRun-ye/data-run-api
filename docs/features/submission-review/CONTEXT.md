@@ -3,7 +3,8 @@
 The words for searching, checking and changing the submissions of any form after phones send them. Status: LIVING.
 Adopted for the first build (engineering, 2026-11-25), with the owner's answers of 2026-11-25; the words of searching
 and reading revised on 2026-12-03, with build step 3's design. Who may do it is access: its words are in [access
-scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check).
+scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check). The journal's words (journal,
+revision, head, current state) are in [the submissions glossary](../submissions/CONTEXT.md).
 
 - **Arabic** in brackets is proposed; to confirm with operations before any Arabic document or screen uses it.
 - **English** labels, states and codes appear verbatim in operations' Arabic documents (owner, 2026-11-19).
@@ -66,8 +67,10 @@ _Avoid_: repeat alone (it names the section as often as the row), item, event, e
 A value outside every repeating section of a submission. API: `topLevel` (in a split).
 
 **Placement** (القرية والفريق):
-Where a submission belongs: its assignment, and so its team, org unit and activity. Access, counts and the feed
-follow it. API: `assignment`; `destination` in a move or split.
+Where a submission belongs, per decision A3 (an option the owner chose, 2026-11-27, N46): its subject (for all of
+today's data an org unit, the place), its activity, and the assignment the work was done under, which may be empty.
+The team is not part of it: it is read from the assignment. Access and counts follow it. What a revision records of it:
+[submissions](../submissions/README.md#what-a-revision-records). API: `assignment`; `destination` in a move or split.
 _Avoid_: location, owner, village (one activity's org-unit level, which names no team)
 
 **Assignment**:
@@ -92,8 +95,9 @@ API: `entriesOutsidePlacement`; problem `entry-outside-placement`.
 **Search** (بحث):
 Listing the submissions the caller may review, by anything, at any time: activity, form, team, place or area, created
 time, creator and field values, inside repeated rows too; deleted ones only on request. Every filter is optional, and
-the caller's scope, their current role lines, applies by itself: a filter outside it matches nothing. It reads the
-feed, so it shows each submission as of `asOf`. API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
+the caller's scope, their current role lines, applies by itself: a filter outside it matches nothing. It was to read
+the feed, as of `asOf` (superseded 2026-12-07, N63: search reads the journal's heads after step C, and the feed's
+`asOf` no longer applies). API: `POST /api/v2/submissions:search`; `where`; `showDeleted`.
 _Avoid_: find, query, filter (as the name of the action), browse
 
 **Condition** (شرط):
@@ -261,9 +265,9 @@ _Avoid_: reject, approve, dismiss, ours, theirs
 ### Who may do what
 
 Access is the access model's, and its words are in [access scope's glossary](../access-scope/CONTEXT.md): a **role
-line** gives a user a role in an activity, from a time until a time; a **reviewer** holds a current role line with
-role `REVIEWER`; the **access check** decides every request. The activity's reviewers are who searches, views and
-writes notes; what they may change is decided with build step 4 (spec §8).
+line** gives a user a role in an activity, current until it is ended or its optional end time passes; a **reviewer**
+holds a current role line with role `REVIEWER`; the **access check** decides every request. The activity's reviewers
+are who searches, views and writes notes; what they may change is decided with build step 4 (spec §8).
 
 ### Engineering words
 
@@ -271,29 +275,22 @@ Operations never see these: they see history and "deleted".
 
 | Word | Meaning |
 | --- | --- |
-| **Journal** | The revision journal, `journal.submission_revision`: every change of every submission, append-only |
-| **Revision** | One recorded change of a submission: version, kind, command, actor, on-behalf-of user, reason, time, and the full state after it. Operations see it as one change in the history. API: `revisions`. _Avoid_: audit record |
-| **Version** | A submission's revision number: 0 at creation, plus one per revision; the `ETag`. Write "revision 3", never "v3", and never a bare "version" beside a form version. API: `version` |
-| **Head** | A submission's newest revision; its version is the submission's version, and the full state it recorded is the submission's current state. Code reads heads only through the journal's head reader (`SubmissionHeadReader`), by submission id, through the journal's primary key |
-| **Current state** | A submission's state now: the full state its head recorded (document, form version, placement, status, deleted). What no write changes after creation (form, entry times, creation time, creator) is not current state: it stays on the submission's own record. _Avoid_: the row, for `data_submission`'s state columns, a copy kept while the journal is not yet the only write target |
-| **Baseline** | The revision that recorded a submission's state when the journal started, or after a gap; history begins there |
+| **Journal**, **revision**, **version**, **head**, **current state**, **baseline**, **kind**, **command** | The journal's words, in [the submissions glossary](../submissions/CONTEXT.md) since 2026-12-07, with the commands and the kind this feature adds |
 | **Base version** | The version a phone copy was based on, taken from the journal: the newest revision equal to what that uploader last sent. Phones send no version. _Avoid_: sync point |
-| **Kind** | What a revision did: `CREATE`, `UPDATE`, `DELETE`, `BASELINE`; this feature adds `RESTORE`. _Avoid_: type |
-| **Command** | Which action made a revision: `UPLOAD`, `LEGACY_UPLOAD`, `HELD_RELEASE`, `ADMIN_DELETE`; this feature adds `EDIT`, `MOVE`, `SPLIT`, `DELETE`, `RESTORE`, `CONFLICT_ACCEPT`, one per changing method. In v2 code a command is also any changing request |
 | **Lineage** | The submissions linked by splits, splits of splits included, recorded both ways. API: `splitFrom`, `splitTo` |
 | **Live** | Not deleted, for a submission; in a live submission's current state, for a row. A row id is live in at most one submission of a lineage |
 | **Unmapped value** | A stored value no field keys, kept whole at its path: mostly one at a path no version of its form defines, also a second value for a field that already has one. A split cannot name a top-level one, so it stays in the source; one inside a split row travels with the row |
 | **Submission lock** | The database lock on the submission (`SELECT … FOR NO KEY UPDATE` on `data_submission`, the lock every update of it takes), taken first in every changing transaction, the upload routes' included, and waited for at most `datarun.submissions.lock-timeout` (5 s). _Avoid_: row lock |
-| **Outbox** | The table where each change's transaction leaves one row naming its revision, for the ETL and the feed's publisher |
-| **ETL** | The outbox consumer that projects each change into tall (`analytics.tall_canonical`) and events (`analytics.events`), the analytics interface until the feed replaces them. Its **split re-attribution** moves split rows to their new submission in tall |
+| **Outbox** | The table where each change's transaction leaves one row naming its revision, for the ETL; the ETL's runtime hands its rows to the feed's publisher only while the feed is on, and the feed is parked since 2026-12-07 (N63). Its exit: the [exit register](../../agent-context/legacy-seams.md#exit-register) |
+| **ETL** | The outbox consumer that projects each change into tall (`analytics.tall_canonical`) and events (`analytics.events`), the old analytics (their exit: the [exit register](../../agent-context/legacy-seams.md#exit-register); the feed no longer replaces them, 2026-12-07, N63). Its **split re-attribution** moves split rows to their new submission in tall |
 | **Data path** | Where a value sits in a stored document: the stored keys from the root, joined by dots. Never a target in the API |
-| **Submission normalizer** | The one module that turns a stored submission into values keyed by row id and field id, typed by its form version (`SubmissionNormalizer.normalize`). It never fails on data: it flags what it meets. Edits also need the write direction, back to stored places. _Avoid_: translation |
-| **Feed** | The published change feed of submissions' current state, in schema `feed` ([its glossary](../submission-feed/CONTEXT.md)) |
+| **Submission normalizer** | The one module that turns a stored submission into values keyed by row id and field id, typed by its form version (`SubmissionNormalizer.normalize`). It never fails on data: it flags what it meets. Edits were to need a write direction back to stored places (superseded 2026-12-07, N63: changes come after step C, in the canonical format). _Avoid_: translation |
+| **Feed** | The published change feed of submissions' current state, in schema `feed` ([its glossary](../submission-feed/CONTEXT.md)); parked since 2026-12-07 (N63) |
 | **Publisher** | The feed's single writer |
 | **Position** | The feed's order: one number per published record, in commit order. A row's place among its siblings is its row index |
 | **Tombstone** | In prose only: a feed record with `deleted = true`, which keeps its last values |
 | **Activation switch** | A setting, off by default, that turns on one or more methods, or one edit operation ([api-v2.md](../../agent-context/api-v2.md)); step 3's are in spec §12 |
-| **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability, its search once the feed's first publication is complete; gate B when DataRun's own derived data handles a removed or cleared value (spec §12) |
+| **Gate** | Switches turned on together, server-wide, once their condition holds: gate A with the capability, its search once the feed's first publication is complete; gate B when DataRun's own derived data handles a removed or cleared value (spec §12). Both conditions are decided again in their steps' design notes (2026-12-07, N63) |
 
 ## Words to avoid
 

@@ -1,7 +1,11 @@
 # Submission feed: contract, version 1
 
-Status: PROPOSED AND REVIEWED (2026-11-25); BUILT AND SWITCHED OFF (2026-11-26); REVISED BEFORE ITS FIRST PUBLICATION
-(2026-11-27): placement after decision A3, the creator, and reference values as ids, with what names nothing kept
+**Status (2026-12-07): PARKED, history only** ([README](README.md)): never published, so no reader holds it
+to this contract. Its §14 and Rollout are superseded: the feed no longer replaces tall, events and pivots (N63); their
+exit is in the [exit register](../../agent-context/legacy-seams.md#exit-register).
+
+Earlier status: PROPOSED AND REVIEWED (2026-11-25); BUILT AND SWITCHED OFF (2026-11-26); REVISED BEFORE ITS FIRST
+PUBLICATION (2026-11-27): placement after decision A3, the creator, and reference values as ids, with what names nothing kept
 apart; written in DataRun's own terms (2026-12-01). It is still version 1, since nothing has read it yet (owner N37).
 The first publication waits for phase B. What is built: [README.md, Built](README.md#built). The words are those of
 [CONTEXT.md](CONTEXT.md).
@@ -361,6 +365,9 @@ WHERE r.section_id = '<section id>' AND NOT r.deleted AND NOT s.deleted;
 
 ## 14. What the feed replaces
 
+*Superseded 2026-12-07: the feed is parked and replaces nothing (N63); the old analytics' exit is in the [exit
+register](../../agent-context/legacy-seams.md#exit-register).*
+
 - **For DataRun's reporting,** the feed replaces `analytics.tall_canonical`, `analytics.events` and `pivot.*` as the
   source of submission data; field resolution through `canonical_element` (the dictionary replaces it); removed-row
   filters and delete joins; and reading `data_submission` for values and placement.
@@ -375,6 +382,8 @@ WHERE r.section_id = '<section id>' AND NOT r.deleted AND NOT s.deleted;
   The server provides a counts-only list before reports move.
 
 ## Rollout
+
+*Superseded 2026-12-07: no phase is planned while the feed is parked (N63).*
 
 Each step is decided by DataRun's own release management (owner, 2026-12-01): no step waits on an outside party.
 

@@ -9,15 +9,16 @@ enforces them; change both together. Facts and line numbers were read from `deve
 except the client route use rows (`clientrouteuse` under New Code, and the app version row under Client Contracts),
 read from `feat/client-route-use` on 2026-12-01, the login-as-identity row, read from `feat/submission-actor-ids`
 on 2026-12-01, and the journal's head reader and the old readers' current state, read from `feat/journal-head-seam` on
-2026-12-06.
+2026-12-06. The kinds, the gaps and the exit register follow the design the owner approved on 2026-12-07 (N63;
+[submissions](../features/submissions/README.md)).
 Package names are relative to `org.nmcpye.datarun`.
 
 ## Kinds
 
 | Kind | What it is | New code |
 | --- | --- | --- |
-| Retiring derived | derived from submissions, and replaced by the feed | no dependency, either way: a legacy output's failure never aborts new work, and delays it by at most one retry |
-| Transitional | the outbox: stays for now, as an edge integration artifact | only through its seam |
+| Retiring derived | derived from submissions; they never shape the core, and leave as the [exit register](#exit-register) says. Superseded 2026-12-07: "replaced by the feed" (the feed is parked) | no dependency, either way: a legacy output's failure never aborts new work, and delays it by at most one retry |
+| Transitional | the outbox: an edge integration artifact, staying while the old analytics consume it | only through its seam |
 | System of record | data and rules old code still owns | only through its seam |
 | Client contract | what installed phones and the admin's tools rely on | none: adapted at the edge |
 | Neutral infrastructure | configuration and shared plumbing | any use |
@@ -28,7 +29,7 @@ Package names are relative to `org.nmcpye.datarun`.
 | --- | --- |
 | [`submission.normalized`](../../src/main/java/org/nmcpye/datarun/submission/normalized/) | the submission normalizer: a stored submission and its form's definitions in, values by field id and row id out; pure (`NormalizedSubmissionPurityTest`) |
 | [`submission.normalized.jdbc`](../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java) | `FormDefinitionJdbcReader`: every version of a form with its data element and option set ids, and those sets' options, in one statement |
-| [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams |
+| [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams. Parked since 2026-12-07 (N63): switched off, never published |
 | [`web.v2`](../../src/main/java/org/nmcpye/datarun/web/v2/) | v2's conventions (`api-v2.md`): problems, its security chain, `ApiCaller`, ids, paging, idempotent commands |
 | [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`; `SubmissionRevisionReader` for conflict detection; [`SubmissionHeadReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/SubmissionHeadReader.java), the one read of current state: each submission's head, by id and in batches, through the journal's primary key; and [`AssignmentRevisionReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/AssignmentRevisionReader.java), the assignment guard's question by the assignment's id: was a submission ever made under it |
 | [`jpa.datasubmission.conflict`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/) | conflict detection, called by `SubmissionUploads` for each upload item, which gives it plain values: the stored state, the phone copy with its row id tag, the uploader's user id, and a neutral refusal kind for the move rule |
@@ -61,13 +62,19 @@ Two links run the wrong way today: the journal's gap repair reads outbox rows wi
 ([`20261124-submission-revision-gap-repair.xml:25`](../../src/main/resources/config/liquibase/changelog/data_submission/20261124-submission-revision-gap-repair.xml#L25), `:56`),
 until no pre-journal image is a rollback target; and the write path copies `form_data` into `payload`, until the
 retention step (C3). Whether the outbox should exist beside the journal at all is an open question, for a later spike.
+*(Answered 2026-12-07: the outbox retires with the old analytics, its only consumer (N59; the approved design's
+retirement section, N63). See the [exit register](#exit-register).)*
 
 ## Systems Of Record
+
+The configuration and access rows describe current behaviour; the target access model is
+[`docs/features/access-scope/`](../features/access-scope/CONTEXT.md) (decision B, owner, 2026-12-01, N51), whose first
+slice, role lines, is designed in submission review's spec §8 and not built.
 
 | Area | Tables | Code | Seam for new code | Never touch |
 | --- | --- | --- | --- | --- |
 | Submissions | `data_submission` with `form_data` | [`DataSubmission`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/DataSubmission.java), [`repository`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/repository/), [`service`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/) (persistence port), [`validation`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/validation/) | write: [`SubmissionCommandService`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/command/SubmissionCommandService.java) and [`SubmissionActor`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/command/SubmissionActor.java), with no command variant yet. Read: the normalizer's [`StoredSubmission`](../../src/main/java/org/nmcpye/datarun/submission/normalized/StoredSubmission.java) and [`StoredJson`](../../src/main/java/org/nmcpye/datarun/submission/normalized/StoredJson.java), which no reader fills (gap 1) | the entity, repository, port and `StoredSubmissionGuard`; the write path's internals `SubmissionUploads`, `SubmissionLock`, `HeldSubmissionDecisions` |
-| Submissions | `journal.submission_revision` | [`jpa/datasubmission/revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal package: current state through `SubmissionHeadReader`; only `DefaultDataSubmissionService` appends | the table outside the package |
+| Submissions | `journal.submission_revision`; its shape and API are being designed ([the journal's shape](../features/submissions/README.md#the-journals-shape)) | [`jpa/datasubmission/revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal package: current state through `SubmissionHeadReader`; only `DefaultDataSubmissionService` appends | the table outside the package |
 | Submissions | `held_submission`, `go_live_rule` | [`jpa/intake`](../../src/main/java/org/nmcpye/datarun/jpa/intake/) | `SubmissionCommandService` (release, discard) | repositories, `SubmissionIntake`, `GoLiveRuleService` |
 | Submissions | repeat ids for old phones | [`MigrationRepeatIdGenerator`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmissionbatching/job/MigrationRepeatIdGenerator.java) | the write path, internally | the class |
 | Reference lists | `reference_entry` | [`jpa/reference`](../../src/main/java/org/nmcpye/datarun/jpa/reference/) | `ReferenceEntryJdbcResolver`: entries' ids by uid or id (gap 5) | all |
@@ -99,6 +106,8 @@ Where today's seams serve new code poorly:
 - Stored references are uids: `data_submission` keeps form, version, assignment, team, org unit and activity
   by uid ([`DataSubmission.java:75`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/DataSubmission.java#L75) to `:103`),
   and the journal's metadata copies them ([`20261124-submission-revision.xml:142`](../../src/main/resources/config/liquibase/changelog/data_submission/20261124-submission-revision.xml#L142)).
+  The edge readers below read the copy's keys by name; their way in is the journal's design note's
+  ([the journal's shape](../features/submissions/README.md#the-journals-shape)).
 - Access: the snapshot speaks team, activity and form uids ([`CurrentUserDetails.java:70`](../../src/main/java/org/nmcpye/datarun/security/CurrentUserDetails.java#L70) to `:78`),
   and v2's chain rebuilds all of it on every request, teams found by login
   ([`CurrentUserDetailsService.java:44`](../../src/main/java/org/nmcpye/datarun/security/CurrentUserDetailsService.java#L44)),
@@ -179,14 +188,54 @@ G2 sees uids only, so the login row is not checked by it.
 | `ByUidOrId` | reads `uid` by name | edge | reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id |
 | `AssignmentRevisionReader` | SQL `uid`, `assignment_uid` | edge | asked by the assignment's id, its one statement turns the id into the uid revisions store the assignment by, and compares; the uid leaves no statement |
 
+## Exit Register
+
+Each legacy piece on this map: its replacement, its cutover condition, how that condition is measured, and the step
+that removes it. Steps are numbered as in the [approved sequence](../features/submissions/README.md#the-sequence):
+proposals the owner approved on 2026-12-07 (N63), each designed before it is built. "Not yet planned" means no step of
+that sequence removes it. A change that adds, replaces or removes a legacy piece updates its row.
+
+Beside the register (design approved, N63): `NewCodeSeamsTest` keeps new code off legacy (code); a ratchet test,
+planned as step 0b, lets legacy classes and the dependencies on them only shrink; and the route-use record
+(`telemetry.client_route_use`, since 6.5.9) is the evidence for each client contract's cutover.
+
+| Legacy piece | Replacement | Cutover condition | Measured by | Removed at |
+| --- | --- | --- | --- | --- |
+| `data_submission`'s state (the stored document, placement, status, deleted) as the truth | the journal's head, through `SubmissionHeadReader` (code, `develop`) | R1: the write appends first, the row still filled for 6.5.10; R2: the row stops once 6.5.10 is out of the rollback window | parity: each head equals its row (integrity check 11b to 11d; 68,907 of 68,907 on staging); uploads against 6.5.10; an R2-to-R1 drill | R1 (step 3) and R2 (step 5); the columns dropped at R3 (step 10), with the pre-journal `last_modified_by` logins, which are not kept (owner, 2026-12-07) |
+| Revisions' copies of the submission's uids, codes and labels | A3's placement by id, no team copy (owner, N46) | R1 | parity on the kept fields | new revisions from R1 (step 3); whether stored revisions are rewritten, the journal's design note decides ([the journal's shape](../features/submissions/README.md#the-journals-shape)) |
+| The phone format as stored state | the canonical format | N4 settled; legacy data that doesn't map fixed, migrated or retired; edge translation; hold | every head converted; the cleanup's counts | C (step 6). The phone format stays the installed phones' upload contract, at the edge (below) |
+| The old analytics: tall, events, `analytics.dim_*`, `etl_runs`, the ETL; schema `pivot`, `pivot_manifest`, `canonical_element_config`, `PivotController`; `canonical_element` and its generator | none decided: what DataRun's reports read waits on the owner's answer | the owner is certain (owner, 2026-12-07, N63: "can stay untill i am sure"; 2026-12-06, N58(4)). Until then they stay, never shape the core, and adapt or do without (N63). The target is that they reach the core only through `CurrentSubmissionReader` (approved design, N63); today the core still writes to them: the outbox insert and the `canonical_element` write, rows below | the route-use record for the pivot route; nothing else measures their readers | R3 (step 10) at the earliest, on the owner's certainty |
+| The outbox: `outbox`, `outbox_processing`, the claim loop in `etl` | none: it retires with the old analytics, its only consumer (N59, 2026-12-06: the owner's belief that "no one is dependant on it except the analytics", and engineering's answer; the approved design's retirement section, N63) | its only consumer, the ETL, retires with the old analytics | its consumers (code: the ETL only) | with the old analytics (their row above) |
+| The outbox insert: the write path writes an outbox row beside each revision, in the change's transaction ([`DefaultDataSubmissionService.java:146-149`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/service/DefaultDataSubmissionService.java#L146-L149)), a link from the core to the old analytics against the target above | none decided | the outbox retires (its row above) | the outbox's consumers (code: the ETL only) | with the outbox; not yet planned |
+| The `canonical_element` write: publishing a form version runs the element generator in the same call ([`DataTemplateInstanceServiceImpl.java:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144); under Exceptions), a link from the core to the old analytics against the target above | none | `canonical_element` goes, with the old analytics (their row above) | — | with the old analytics; not yet planned |
+| The feed: [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) and its publisher, schemas `feed` and `feed_ops`, the switch `submission-feed`, the admin route `/management/feedpublication` | none: reads come from the journal, and a read model only on measured need (owner, 2026-12-07, in the approved design) | parked (approved design, N63): it retires unless a measured need appears; the owner's question about DataRun's reports decides ([submissions](../features/submissions/README.md#open-for-the-owner)) | the owner's answer; a need the journal is measured not to meet | not yet planned |
+| The journal's gap repair, which reads outbox rows without a version | none | no pre-journal image (6.5.5 or earlier) is a rollback target | the release notes' rollback target | not yet planned (the write path proposed R2) |
+| The outbox's `payload` copy; `canonical_element_anchor`, `outbox_event`; the empty `jpa.etl` | none | none: no code reads them (code, above) | — | to go without waiting for the owner's certainty (N56's answer, 2026-12-05; N58); not yet planned |
+| `error_event` | GlitchTip and logs (owner, N8, N17) | none: unwritten since 6.5.5 | — | decided: dropped in a release after 6.5.5 (N8); not yet planned |
+| G0's routes and ids: the legacy `bulk` upload, `MigrationRepeatIdGenerator`, and `/api/custom/**` (G0's metadata sync; the admin's tool) | `bulk?referenceVersion=1`; `/api/v1`, the same handlers | apps 5.2 and 5.3 gone, behind the owner's minimum-app-version decision (pending; N10); the admin's tool on `/api/v1` | `X-App-Version` (sent from 6.1.0), `user_last_seen`, the route-use record by user agent | not yet planned |
+| The v1 submission reads: `/objects`, the inherited list, `/byLastModified`, `POST /query`, `GET /{id}` | none for phones: 6.x never downloads, and G0 is safe on an empty page (measured in the mobile code, N61) | decided (owner, 2026-12-06, N61): the admin is told | goldens (the deliberate `/objects` change); the route-use record | step 2: `/objects` answers an empty page to everyone; the other four are removed. Not yet built |
+| The v1 admin delete | review's `:delete` | `:delete` on, and its callers moved (review spec §12) | the route-use record | after step 9; not yet planned |
+| The held-upload and go-live admin routes (v1) | the operations room's v2 version over the same commands (owner, N55) | it covers the v1 route | the route-use record | not yet planned |
+| Phone uploads: `bulk?referenceVersion=1`, `bulk/practice` | the new app's submission contract, in the canonical format (step 8's track) | installed phones below the owner's minimum app version are gone (his decision, pending) | `X-App-Version`, `user_last_seen`, the route-use record | not yet planned |
+| Sync: assignments, forms, form templates and versions | the sync contract (step 8): the work interface, then the new app's contracts | the same gate | the same | not yet planned |
+| Reference lists: `reference_entry` and its route | the vision's register piece (an agent recommendation the owner approved, 2026-11-23) | — | — | not yet planned |
+| Form definitions: `data_element` and its authoring role | a field's stable identity, settled by N4 before step C | — | — | not yet planned |
+| `assignment.path` and `assignment.level` | none: deprecated, no code reads or writes them (code, 6.5.9: mapped read-only, [`Assignment.java:79-89`](../../src/main/java/org/nmcpye/datarun/jpa/assignment/Assignment.java#L79-L89)) | no rollback target maps them | the release notes' rollback target | decided: dropped after the rollback window (owner, 2026-11-30, N50: "deprecated, to be removed"; the timing is engineering's, N50's check); not yet planned |
+| Configuration (`assignment`, `team`, `team_user`, `team_managed_teams`, org units, `activity`) and the per-request access snapshot | the access model, [`access-scope`](../features/access-scope/CONTEXT.md): decision B's lines (owner, N51); role lines first, in step 4 | not yet planned | — | not yet planned |
+| Inherited generic routes and the query language, beyond submissions | domain routes, or removal | each route's callers gone | the route-use record | not yet planned |
+| Login, refresh and profile; `CurrentUserProfileV1`'s legacy fields | none planned | — | — | not yet planned |
+| v1 errors (`ErrorCode` text) | RFC 9457 problems, in v2 (code) | v1's callers gone | — | not yet planned |
+| uids | ids, the uid staying only as installed phones' alias: engineering's id plan, which the owner accepted in full on 2026-11-24 (N6: no DHIS2 exchange is needed) | installed phones retired, behind the gate | G2 in `NewCodeSeamsTest` keeps uids out of new code (code); the route-use record | not yet planned |
+| Login as identity: `created_by`, `last_modified_by`, held uploads' logins | user ids (code, 6.5.10: the creator, the uploader, the decider) | — | — | the pre-journal `last_modified_by` logins at R3 (step 10; owner, 2026-12-07); the rest not yet planned |
+
 ## Gaps
 
 Submission review (`docs/features/submission-review/spec.md`) needs these; the feed built parts of 1 and 4, the rest is not built.
 
 | # | Need | Systems of record | Seam to build | Today |
 | --- | --- | --- | --- | --- |
-| 1 | View and history: submissions by id, and their revisions | `data_submission`, journal | `StoredSubmissionJdbcReader` (built: by id and in batches), its heads read through the journal's `SubmissionHeadReader`, so only the journal package names `journal.submission_revision` (`SubmissionWriteOwnershipTest`'s `NAMED_IN`, [`:124`](../../src/test/java/org/nmcpye/datarun/SubmissionWriteOwnershipTest.java#L124)); the journal package's reads of a page of revisions with their states, still to add. Search reads no system of record: it reads the feed's tables, new code (spec §3.1) | the journal's `SubmissionRevisionReader` reads `data_submission` on its own |
-| 2 | Values typed for a form named by id; edits written back | form definitions | the read by form id is built (`FormDefinitionJdbcReader.read`); the write direction (field id and row id to the stored place), in `submission.normalized`, still to add | no write direction |
+| 1 | View and history: submissions by id, and their revisions | `data_submission`, journal | `StoredSubmissionJdbcReader` (built: by id and in batches), its heads read through the journal's `SubmissionHeadReader`, so only the journal package names `journal.submission_revision` (`SubmissionWriteOwnershipTest`'s `NAMED_IN`, [`:124`](../../src/test/java/org/nmcpye/datarun/SubmissionWriteOwnershipTest.java#L124)); the journal package's reads of a page of revisions with their states, still to add. Search reads no system of record: it reads the feed's tables, new code (spec §3.1). Superseded 2026-12-07 (N63): search reads the journal's heads in the canonical format, after step C | the journal's `SubmissionRevisionReader` reads `data_submission` on its own |
+| 2 | Values typed for a form named by id; edits written back | form definitions | the read by form id is built (`FormDefinitionJdbcReader.read`); the write direction (field id and row id to the stored place), in `submission.normalized`, still to add. Superseded 2026-12-07 (N63): changes come after step C, in the canonical format, so no write direction is built | no write direction |
 | 3 | Edits, moves, splits, deletes and restores | `data_submission`, journal | write-path commands for new code: `SubmissionCommand` variants keyed by submission id, with domain types and the journal's reason and detail, run in v2's idempotent transaction, answering a result of their own | every variant carries a client contract or a uid |
 | 4 | A move's destination rules; a search's area; names of activities, teams and places | configuration | `PlacementJdbcResolver` (built: uids to ids); an assignment's forms and deleted state, a place's descendants on the current map, and names by id, still to add. Who may review is the access model's role lines, new code in schema `access` (spec §8), never this seam or the access snapshot | entities and v1 DTOs keyed by uid; the snapshot in uids |
 | 5 | View's entries; history's actor names | `reference_entry`, `app_user` | small readers by id | `ReferenceEntryJdbcResolver` (built: entries' ids by uid or id, for the feed's values); `UserJdbcResolver` (built: a login to a user id, for `Username` values); readers by id still to add |

@@ -34,7 +34,7 @@ with submissions itself: through the administrator's tools first, then a screen
 | CORE-ACTIVE | `GET /api/v1/myDetails` | authenticated released-mobile profile |
 | PUBLIC STATUS | `GET /api/v1/authenticate`, `GET /api/authenticate`, health and info management routes | no user data; retained compatibility/status surface |
 | ADMIN | `/api/v1/admin/**`, `/api/admin/**`, `/api/custom/admin/**`, and both account-creation aliases | current database `ROLE_ADMIN` is required |
-| DEPRECATED COMPATIBILITY | `/api/custom/**` | authenticated or administrator-gated alias; not used by the released mobile and not a target API |
+| DEPRECATED COMPATIBILITY | `/api/custom/**` | authenticated or administrator-gated alias of the same handlers; not a target API. Used by apps 5.2 and 5.3 (G0), whose metadata sync calls `api/custom/<resource>?paged=false` (mobile `v5.3.0+20`, `packages/drun_sdk/lib/core/common/data-run-url-generator.util.dart:3`), and by the admin's C# tool (`POST /api/custom/teams/query`, `POST /api/custom/register`). 6.x apps call `/api/v1`. It stays until G0 is gone, behind the owner's minimum-app-version decision; the admin's tool can switch to `/api/v1` at any time (owner, 2026-11-25, N10). Corrected 2026-12-07: this row said "not used by the released mobile" |
 | NO ROUTES YET | `/api/v2/**` | its own chain: bearer JWT only (no HTTP Basic), every route authenticated, RFC 9457 problems; conventions in `api-v2.md` |
 
 JWT claims identify the subject, but request authority comes from the current
@@ -120,6 +120,10 @@ forms (`E1123`), with or without submissions. A bulk stops at its first refused
 item; the items before it are saved.
 
 ## Authorization Ownership
+
+Current behaviour. The target access model is [`docs/features/access-scope/`](../features/access-scope/CONTEXT.md)
+(decision B, owner, 2026-12-01, N51); its first slice, role lines, is designed in submission review's spec §8 and not
+built.
 
 - `User.authorities` supplies Spring authentication authorities and the
   administrator flag.
@@ -409,6 +413,9 @@ a later schema-migration concern.
 
 ### Change Record (journal.submission_revision)
 
+**Its shape and API are being designed: [the journal's shape](../features/submissions/README.md#the-journals-shape).**
+The columns below are 6.5.10's.
+
 Every committed change of a submission is one row of
 `journal.submission_revision`, an append-only journal keyed by
 `(submission_id, version)`: the submission's internal id
@@ -556,13 +563,17 @@ Data repairs and operations SQL (a rule, not yet a guard):
 
 The ETL (`etl/`) is the only consumer of the current `outbox`. For each row it
 re-reads the submission and projects it into `analytics.tall_canonical` and
-`analytics.events`; a `DELETE` row marks the submission's events deleted. That
-projection does not read `submission_version` or the journal yet: the
-projector step moves it onto the revision each row names. While the submission
+`analytics.events`; a `DELETE` row marks the submission's events deleted. On
+`develop` (`1c700e17`, not released), it reads the submission's current state
+from its journal head through `CurrentSubmissionReader`, never the revision a
+row names; 6.5.10 still reads the row. *(The projector step once planned here
+is not planned; the old analytics' exit is in the
+[exit register](legacy-seams.md#exit-register).)* While the submission
 feed is on, the same runtime also hands each row's submission id and
 `submission_version` to the feed, which publishes the submission's head from
 the journal (`docs/features/submission-feed/contract.md`). What a projection writes or leaves behind (removed rows,
-voids, delete markers) belongs to the projector work, not to this runtime.
+voids, delete markers) is the ETL's as it stands: the projector work it was assigned to is in no step of the approved
+sequence (N63).
 
 - **Polling.** `ScheduledOrchestratorRunner` starts a poll
   `datarun.etl.poll-delay` after the previous one ends. When a row is due, it
@@ -617,6 +628,7 @@ voids, delete markers) belongs to the projector work, not to this runtime.
   first publication and republishes a scope. Both are operational steps, run
   on the owner's go: the first publication at a chosen hour once the feed is
   switched on (phase B of the feed's rollout), a republication after a fix.
+  *(The feed is parked since 2026-12-07, N63: no phase is planned.)*
   The admin's v1 tools do not call it. Only an admin reaches it, as every
   management route but health and info (exposed in application.yml), and both
   are refused (409) while the feed is off. `GET` shows where the first
@@ -794,12 +806,14 @@ voids, delete markers) belongs to the projector work, not to this runtime.
   - Rows pending at deploy time are projected by the first poll.
   - Anything else (failed, dead, attempt above 0) was changed by hand: find
     out why before deploying.
-- **Known residual (projector step).** An array or object value longer than
+- **Known residual.** An array or object value longer than
   10,000 characters is cut into invalid JSON (`TransformServiceRobust`,
   `TallCanonicalJdbcRepository`). Its row fails on every attempt with
   `invalid input syntax for type json` and is dead after about four hours.
-  This is latent in production today; its fix belongs to the projector step,
-  not to this runtime.
+  This is latent in production today. Its fix was assigned to the projector
+  step, which no step of the approved sequence plans (N63), so nothing fixes
+  it now; the old analytics' exit is in the
+  [exit register](legacy-seams.md#exit-register).
 - **Migrations at deploy time.**
   - Never restart or stop the application while it applies migrations.
   - If a crash left Liquibase's lock held, startup logs "Waiting for changelog

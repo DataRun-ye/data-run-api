@@ -1,6 +1,13 @@
 # Submission feed
 
-Status (2026-12-01): BUILT, SWITCHED OFF. The feed is built to contract version 1, proposed and reviewed on
+**Status (2026-12-07): PARKED, history only.** Built to contract version 1 and switched off; never published. The
+design the owner approved on 2026-12-07 (N63) parks it: reads start on the journal, a read model comes only on measured
+need, and search reads the journal's heads (measured, step M). It no longer replaces tall, events and pivots: their
+exit is in the [exit register](../../agent-context/legacy-seams.md#exit-register). Whether the feed returns or retires
+waits on the owner's answer about DataRun's reports. The current direction:
+[submissions](../submissions/README.md).
+
+Earlier status (2026-12-01): BUILT, SWITCHED OFF. The feed is built to contract version 1, proposed and reviewed on
 2026-11-25, revised before its first publication on 2026-11-27 (placement after decision A3, the creator, and
 reference values as ids), and written in DataRun's own terms on 2026-12-01. It stays off (activation switch
 `submission-feed`) until phase B of its rollout, when it is switched on and its first publication runs, on the owner's
@@ -10,7 +17,7 @@ The submission feed is DataRun's own current-state read model of submissions, fo
 (owner, 2026-12-01): one record per submission and one per row, keyed by ids, in their own database schema, `feed`.
 One publisher inside DataRun writes it in commit order. Reporting reads it with SQL: the current state directly, or
 what changed since a position. It replaces tall, events and pivots, which retire on DataRun's own schedule (owner,
-2026-12-01).
+2026-12-01; superseded 2026-12-07, see the status above).
 
 ## Why
 
@@ -64,10 +71,15 @@ There is no ADR yet: the feed's build adds one for its shape, from its spike's e
 
 ## Rollout, in short
 
+*Superseded 2026-12-07: no phase is planned while the feed is parked (N63); the old analytics leave separately, as the
+[exit register](../../agent-context/legacy-seams.md#exit-register) says.*
+
 Phase B publishes the feed beside tall and events; phase C moves DataRun's reporting onto it; phase D retires tall,
 events and pivots. DataRun's release management decides each step. Details: [contract.md, Rollout](contract.md#rollout).
 
 ## Open
+
+*Superseded 2026-12-07: phase D no longer arises while the feed is parked.*
 
 - Phase D (owner): whether tall, events and pivots may retire without a rollback margin of one campaign or 90 days,
   and whether a final dump may be their only archive.
