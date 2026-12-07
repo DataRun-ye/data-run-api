@@ -70,9 +70,9 @@ alias for installed phones only, retired with them: engineering's id plan, which
 (N6). Whether the activity belongs there too is the spike's question: search was fast only with it there (measured,
 step M).
 
-**The creator's home is open for R1's design note,** leaning towards the identity record, beside the other facts fixed
-at creation (engineering). Revision 0 can't supply it: a baseline names no user (code: its actor is the system,
-`MIGRATION`,
+**The creator lives in the identity record** (the journal's design note, [below](#the-journals-shape)), set once with
+the form and the created time when the first accepted revision is appended. Revision 0 can't supply it: a baseline
+names no user (code: its actor is the system, `MIGRATION`,
 [`20261124-submission-revision-baseline.xml:35`](../../../src/main/resources/config/liquibase/changelog/data_submission/20261124-submission-revision-baseline.xml#L35)),
 and a split-off keeps its source's creator ([submission review's glossary](../submission-review/CONTEXT.md), creator)
 while its revision 0 names who split it. Search filters by creator (owner, 2026-12-03, N52). Today the creator is
@@ -90,26 +90,62 @@ of the submission envelope to make versioning future evolution of the envelope e
 clear and clean api with the rest of the system by the way, we are not exploading dependency to the journal properties
 everywhere."
 
-**Engineering direction for the journal's design note** (N64 and N65, 2026-12-07), not the owner's words. It is the
-first design note, reviewed before the spike (step 1):
-- an envelope: the submission (its stream), the version and the previous version, the command, the time recorded and
-  the payload's schema;
-- one versioned payload: the submission's state at that version (the form version, the subject as `{type, id}`, the
-  activity, the assignment, the progress status, whether it is deleted, the values); who and why (the actor, the user
-  acted for, the reason) in a document of their own;
-- evolution by a new payload schema, older ones upcast inside the journal's package, with no DDL. The database keeps
-  only the log's own rules (append-only, versions in sequence, one revision per version); which command needs what
-  lives in the command handler;
-- one journal API, returning typed objects, never keys; an architecture test lets only the journal's package touch its
-  table or payload;
-- held uploads become part of the submission's own stream: a hold (with the input as received and its reason), a
-  release and a discard are each recorded there; a re-send of a held upload is recorded next; the journal API computes
-  current state from accepted revisions only; `held_submission` retires. (N65: the owner's note, marked "not sure", put
-  held uploads in the journal; engineering first recommended an inbox apart, and reversed the same day after his
-  challenge.) The note also covers inputs that name no submission, and practice uploads;
-- reshaped before R1 (N64).
+**Engineering direction for the journal's design note** (N64 and N65, 2026-12-07), not the owner's words: an
+envelope, one versioned payload, evolution by payload schema with upcasting inside the journal, one typed API, and
+held uploads in the submission's own stream. (N65: the owner's note, marked "not sure", put held uploads in the
+journal; engineering first recommended an inbox apart, and reversed the same day after his challenge.)
 
-The design note decides whether revisions already stored are rewritten into the new shape.
+**Decided by the journal's design note** (step 1's note, revision 1, and its adversarial review's decisions, both
+2026-12-07; engineering, reviewed; the private review notes hold them, and this section is their tracked record).
+Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that builds them.
+
+- **The item.** The journal holds *items*; an accepted revision is the item type `REVISION`. Each item is:
+  - **the envelope** (columns): `submission_id` (the stream), `version`, `previous_version`, `item_type`, `command`
+    (the intent), `recorded_at`, `actor_user_id`, `actor_system` and `on_behalf_of_user_id` (who, as columns with
+    their foreign keys, which keep a user who acted from being deleted), and `payload_schema`;
+  - **the payload** (one document, schema 1): the state per decision A3, by id: `{formVersionId, subject: {type, id},
+    activityId, assignmentId|null, progressStatus|null, deleted, entered: {start, end}, document}`. No team (read from
+    the assignment), no labels, no creator;
+  - **the detail** (one document): the person's reason, and for a baseline the time the state it recorded was
+    reached. From the lifecycle move, a decision's `decides` (the item it decides).
+- **Not stored:** the kind. It is an effect, derived from consecutive accepted states: `CREATE` for the first accepted
+  revision, `DELETE` or `RESTORE` when `deleted` flips, `BASELINE` for the commands `MIGRATION` and `GAP_REPAIR`,
+  `UPDATE` otherwise. No stream type (a catalog-only column if ever needed), no item id (an identical re-send is a
+  no-op instead), no journal position.
+- **`payload_schema`:** 0 is today's columns (`kind`, `reason`, `form_data`, `metadata`), 1 is the payload above, 2 the
+  canonical format (step C). Every item has exactly one shape, named by its own `payload_schema`. Readers upcast older
+  schemas inside the journal. The 0-to-1 upcaster turns stored uids into ids, so it is allowed only as a bounded
+  transition, which R2 removes by converting every item once.
+- **Entered, one meaning:** the capture times the upload that made the item carried. A server-side change carries the
+  previous state's. An item whose upload's times were never recorded has none: the row's times belong to the creating
+  upload only, since an update never changes them (code).
+- **The identity record** (what `data_submission` shrinks to): the id and the client's uid, made at first contact;
+  the database assigns the serial number in the same insert. The form, the creator and the created time are set
+  exactly once, when the first accepted revision is appended, and never edited. Pre-journal submissions already have
+  them on the row; a split-off sets them in its split command.
+- **Lifecycle items**, built at *the lifecycle move* (three releases from R2 at the earliest), not before: a hold
+  (`HOLD`), a discard (`DISCARD`), a phone copy kept aside as a conflict (`PHONE_COPY`) and a resolver's keep (`KEEP`)
+  are items in the submission's stream. A release and an accept are the accepted revisions themselves. Refused
+  releases are not items: a rejected request is not a fact. Accepted current state is the newest `REVISION`. The
+  command handler holds the append rules, under the submission lock; `held_submission` and
+  `submission_review.conflict` retire. Its own design note starts from the review's findings.
+- **One API, typed, ids only** (the journal's API): reads of a submission by id and in batches (`Submission`: its
+  `Identity`, with its serial number, and its `Head`), the head versions, a submission's accepted revisions
+  (`Revision`, with the derived kind), and one revision; the state as `State`, its values as `Document` with their
+  format. Every read returns `REVISION` items only. The named query `assignmentUsed` answers the assignment guard from
+  the journal only. Cut until a consumer exists: the hold API, a submission's items of every type, `versionsAfter`.
+- **The client's uid is an edge concern** (owner: the design and its history use ids, never uids). The identity record
+  keeps the phone's uid for matching re-sends, and one lookup takes it: a submission by its client's uid, which only
+  the v1 upload edge (the write path's uid matching) and the old analytics' adapter may call, by an architecture rule.
+  Nothing else in the API, in payload schema 1 or in a named query takes or returns a uid, so `Identity` carries none
+  (the review had put the client's uid on it; the owner's decision on ids came after).
+- **Expand, then contract:** E (step 1's release) adds the columns and reads both shapes, item by item, but still
+  writes today's; R1 writes schema 1 only, once 6.5.10 is no longer a fallback; R2 converts every schema-0 item once,
+  by copy and transform into a new table, the old one archived; R3 drops the legacy columns. Each release rolls back by
+  image alone, and no database guard keeps two shapes agreeing.
+
+Revisions already stored are rewritten once, at R2. Until then they keep today's shape, and the journal reads them
+through its upcaster.
 
 ## The format
 
@@ -123,8 +159,7 @@ The design note decides whether revisions already stored are rewritten into the 
 - **An upload that fails validation is to be held, not refused,** so no field data is lost (approved design). This
   hold is new: today an upload is held only before its campaign's go-live or from a practice session (code, since
   6.5.0: [`HoldReason`](../../../src/main/java/org/nmcpye/datarun/jpa/intake/HoldReason.java) has `BEFORE_GO_LIVE` and
-  `PRACTICE`). How it is recorded is the journal's design note's (N65's direction, [the journal's
-  shape](#the-journals-shape)).
+  `PRACTICE`). It is recorded as a `HOLD` item, from the lifecycle move ([the journal's shape](#the-journals-shape)).
 
 ## Writes
 
@@ -167,7 +202,9 @@ Proposals approved on 2026-12-07 (owner, N63). Each starts with its design note,
 | 9 | Submission review's changes (its build steps 4 and 5): edits, delete and restore, conflict decisions, move and split, as appends in the canonical format | 6 | their designs |
 | 10 | **R3:** the row's state columns dropped; the outbox and the old analytics retired, on their exit-register condition | R2 out of the rollback window | drills |
 
-Before step 1: the journal's design note, its shape and API ([above](#the-journals-shape); engineering direction, N64).
+Before step 1: the journal's design note, its shape and API ([above](#the-journals-shape); engineering direction, N64),
+reviewed on 2026-12-07. Its first release, E, ships readers before writers: it reads both shapes and still writes
+today's, so it rolls back to 6.5.10 by its image. R1 waits for E (reviewed decision).
 
 Step C stays after R2, so the old row never has to be rendered from the canonical format. Changes come after C, so no
 write direction back to the phone format is ever built.
