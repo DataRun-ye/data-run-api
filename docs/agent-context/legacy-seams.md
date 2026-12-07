@@ -11,7 +11,8 @@ read from `feat/client-route-use` on 2026-12-01, the login-as-identity row, read
 on 2026-12-01, and the journal's head reader and the old readers' current state, read from `feat/journal-head-seam` on
 2026-12-06. The kinds, the gaps and the exit register follow the design the owner approved on 2026-12-07 (N63;
 [submissions](../features/submissions/README.md)).
-Package names are relative to `org.nmcpye.datarun`.
+Package names are relative to `org.nmcpye.datarun`. The modules these structures belong to, and what each offers the
+others, are in [module-map.md](module-map.md).
 
 ## Kinds
 
