@@ -627,6 +627,7 @@ voids, delete markers) belongs to the projector work, not to this runtime.
   first publication and republishes a scope. Both are operational steps, run
   on the owner's go: the first publication at a chosen hour once the feed is
   switched on (phase B of the feed's rollout), a republication after a fix.
+  *(The feed is parked since 2026-12-07, N63: no phase is planned.)*
   The admin's v1 tools do not call it. Only an admin reaches it, as every
   management route but health and info (exposed in application.yml), and both
   are refused (409) while the feed is off. `GET` shows where the first
