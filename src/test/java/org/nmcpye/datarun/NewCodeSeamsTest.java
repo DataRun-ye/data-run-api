@@ -326,8 +326,8 @@ class NewCodeSeamsTest {
             "a Username value's login text to a user id: exactly, else the one login matching ignoring case"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/PlacementJdbcResolver.java",
             Set.of("assignment", "team", "org_unit", "activity"), BUILT,
-            "one placement resolver, after decision A3: a submission's activity, org unit and assignment uids turned "
-                + "into ids, and the assignment's team"),
+            "the placement's reads after decision A3: assignments' teams, and the teams, org units and activities a "
+                + "stored value names by uid or id"),
         new SqlSeam("org/nmcpye/datarun/submission/normalized/jdbc/ReferenceEntryJdbcResolver.java",
             Set.of("reference_entry"), BUILT,
             "list entries' ids by the uid or id a stored value names them by (feed contract 4)"),
@@ -336,11 +336,9 @@ class NewCodeSeamsTest {
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/ItemReader.java",
             Set.of("data_template", "data_template_version", "activity", "org_unit", "assignment"), BUILT,
             "the journal's legacy edge: the rows the uids of schema-0 items and the identity record's form uid name, "
-                + "turned into ids in the same statements, until R2 converts every item"),
-        new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/AssignmentRevisionReader.java",
-            Set.of("assignment"), BUILT,
-            "the assignment guard's question, asked by the assignment's id: the uid revisions store it by, in the same "
-                + "statement"));
+                + "turned into ids in the same statements, until R2 converts every item; and the assignment guard's "
+                + "question, asked by the assignment's id"));
+
 
     private static final String NORMALIZED = ROOT + ".submission.normalized.";
 
@@ -355,9 +353,6 @@ class NewCodeSeamsTest {
      */
     static final List<UidUse> UID_USES = uses(
         // Edge adapters: stored references are uids, written for phones; these turn them into ids.
-        edge(NORMALIZED + "jdbc.PlacementJdbcResolver$StoredPlacement",
-            "the placement uids a revision stores, which the resolver turns into ids (decision A3 reads no team uid)",
-            "activityUid", "orgUnitUid", "assignmentUid"),
         edge(NORMALIZED + "jdbc.FormDefinitionJdbcReader",
             "turns the form and version uids a stored submission names, and the data element and option set uids a "
                 + "version's fields name, into ids",
@@ -373,10 +368,8 @@ class NewCodeSeamsTest {
             "the stored form uid as the page reads it, until the reader turns it into an id",
             "templateUid"),
         edge(NORMALIZED + "jdbc.PlacementJdbcResolver",
-            "reads the placement uids a revision's metadata stores, and finds the activity, org unit, assignment or "
-                + "team a stored uid or id names, to turn them into ids",
-            "sql uid", "reads activity_uid", "reads org_unit_uid", "reads assignment_uid", "reads activityUid",
-            "reads orgUnitUid", "reads assignmentUid"),
+            "finds the team, org unit or activity a stored value names by uid or id, to turn it into its id",
+            "sql uid"),
         edge(NORMALIZED + "jdbc.ReferenceEntryJdbcResolver",
             "finds the list entry a stored uid or id names, to turn it into its id",
             "sql uid"),
@@ -389,17 +382,14 @@ class NewCodeSeamsTest {
             "reads uid"),
         edge(ROOT + ".jpa.datasubmission.revision.ItemReader",
             "the journal's legacy edge: its statements turn the uids schema-0 items store (form version and "
-                + "placement) and the identity record's form uid into ids, until R2 converts every item; and it finds "
-                + "a submission's id by the phones' uid, for the one lookup only the edges may make (G3)",
+                + "placement) and the identity record's form uid into ids, until R2 converts every item, the "
+                + "assignment guard's included; and it finds a submission's id by the phones' uid, for the one lookup "
+                + "only the edges may make (G3)",
             "sql uid", "sql template_uid", "sql template_version_uid", "sql activity_uid", "sql org_unit_uid",
             "sql assignment_uid", "idOfClientUid(clientUid)", "reads clientUid"),
         edge(ROOT + ".jpa.datasubmission.revision.SubmissionJournal",
             "the lookup by the phones' uid takes it, for the edges G3 names only, and returns no uid",
-            "submissionByClientUid(clientUid)"),
-        edge(ROOT + ".jpa.datasubmission.revision.AssignmentRevisionReader",
-            "asked by the assignment's id, its one statement turns the id into the uid revisions store the assignment "
-                + "by, and compares; the uid leaves no statement",
-            "sql uid", "sql assignment_uid")
+            "submissionByClientUid(clientUid)")
         // Breaches, new code that keys by uid until a named change removes it: none now.
     );
 

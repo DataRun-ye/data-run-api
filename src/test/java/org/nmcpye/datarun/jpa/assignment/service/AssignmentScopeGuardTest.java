@@ -8,7 +8,7 @@ import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
-import org.nmcpye.datarun.jpa.datasubmission.revision.AssignmentRevisionReader;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
 import org.nmcpye.datarun.jpa.team.Team;
@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 class AssignmentScopeGuardTest {
 
     private ReferenceTemplateCapabilityService capabilityService;
-    private AssignmentRevisionReader revisions;
+    private SubmissionJournal revisions;
     private HeldSubmissionRepository held;
     private AssignmentLock lock;
     private AssignmentScopeGuard guard;
@@ -41,7 +41,7 @@ class AssignmentScopeGuardTest {
     @BeforeEach
     void setUp() {
         capabilityService = mock(ReferenceTemplateCapabilityService.class);
-        revisions = mock(AssignmentRevisionReader.class);
+        revisions = mock(SubmissionJournal.class);
         held = mock(HeldSubmissionRepository.class);
         lock = mock(AssignmentLock.class);
         guard = new AssignmentScopeGuard(capabilityService, revisions, held, lock);
@@ -134,7 +134,7 @@ class AssignmentScopeGuardTest {
 
         assertDoesNotThrow(() -> guard.validateScopeUpdate(
             assignment, team("team-id"), activity("activity-id"), orgUnit("org-unit-id"), Set.of("another-form")));
-        verify(revisions, never()).anyRevisionUnder(anyString());
+        verify(revisions, never()).assignmentUsed(anyString());
         verify(held, never()).anyReleasableForAssignment(anyString());
     }
 
@@ -142,7 +142,7 @@ class AssignmentScopeGuardTest {
     @Test
     void aHeldUploadThatCanStillBeReleasedCountsAsUse() {
         ordinary();
-        when(revisions.anyRevisionUnder("assignment-id")).thenReturn(false);
+        when(revisions.assignmentUsed("assignment-id")).thenReturn(false);
         when(held.anyReleasableForAssignment("assignment1")).thenReturn(true);
 
         assertThat(refusal(team("different-team"), activity, orgUnit)).isEqualTo(ErrorCode.E1124);
@@ -151,7 +151,7 @@ class AssignmentScopeGuardTest {
     @Test
     void anAssignmentWithoutSubmissionsMayChangeItsTeam() {
         ordinary();
-        when(revisions.anyRevisionUnder("assignment-id")).thenReturn(false);
+        when(revisions.assignmentUsed("assignment-id")).thenReturn(false);
         when(held.anyReleasableForAssignment("assignment1")).thenReturn(false);
 
         assertDoesNotThrow(() -> guard.validateScopeUpdate(
@@ -179,7 +179,7 @@ class AssignmentScopeGuardTest {
         assertThat(refusal(team("different-team"), activity, orgUnit)).isEqualTo(ErrorCode.E1124);
         var order = inOrder(lock, revisions);
         order.verify(lock).lockForChange("assignment-id", "assignment1");
-        order.verify(revisions).anyRevisionUnder("assignment-id");
+        order.verify(revisions).assignmentUsed("assignment-id");
     }
 
     /**
@@ -220,7 +220,7 @@ class AssignmentScopeGuardTest {
     }
 
     private void used() {
-        when(revisions.anyRevisionUnder("assignment-id")).thenReturn(true);
+        when(revisions.assignmentUsed("assignment-id")).thenReturn(true);
     }
 
     private Team team(String id) {

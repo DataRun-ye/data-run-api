@@ -266,6 +266,24 @@ public class SubmissionJournal {
     }
 
     // ================================================================================================================
+    // Named queries
+    // ================================================================================================================
+
+    /**
+     * Whether any submission was ever made under the assignment: an item of any submission, at any of its versions,
+     * names it, whether the submission is live or deleted now and wherever it has moved since. The assignment guard's
+     * question (E1124): once used, an assignment keeps its team, org unit and activity, so that its history stays true
+     * of the work done under it. It reads the journal only, one index entry per shape; the guard asks about held uploads
+     * itself. Every item counts, whatever its type: work a later image records under the assignment keeps it used,
+     * the safe answer for an image that falls back.
+     *
+     * @param assignmentId the assignment's id; one that names no assignment has none
+     */
+    public boolean assignmentUsed(String assignmentId) {
+        return items.assignmentUsed(assignmentId);
+    }
+
+    // ================================================================================================================
     // Records
     // ================================================================================================================
 

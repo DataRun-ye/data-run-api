@@ -9,7 +9,7 @@ import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
 import org.nmcpye.datarun.jpa.common.JpaIdentifiableObject;
-import org.nmcpye.datarun.jpa.datasubmission.revision.AssignmentRevisionReader;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
 import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
 import org.nmcpye.datarun.jpa.team.Team;
@@ -45,7 +45,7 @@ import java.util.Set;
 public class AssignmentScopeGuard {
 
     private final ReferenceTemplateCapabilityService capabilityService;
-    private final AssignmentRevisionReader revisions;
+    private final SubmissionJournal journal;
     private final HeldSubmissionRepository held;
     private final AssignmentLock lock;
 
@@ -74,7 +74,7 @@ public class AssignmentScopeGuard {
 
     /** Any submission ever made under the assignment, or any held upload for it that can still be released. */
     private boolean used(Assignment assignment) {
-        return revisions.anyRevisionUnder(assignment.getId()) || held.anyReleasableForAssignment(assignment.getUid());
+        return journal.assignmentUsed(assignment.getId()) || held.anyReleasableForAssignment(assignment.getUid());
     }
 
     private void validateReferenceScope(

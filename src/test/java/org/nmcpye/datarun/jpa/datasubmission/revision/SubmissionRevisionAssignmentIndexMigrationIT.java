@@ -32,8 +32,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The journal's index on the stored assignment, its changeset on its own against PostgreSQL: it builds a valid index,
  * does nothing when run again, rolls back, fails after its lock timeout instead of waiting behind a writer, replaces an
- * invalid leftover, and only marks itself ran when a valid index is already there. With it, the assignment guard's
- * statement ({@link AssignmentRevisionReader}) reads one entry of the index, used or not, and counts any revision.
+ * invalid leftover, and only marks itself ran when a valid index is already there. With it, and with release E's index on
+ * the schema-1 key, the assignment guard's statement ({@link SubmissionJournal#assignmentUsed}) reads one entry of
+ * each index, used or not, and counts any accepted revision.
  */
 class SubmissionRevisionAssignmentIndexMigrationIT {
 
@@ -64,8 +65,14 @@ class SubmissionRevisionAssignmentIndexMigrationIT {
               submission_id varchar(26) NOT NULL,
               version bigint NOT NULL,
               form_data jsonb,
-              metadata jsonb NOT NULL,
+              metadata jsonb,
+              item_type varchar(16) NOT NULL DEFAULT 'REVISION',
+              payload jsonb,
               CONSTRAINT pk_submission_revision PRIMARY KEY (submission_id, version))""");
+        // release E's index on the assignment a schema-1 item names (changeset 20261207-01)
+        db.execute("""
+            CREATE INDEX idx_submission_revision_payload_assignment
+                ON journal.submission_revision ((payload ->> 'assignmentId'))""");
         // every assignment but the last has revisions; the first has one only at a submission's older version
         db.update("""
             INSERT INTO journal.submission_revision (submission_id, version, form_data, metadata)
@@ -197,35 +204,50 @@ class SubmissionRevisionAssignmentIndexMigrationIT {
     }
 
     /**
-     * The guard's statement, as the reader sends it: with the index it reads one index entry whether the assignment
-     * was used or not, without statistics on the new expression and with them; any revision counts, an older one
-     * included; an assignment no revision names, and an id that names no assignment, have none.
+     * The guard's statement, as the journal sends it: with the indexes it reads one entry of each, whether the
+     * assignment was used or not, without statistics on the new expressions and with them; any item counts, an older
+     * one included, a schema-1 one by the assignment's id, and one of another type, which a later image appends for
+     * work done under the assignment; an assignment no item names, and an id that names no assignment, have none.
      */
     @Test
-    void theGuardsStatementReadsTheIndexAndCountsAnyRevision() throws Exception {
+    void theGuardsStatementReadsTheIndexesAndCountsAnyItem() throws Exception {
         liquibase(false);
-        AssignmentRevisionReader reader = new AssignmentRevisionReader(new NamedParameterJdbcTemplate(db));
+        SubmissionJournal journal = new SubmissionJournal(new NamedParameterJdbcTemplate(db));
         String olderOnly = "A0000000000000000000000001";
         String used = "A0000000000000000000000002";
         String unused = "A" + String.format("%025d", ASSIGNMENTS + 1);
+        String bySchemaOne = "A" + String.format("%025d", ASSIGNMENTS + 2);
+        String heldOnly = "A" + String.format("%025d", ASSIGNMENTS + 3);
+        db.update("""
+            INSERT INTO journal.submission_revision (submission_id, version, item_type, payload)
+            VALUES ('S1000000000000000000000001', 0, 'REVISION', jsonb_build_object('assignmentId', ?::text)),
+                   ('S1000000000000000000000002', 0, 'HOLD', jsonb_build_object('assignmentId', ?::text))""",
+            bySchemaOne, heldOnly);
 
-        assertThat(reader.anyRevisionUnder(used)).isTrue();
-        assertThat(reader.anyRevisionUnder(olderOnly)).as("a revision older than its submission's head").isTrue();
-        assertThat(reader.anyRevisionUnder(unused)).isFalse();
-        assertThat(reader.anyRevisionUnder("no such assignment")).isFalse();
+        try {
+            assertThat(journal.assignmentUsed(used)).isTrue();
+            assertThat(journal.assignmentUsed(olderOnly)).as("a revision older than its submission's head").isTrue();
+            assertThat(journal.assignmentUsed(bySchemaOne)).as("a schema-1 revision, by the assignment's id").isTrue();
+            assertThat(journal.assignmentUsed(heldOnly)).as("an item of another type: the safe answer").isTrue();
+            assertThat(journal.assignmentUsed(unused)).isFalse();
+            assertThat(journal.assignmentUsed("no such assignment")).isFalse();
 
-        for (boolean analysed : List.of(false, true)) {
-            if (analysed) {
-                db.execute("ANALYZE journal.submission_revision");
+            for (boolean analysed : List.of(false, true)) {
+                if (analysed) {
+                    db.execute("ANALYZE journal.submission_revision");
+                }
+                for (String assignment : List.of(used, unused)) {
+                    String plan = String.join("\n", db.queryForList(
+                        "EXPLAIN " + ItemReader.ASSIGNMENT_USED.replace(":assignmentId", "?"), String.class,
+                        assignment, assignment));
+                    assertThat(plan).as(assignment + (analysed ? ", analysed" : ""))
+                        .contains("Index Scan using " + INDEX)
+                        .contains("Index Scan using idx_submission_revision_payload_assignment")
+                        .doesNotContain("Seq Scan on submission_revision");
+                }
             }
-            for (String assignment : List.of(used, unused)) {
-                String plan = String.join("\n", db.queryForList(
-                    "EXPLAIN " + AssignmentRevisionReader.ANY_UNDER.replace(":assignmentId", "?"), String.class,
-                    assignment));
-                assertThat(plan).as(assignment + (analysed ? ", analysed" : ""))
-                    .contains("Index Scan using " + INDEX)
-                    .doesNotContain("Seq Scan on submission_revision");
-            }
+        } finally {
+            db.update("DELETE FROM journal.submission_revision WHERE submission_id LIKE 'S1%'");
         }
     }
 }

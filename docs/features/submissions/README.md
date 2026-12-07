@@ -169,7 +169,8 @@ target, the old row is also filled (approved design).
 
 ## Reads
 
-- **One submission:** its head by primary key, 0.03 ms (measured), through `SubmissionHeadReader` (code, `develop`);
+- **One submission:** its head by primary key, 0.03 ms (measured), through the journal's API, `SubmissionJournal` (code,
+  release E);
   its history from the journal.
 - **Search:** over canonical-format heads, with a values index and placement indexes. Measured in step M on
   2026-12-07 (branch `spike/search-heads`; the report is in the private review notes):

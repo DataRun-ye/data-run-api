@@ -33,9 +33,9 @@ A submission's revision number: 0 at creation, plus one per revision; the `ETag`
 never a bare "version" beside a form version. API: `version`.
 
 **Head**:
-A submission's newest revision. Its version is the submission's version, and the full state it recorded is the
-submission's current state. Code reads heads only through the journal's head reader (`SubmissionHeadReader`), by
-submission id.
+A submission's newest accepted revision. Its version is the submission's version, and the full state it recorded is
+the submission's current state. Code reads heads only through the journal's API (`SubmissionJournal`), by submission
+id.
 
 **Current state**:
 A submission's state now: the full state its head recorded (the values, the form version, the placement, its

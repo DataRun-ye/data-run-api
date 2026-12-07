@@ -16,7 +16,8 @@ import java.util.stream.Collectors;
 
 /**
  * The journal's statements: its items as stored, each with its submission's identity record, for
- * {@link ItemShapes} to type. Every statement reads accepted revisions only ({@code item_type = 'REVISION'}).
+ * {@link ItemShapes} to type. Every read of heads, versions and revisions reads accepted revisions only
+ * ({@code item_type = 'REVISION'}).
  *
  * <p><b>The legacy edge.</b> A schema-0 item stores its form version and placement by the uids phones send
  * ({@code journal.submission_revision_metadata()}), and the identity record stores its form by uid
@@ -107,6 +108,20 @@ class ItemReader {
     /** The id of the submission an installed phone names by this uid. */
     private static final String CLIENT_UID = "SELECT s.id FROM data_submission s WHERE s.uid = :clientUid";
 
+    /**
+     * Whether any item names the assignment: a schema-0 item by its uid, which the statement reads from the
+     * assignment's id (index {@code idx_submission_revision_assignment_uid}); a schema-1 item by its id (index
+     * {@code idx_submission_revision_payload_assignment}). One index entry each, used or not. Any item counts, of any
+     * type: an item a later image appends under an assignment is work done under it, so an image that falls back
+     * answers on the safe side, and the first entry found ends each probe. Package-private so that its plan is checked
+     * as sent.
+     */
+    static final String ASSIGNMENT_USED = """
+        SELECT EXISTS (SELECT 1 FROM journal.submission_revision r
+                       WHERE r.metadata ->> 'assignment_uid' = (SELECT a.uid FROM assignment a WHERE a.id = :assignmentId))
+            OR EXISTS (SELECT 1 FROM journal.submission_revision r
+                       WHERE r.payload ->> 'assignmentId' = :assignmentId)""";
+
     private final NamedParameterJdbcTemplate jdbc;
 
     /**
@@ -175,6 +190,12 @@ class ItemReader {
                 versions.put(rs.getString("submission_id"), rs.getLong("version"));
             });
         return versions;
+    }
+
+    /** Whether any item of the journal names the assignment with this id. */
+    boolean assignmentUsed(String assignmentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(ASSIGNMENT_USED,
+            new MapSqlParameterSource("assignmentId", assignmentId), Boolean.class));
     }
 
     /** The id of the submission an installed phone names by this uid. */
