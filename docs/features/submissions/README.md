@@ -147,6 +147,25 @@ Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that
 Revisions already stored are rewritten once, at R2. Until then they keep today's shape, and the journal reads them
 through its upcaster.
 
+**Built: release E** (code, branch `feat/journal-e`, not released):
+- the expand (changeset `20261207-01`): `item_type`, `payload_schema`, `payload`, `detail`; `kind` and `metadata`
+  nullable; only the version check replaced; an index on the schema-1 assignment. Its rollback refuses once an item of
+  another schema or type exists;
+- the journal's API, `SubmissionJournal`, reading both shapes, accepted revisions only, its legacy edge `ItemReader`
+  turning stored uids into ids; `recordRowChange` for the write path, which still writes today's shape and the kind;
+- every reader through it: conflict detection, the old analytics' adapter (`CurrentSubmissionReader`, which reads the
+  creator's login and the start time from the row, legacy reading legacy), the parked feed (its paging and entry times
+  stay on the row) and the assignment guard (`assignmentUsed`; its held-upload query stays). No reader outside the
+  journal reads a stored key;
+- the gap repair removed;
+- proofs: 6.5.10's insert and its gap repair, as released, succeed on E's schema; E's items equal 6.5.10's for the
+  same upload (`JournalParityIT`); the old analytics' output is unchanged (`OldAnalyticsOutputIT`, a golden dump
+  recorded before the move), and `scripts/ops/old-analytics-journal-reads.sql` counts on a database the submissions
+  where it would not be, and what R3 changes;
+- not yet: the module freeze (the journal as its own module in the architecture debt store), which waits for the step
+  0 branch; and the staging rehearsal (an upload burst, a rollback to 6.5.10 with uploads, a re-upgrade, the integrity
+  checks, the counts above and Z14).
+
 ## The format
 
 - **Today:** the phone format, stored as received and translated on read by the submission normalizer (code).
