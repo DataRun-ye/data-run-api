@@ -34,7 +34,7 @@ with submissions itself: through the administrator's tools first, then a screen
 | CORE-ACTIVE | `GET /api/v1/myDetails` | authenticated released-mobile profile |
 | PUBLIC STATUS | `GET /api/v1/authenticate`, `GET /api/authenticate`, health and info management routes | no user data; retained compatibility/status surface |
 | ADMIN | `/api/v1/admin/**`, `/api/admin/**`, `/api/custom/admin/**`, and both account-creation aliases | current database `ROLE_ADMIN` is required |
-| DEPRECATED COMPATIBILITY | `/api/custom/**` | authenticated or administrator-gated alias; not used by the released mobile and not a target API |
+| DEPRECATED COMPATIBILITY | `/api/custom/**` | authenticated or administrator-gated alias of the same handlers; not a target API. Used by apps 5.2 and 5.3 (G0), whose metadata sync calls `api/custom/<resource>?paged=false` (mobile `v5.3.0+20`, `packages/drun_sdk/lib/core/common/data-run-url-generator.util.dart:3`), and by the admin's C# tool (`POST /api/custom/teams/query`, `POST /api/custom/register`). 6.x apps call `/api/v1`. It stays until G0 is gone, behind the owner's minimum-app-version decision; the admin's tool can switch to `/api/v1` at any time (owner, 2026-11-25, N10). Corrected 2026-12-07: this row said "not used by the released mobile" |
 | NO ROUTES YET | `/api/v2/**` | its own chain: bearer JWT only (no HTTP Basic), every route authenticated, RFC 9457 problems; conventions in `api-v2.md` |
 
 JWT claims identify the subject, but request authority comes from the current
@@ -120,6 +120,10 @@ forms (`E1123`), with or without submissions. A bulk stops at its first refused
 item; the items before it are saved.
 
 ## Authorization Ownership
+
+Current behaviour. The target access model is [`docs/features/access-scope/`](../features/access-scope/CONTEXT.md)
+(decision B, owner, 2026-12-01, N51); its first slice, role lines, is designed in submission review's spec §8 and not
+built.
 
 - `User.authorities` supplies Spring authentication authorities and the
   administrator flag.
