@@ -174,7 +174,7 @@ that pair from E to the lifecycle move). Its design note assigns the rest by rel
 | **R1**, the write appending first: D1 submissions → web edge 22; D1 lists → submissions 3; D2 the v1 upload mapper → the entity 1, and the v1 submission and hold routes → `SubmissionCommand` 2 | 28 | 0 |
 | **The v1 submission reads' retirement, and R2:** D2 `DataSubmissionResource` → the entity, its repository and its service 3; D1 `DataSubmissionFilter` → the entity 1; D4 the entity, its repository and its two services, once the row is no longer an entity | 4 | 4 |
 | **The lifecycle move**, or the room slice if first: D2 the v1 hold route and `HeldDecisionRequest` → the hold types 7; D1 the assignment guard → `HeldSubmissionRepository` 1 | 8 | 0 |
-| **No step 1 release:** D2 `GoLiveRuleResource` → `GoLiveRule`, `GoLiveRuleService` 2, configuration; D2 `DataSubmissionUploadV1Dto` → `FlowStatus` 1, recorded by step 0's review after the note was written: the DTO is the phones' versioned upload payload (`/bulk?referenceVersion=1`, `/bulk/practice`), which the v1 reads' retirement leaves in place, so no step retires this pair yet | 3 | 0 |
+| **No step 1 release:** D2 `GoLiveRuleResource` → `GoLiveRule`, `GoLiveRuleService` 2, configuration; D2 `DataSubmissionUploadV1Dto` → `FlowStatus` 1, recorded by step 0's review after the note was written: the DTO is the phones' versioned upload payload (`/bulk?referenceVersion=1`, `/bulk/practice`), which the v1 reads' retirement leaves in place. A wire payload tied to a domain type couples the phone contract to the domain; **step C retires it** by giving the v1 edge its own wire type for the status, translated at the edge (coordinator, 2026-12-08) | 3 | 0 |
 
 ### Exceptions
 
