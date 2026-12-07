@@ -46,12 +46,6 @@ public interface DatarunDefaults {
         }
     }
 
-    public interface Mail {
-        boolean enabled = false;
-        String from = "";
-        String baseUrl = "";
-    }
-
     public interface Cache {
         public interface Redis {
             String[] server = new String[]{"redis://localhost:6379"};
