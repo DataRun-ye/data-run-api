@@ -71,7 +71,7 @@ it opens to some new code only is open from there alone.
 | **D4** No class builds on the generic object model | every class outside it: no new entity, repository, service, access filter, generic route or v1 mapper on the model's bases | debt | 105 classes |
 | **S1** New code reaches another module's new code only through its API | new code as `NewCodeSeamsTest` classifies it, v2 included | strict | 0 |
 | **S2** Shared infrastructure reaches no module, the composition root aside | shared infrastructure, `config..` aside | strict | 0 |
-| **S3** Every class has one module that agrees with its kind; every API row, exception and the composition root names something that occurs; every exception is complete | the tables | strict | — |
+| **S3** Every class has one module that agrees with its kind; every API row, exception and the composition root names something that occurs; every exception is complete, with a tracked authority and a typed exit, and is a pair its rule would report | the tables | strict | — |
 
 The cross-module rules don't see debt growing inside a module; D4 guards its most common kind. `NewCodeSeamsTest`
 still keeps new code off legacy code by kind; S1 adds only new code reaching into another module's new code. Shared
@@ -129,12 +129,24 @@ design note names the groups it retires. Counts at the baseline:
 
 ### Exceptions
 
-An exception is a recorded decision, never a convenience. It is an entry of `EXCEPTIONS` in the test with every field
-filled: the rule; the class pair (for D4, the class and the model type it builds on); what authorised it, an owner
-decision's number (`N63`) or the reviewed design note that authorises that pair for a time, by its file; the reason;
-and the exit, what retires it, named as a trigger (a readiness step, a design note, an event such as the old app's
-version gate), never a date. An exception never enters the store. S3 fails on a blank or malformed field, on an
-exit with a date, and once the pair no longer occurs. None is recorded now.
+An exception is a recorded decision, never a convenience. It is an entry of `EXCEPTIONS` in the test, its fields typed
+by [`ArchitectureExceptions`](../../src/test/java/org/nmcpye/datarun/ArchitectureExceptions.java):
+
+- **the rule and the class pair** (for D4, the class and the model type it builds on). The rule must check the origin
+  and report the pair, and the pair must still occur;
+- **what authorised it**: a tracked file under `docs/` that records the decision, a design note or a decision record
+  under `docs/features/<feature>/adr/`, optionally with `#a-heading`. The build checks that the file and the heading
+  exist. The private review notes are outside the repository and the build can't check them, so a decision recorded
+  only there, an owner's included, authorises nothing until a tracked file records it;
+- **the reason**;
+- **the exit**, what retires it, one of a closed set: a readiness step (1 to 5, [above](#which-step-retires-it)), a
+  tracked note under `docs/` that exists, or a named event from the test's fixed list, each recorded in a tracked file:
+  the feed's fate, the old app's version gate, the old analytics' retirement, the claim loop leaving `etl`. Never free
+  text, so never a date and never "never". A new event is a reviewed change to that list.
+
+An exception never enters the store. S3 fails on a missing field, an authority or note the build can't find, a pair the
+rule would not report, and once the pair no longer occurs, so the list only shrinks. The build checks that the
+authority exists, not what it says: that it records this decision is review's. None is recorded now.
 
 The release gate runs all of it: `scripts/release/verify.sh` runs `./mvnw test`.
 

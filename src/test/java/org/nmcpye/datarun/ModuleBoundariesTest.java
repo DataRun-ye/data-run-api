@@ -12,6 +12,10 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import com.tngtech.archunit.library.freeze.FreezingArchRule;
 import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.ArchitectureExceptions.Authority;
+import org.nmcpye.datarun.ArchitectureExceptions.Event;
+import org.nmcpye.datarun.ArchitectureExceptions.Exit;
+import org.nmcpye.datarun.ArchitectureExceptions.ReadinessStep;
 import org.nmcpye.datarun.NewCodeSeamsTest.Kind;
 import org.nmcpye.datarun.common.AuditableObject;
 import org.nmcpye.datarun.common.BaseMapper;
@@ -76,7 +80,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,12 +88,16 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.nmcpye.datarun.ArchitectureExceptions.decision;
+import static org.nmcpye.datarun.ArchitectureExceptions.designNote;
+import static org.nmcpye.datarun.ArchitectureExceptions.event;
+import static org.nmcpye.datarun.ArchitectureExceptions.note;
+import static org.nmcpye.datarun.ArchitectureExceptions.step;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ACCESS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ACCOUNTS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ACTIVITIES;
@@ -323,12 +330,12 @@ class ModuleBoundariesTest {
         api(OLD_ANALYTICS, "outbox.processing.."));
 
     /**
-     * Exceptions, each a recorded decision and never a convenience: the rule, the pair (for D4, the class and the model
-     * type it builds on), what authorised it (an owner decision's number, such as {@code N63}, or the reviewed design
-     * note that authorises this pair for a time, by its file), why, and its exit: what retires it, as a trigger (a
-     * readiness step, a design note, an event such as the old app's version gate), never a date. An exception never
-     * enters the debt store. S3 fails on a blank or malformed field, and once the pair no longer occurs, so the list
-     * only shrinks. An agent never adds one on its own. None now.
+     * Exceptions, each a recorded decision and never a convenience: the rule; the pair (for D4, the class and the model
+     * type it builds on); what authorised it, a tracked file under {@code docs/} that records the decision; why; and
+     * its exit, one of a closed set: a readiness step, a tracked note, or a named event
+     * ({@link ArchitectureExceptions}). An exception never enters the debt store. S3 fails on a missing field, an
+     * authority or note the build can't find, a pair its rule would not report, and a pair that no longer occurs, so
+     * the list only shrinks. An agent never adds one on its own. None now.
      */
     static final List<ExceptionEntry> EXCEPTIONS = List.of();
 
@@ -398,12 +405,32 @@ class ModuleBoundariesTest {
     static ArchRule rule(Rule rule, DescribedPredicate<JavaClass> checkedClasses, List<ExceptionEntry> exceptions) {
         List<ExceptionEntry> own = exceptions.stream().filter(e -> e.rule() == rule).toList();
         ArchCondition<JavaClass> condition = switch (rule) {
-            case D1, D2 -> reachOtherModulesOnlyThroughApis(own);
-            case D3, S2 -> reachNoModule(own);
+            case D1, D2 -> pairs("reach other modules only through their APIs",
+                (origin, target) -> violates(rule, origin, target) && !excepted(own, origin, target));
+            case D3, S2 -> pairs("reach no module",
+                (origin, target) -> violates(rule, origin, target) && !excepted(own, origin, target));
+            case S1 -> pairs("reach another module's new code only through its API",
+                (origin, target) -> violates(rule, origin, target) && !excepted(own, origin, target));
             case D4 -> buildOnTheGenericObjectModelOnlyAsExcepted(own);
-            case S1 -> reachOtherModulesNewCodeOnlyThroughApis(own);
         };
         return classes().that(checkedClasses).should(condition).as(rule.text);
+    }
+
+    /**
+     * Whether the rule reports a dependency of a class it checks, before its exceptions. D1, D2: into another module,
+     * outside its API and the seams. S1: the same, into another module's new code. D3, S2: into any module, APIs and
+     * seams included.
+     */
+    static boolean violates(Rule rule, JavaClass origin, JavaClass target) {
+        if (crossedInto(origin, target).isEmpty()) {
+            return false;
+        }
+        return switch (rule) {
+            case D1, D2 -> !inApi(target) && !seamAllows(origin, target);
+            case S1 -> isNewCode(target) && !inApi(target) && !seamAllows(origin, target);
+            case D3, S2 -> true;
+            case D4 -> false;
+        };
     }
 
     /** A debt rule: today's violations are the store's lines; a new one fails, and so does a line no longer met. */
@@ -552,6 +579,16 @@ class ModuleBoundariesTest {
         }
     }
 
+    /** S3: every exit an exception may name is recorded in a tracked file: the readiness steps and each event. */
+    @Test
+    void s3EveryExitIsRecorded() {
+        assertThat(ArchitectureExceptions.trackedFileProblem(ReadinessStep.RECORD)).as("the readiness steps")
+            .isEmpty();
+        for (Event event : Event.values()) {
+            assertThat(ArchitectureExceptions.trackedFileProblem(event.record)).as(event.name()).isEmpty();
+        }
+    }
+
     /** S3: the composition root's exemption names classes that exist. */
     @Test
     void s3TheCompositionRootExists() {
@@ -563,16 +600,20 @@ class ModuleBoundariesTest {
 
     /**
      * A pair outside the APIs is caught, once per pair; what an API, shared code or a recorded exception allows is
-     * not. A class building on the model is caught. An exception with a field missing, or a date for its exit, fails.
+     * not. A class building on the model is caught. An exception fails with a field missing, an authority or a note
+     * the build can't find, free text for its exit, or a pair its rule would not report.
      */
     @Test
     void theRulesCatchALeak() {
         JavaClasses classes = new ClassFileImporter().importClasses(Leak.class, ModelLeak.class, DataSubmission.class);
         DescribedPredicate<JavaClass> leak = belongToAnyOf(Leak.class);
         String from = ModuleBoundariesTest.class.getName() + " -> ";
+        Authority tracked = designNote("docs/agent-context/module-map.md#exceptions");
         List<ExceptionEntry> exceptions = List.of(
-            new ExceptionEntry(Rule.D1, Leak.class, TeamRepository.class, "N0", "for this test", "this test's end"),
-            new ExceptionEntry(Rule.S2, Leak.class, TeamRepository.class, "N0", "for this test", "this test's end"));
+            new ExceptionEntry(Rule.D1, Leak.class, TeamRepository.class, tracked, "for this test",
+                step(ReadinessStep.TEAMS)),
+            new ExceptionEntry(Rule.S2, Leak.class, TeamRepository.class, tracked, "for this test",
+                step(ReadinessStep.TEAMS)));
 
         assertThat(details(rule(Rule.D1, leak, exceptions), classes))
             .containsExactly(from + DataSubmission.class.getName(), from + DictionaryPublisher.class.getName(),
@@ -586,14 +627,34 @@ class ModuleBoundariesTest {
         assertThat(details(rule(Rule.D4, belongToAnyOf(ModelLeak.class), exceptions), classes))
             .containsExactly(ModuleBoundariesTest.class.getName() + " builds on the generic object model");
 
-        assertThat(problemsOf(new ExceptionEntry(Rule.D1, Leak.class, DataSubmission.class, " ", "", null), classes))
-            .contains("authorised by: blank", "reason: blank", "exit: blank");
-        assertThat(problemsOf(new ExceptionEntry(Rule.D1, Leak.class, DataSubmission.class, "the owner", "a reason",
-            "by 2027-01-31"), classes))
-            .contains("authorised by: neither an owner decision (N63) nor a design note's file (.md): the owner",
-                "exit: a trigger, never a date: by 2027-01-31");
-        assertThat(problemsOf(new ExceptionEntry(Rule.D1, Leak.class, DataSubmission.class, "N63", "a reason",
-            "step 1, the journal API"), classes)).isEmpty();
+        assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class, null, " ", null),
+            classes)).containsExactly("authorised by: missing", "reason: blank", "exit: missing");
+        String untracked = "not a tracked file under docs/ (the private review notes are outside the repository, so "
+            + "the build can't check them): ";
+        assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class,
+            designNote(".review/data-chain/02-owner-notes.md"), "a reason", note("never")), classes))
+            .as("an owner's note in the private review notes, and never").containsExactly(
+                "authorised by: " + untracked + ".review/data-chain/02-owner-notes.md", "exit: " + untracked + "never");
+        assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class,
+            designNote("docs/agent-context/no-such-note.md"), "a reason", note("TBD")), classes))
+            .as("an unknown note, and TBD").containsExactly(
+                "authorised by: no such file: docs/agent-context/no-such-note.md", "exit: " + untracked + "TBD");
+        assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class,
+            decision("docs/agent-context/module-map.md#no-such-heading"), "a reason", note("2027-01-31")), classes))
+            .as("a decision outside a decision record, a heading that isn't there, and a date").containsExactly(
+                "authorised by: no such heading in docs/agent-context/module-map.md: #no-such-heading",
+                "authorised by: a decision is a record under docs/features/<feature>/adr/: "
+                    + "docs/agent-context/module-map.md#no-such-heading",
+                "exit: " + untracked + "2027-01-31");
+        assertThat(problemsOf(new ExceptionEntry(Rule.S1, Leak.class, DataSubmission.class, tracked, "a reason",
+            step(ReadinessStep.JOURNAL_API)), classes)).as("a pair its rule doesn't check").containsExactly(
+                "not code S1 checks: " + Leak.class.getName(),
+                "not a violation of S1: the rule would not report it");
+        assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class, tracked, "a reason",
+            event(Event.THE_FEEDS_FATE)), classes)).as("a complete exception").isEmpty();
+        assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class,
+            designNote("docs/features/submissions/README.md"), "a reason",
+            note("docs/agent-context/legacy-seams.md#exit-register")), classes)).as("a note for its exit").isEmpty();
     }
 
     /**
@@ -663,11 +724,11 @@ class ModuleBoundariesTest {
 
     /**
      * An exception, a recorded decision: the rule it is made from; the origin class (nested classes and its metamodel
-     * included) and the target class, or for D4 the model type the origin builds on; what authorised it; why; and the
-     * trigger that retires it.
+     * included) and the target class, or for D4 the model type the origin builds on; the tracked file that authorised
+     * it; why; and what retires it ({@link ArchitectureExceptions}).
      */
-    record ExceptionEntry(Rule rule, Class<?> origin, Class<?> target, String authorisedBy, String reason,
-                          String exit) {
+    record ExceptionEntry(Rule rule, Class<?> origin, Class<?> target, Authority authorisedBy, String reason,
+                          Exit exit) {
 
         String pair() {
             return origin.getName() + " -> " + target.getName();
@@ -678,11 +739,6 @@ class ModuleBoundariesTest {
         }
     }
 
-    /** An owner decision's number, or a design note's file. */
-    private static final Pattern AUTHORITY = Pattern.compile("N\\d+|\\S+\\.md");
-    /** A year: an exit names a trigger, never a date. */
-    private static final Pattern YEAR = Pattern.compile("\\b(19|20)\\d{2}\\b");
-
     /** What is wrong with an exception, against these classes: nothing, for a complete one that still applies. */
     static List<String> problemsOf(ExceptionEntry exception, JavaClasses classes) {
         List<String> problems = new ArrayList<>();
@@ -690,37 +746,25 @@ class ModuleBoundariesTest {
             problems.add("rule and pair: missing");
             return problems;
         }
-        Map<String, String> fields = new LinkedHashMap<>();
-        fields.put("authorised by", exception.authorisedBy());
-        fields.put("reason", exception.reason());
-        fields.put("exit", exception.exit());
-        fields.forEach((name, value) -> {
-            if (value == null || value.isBlank()) {
-                problems.add(name + ": blank");
-            }
-        });
-        if (exception.authorisedBy() != null && !exception.authorisedBy().isBlank()
-            && !AUTHORITY.matcher(exception.authorisedBy().strip()).matches()) {
-            problems.add("authorised by: neither an owner decision (N63) nor a design note's file (.md): "
-                + exception.authorisedBy());
-        }
-        if (exception.exit() != null && YEAR.matcher(exception.exit()).find()) {
-            problems.add("exit: a trigger, never a date: " + exception.exit());
-        }
+        problems.addAll(ArchitectureExceptions.problemsOf(exception.authorisedBy(), exception.reason(),
+            exception.exit()));
         if (!classes.contain(exception.origin()) || !classes.contain(exception.target())) {
             problems.add("names a class not in this build");
             return problems;
         }
         JavaClass origin = classes.get(exception.origin());
         JavaClass target = classes.get(exception.target());
+        if (!checked(exception.rule()).test(origin)) {
+            problems.add("not code " + exception.rule() + " checks: " + origin.getName());
+        }
         if (exception.rule() == Rule.D4) {
             if (!GENERIC_OBJECT_MODEL.contains(exception.target()) || !origin.isAssignableTo(exception.target())) {
                 problems.add("D4: the origin does not build on this model type");
             }
             return problems;
         }
-        if (crossedInto(origin, target).isEmpty() || inApi(target) || seamAllows(origin, target)) {
-            problems.add("not a violation of " + exception.rule() + ": it stays in a module or uses an API");
+        if (!violates(exception.rule(), origin, target)) {
+            problems.add("not a violation of " + exception.rule() + ": the rule would not report it");
         }
         boolean occurs = classes.stream().flatMap(c -> c.getDirectDependenciesFromSelf().stream())
             .anyMatch(d -> exception.covers(d.getOriginClass(), d.getTargetClass().getBaseComponentType()));
@@ -790,26 +834,6 @@ class ModuleBoundariesTest {
 
     private static boolean excepted(List<ExceptionEntry> exceptions, JavaClass origin, JavaClass target) {
         return exceptions.stream().anyMatch(e -> e.covers(origin, target));
-    }
-
-    /** D1, D2: each pair of another module's code, outside its API, its seams and the exceptions. */
-    private static ArchCondition<JavaClass> reachOtherModulesOnlyThroughApis(List<ExceptionEntry> exceptions) {
-        return pairs("reach other modules only through their APIs", (origin, target) ->
-            crossedInto(origin, target).isPresent() && !inApi(target) && !seamAllows(origin, target)
-                && !excepted(exceptions, origin, target));
-    }
-
-    /** S1: each pair of another module's new code, outside its API and the exceptions. */
-    private static ArchCondition<JavaClass> reachOtherModulesNewCodeOnlyThroughApis(List<ExceptionEntry> exceptions) {
-        return pairs("reach another module's new code only through its API", (origin, target) ->
-            crossedInto(origin, target).isPresent() && isNewCode(target) && !inApi(target)
-                && !seamAllows(origin, target) && !excepted(exceptions, origin, target));
-    }
-
-    /** D3, S2: each pair of any module's code, the exceptions aside: APIs do not count. */
-    private static ArchCondition<JavaClass> reachNoModule(List<ExceptionEntry> exceptions) {
-        return pairs("reach no module", (origin, target) ->
-            crossedInto(origin, target).isPresent() && !excepted(exceptions, origin, target));
     }
 
     /** D4: each class that builds on the generic object model, unless an exception covers it. */
