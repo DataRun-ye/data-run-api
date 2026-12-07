@@ -64,8 +64,13 @@ or deployment authority.
   made the single-submission read admin-only; submission review's scoped read
   replaces the remaining generic submission reads.
 - Go-live and held uploads (#42): the first slice, admin API only, shipped in
-  6.5.0. Next: an admin screen, a phone indicator, a closing time, and holding
-  data stored before a go-live existed.
+  6.5.0. Releasing and discarding held uploads moves to the activity's
+  reviewers, over v2, instead of an admin screen (owner, 2026-12-03, N55;
+  2026-12-06, N58(2): "releasing them can be the reviewer's for now"). The
+  held uploads themselves become part of the submission's own stream, a
+  direction for the journal's design note (N65; engineering direction, see
+  the submissions home). Still listed in #42: a phone indicator, a closing
+  time, and holding data stored before a go-live existed.
 - Server additions, scheduled by need rather than by the campaign: retire
   Reference entries instead of deleting them (the phone list serves active
   entries only); a per-field "allow Add new" setting next to
