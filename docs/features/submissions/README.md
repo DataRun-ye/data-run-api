@@ -35,8 +35,10 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
   revision keeps what is needed to understand its history at capture; history is never re-derived from today's
   context (N49's caution).
 - **The old analytics and the outbox never shape the core** (owner, 2026-12-06, N58(4); 2026-12-07, N63). They stay
-  until the owner is certain. If they need something the core doesn't have, they adapt or do without; they reach
-  the core through one adapter, `CurrentSubmissionReader` (code, `develop`).
+  until the owner is certain. If they need something the core doesn't have, they adapt or do without. The target is
+  that they reach the core only through one adapter, `CurrentSubmissionReader` (approved design; the adapter is code on
+  `develop`). Today the core still writes to them in two places, each a row of the [exit
+  register](../../agent-context/legacy-seams.md#exit-register).
 - **data-run-api evolves by versioning, strangling and timed cutovers;** the upcoming app is the first step before old
   contracts are cut over (owner, 2026-12-06).
 
