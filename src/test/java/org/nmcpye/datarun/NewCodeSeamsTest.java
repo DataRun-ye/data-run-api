@@ -31,6 +31,9 @@ import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionActor;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommandService;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
+import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionLock;
+import org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader;
 import org.nmcpye.datarun.jpa.datatemplate.CanonicalElement;
 import org.nmcpye.datarun.jpa.datatemplate.DataType;
 import org.nmcpye.datarun.jpa.datatemplate.SemanticType;
@@ -72,6 +75,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
@@ -329,6 +333,10 @@ class NewCodeSeamsTest {
             "list entries' ids by the uid or id a stored value names them by (feed contract 4)"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/", Set.of("data_submission"), BUILT,
             "the journal copies the stored row it records; heads are read from the journal alone"),
+        new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/ItemReader.java",
+            Set.of("data_template", "data_template_version", "activity", "org_unit", "assignment"), BUILT,
+            "the journal's legacy edge: the rows the uids of schema-0 items and the identity record's form uid name, "
+                + "turned into ids in the same statements, until R2 converts every item"),
         new SqlSeam("org/nmcpye/datarun/jpa/datasubmission/revision/AssignmentRevisionReader.java",
             Set.of("assignment"), BUILT,
             "the assignment guard's question, asked by the assignment's id: the uid revisions store it by, in the same "
@@ -379,12 +387,35 @@ class NewCodeSeamsTest {
         edge(NORMALIZED + "jdbc.ByUidOrId",
             "reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id",
             "reads uid"),
+        edge(ROOT + ".jpa.datasubmission.revision.ItemReader",
+            "the journal's legacy edge: its statements turn the uids schema-0 items store (form version and "
+                + "placement) and the identity record's form uid into ids, until R2 converts every item; and it finds "
+                + "a submission's id by the phones' uid, for the one lookup only the edges may make (G3)",
+            "sql uid", "sql template_uid", "sql template_version_uid", "sql activity_uid", "sql org_unit_uid",
+            "sql assignment_uid", "idOfClientUid(clientUid)", "reads clientUid"),
+        edge(ROOT + ".jpa.datasubmission.revision.SubmissionJournal",
+            "the lookup by the phones' uid takes it, for the edges G3 names only, and returns no uid",
+            "submissionByClientUid(clientUid)"),
         edge(ROOT + ".jpa.datasubmission.revision.AssignmentRevisionReader",
             "asked by the assignment's id, its one statement turns the id into the uid revisions store the assignment "
                 + "by, and compares; the uid leaves no statement",
             "sql uid", "sql assignment_uid")
         // Breaches, new code that keys by uid until a named change removes it: none now.
     );
+
+    /**
+     * (G3) Who may look a submission up by the uid an installed phone names it by
+     * ({@link SubmissionJournal#submissionByClientUid}). The design and its history use ids, never uids (owner): the
+     * phones' uid is an edge concern, kept on the identity record for matching re-sends. So only the edges that receive
+     * it may ask, each named with its reason; nothing the journal returns carries it.
+     */
+    static final List<ClientUidCaller> CLIENT_UID_CALLERS = List.of(
+        new ClientUidCaller(CurrentSubmissionReader.class,
+            "the old analytics' adapter: the outbox names the submission by the phones' uid and the old analytics key "
+                + "by it, until they retire (exit register)"),
+        new ClientUidCaller(SubmissionLock.class,
+            "the v1 upload edge's uid matching: an upload names its submission by the phones' uid, and the write path "
+                + "matches it under the submission lock; through the journal from R1"));
 
     // =================================================================================================================
     // 3. The rules, built from their predicates so that the fixtures below can show each failing
@@ -416,6 +447,15 @@ class NewCodeSeamsTest {
             .should(dependOnGuardedCodeOnlyAsListed(Set.of(SYSTEM_OF_RECORD, TRANSITIONAL), true))
             .because("systems of record and the outbox are reached through one named seam each, never through their "
                 + "entities, tables, repositories or generic services (rule b)");
+    }
+
+    /** (G3) Only the named edges look a submission up by the phones' uid. */
+    static ArchRule onlyTheEdgesLookUpASubmissionByTheClientsUid(List<ClientUidCaller> callers) {
+        return noClasses().that(not(belongToAnyOf(callers.stream().map(ClientUidCaller::caller)
+                .toArray(Class<?>[]::new))))
+            .should().callMethod(SubmissionJournal.class, "submissionByClientUid", String.class)
+            .because("the phones' uid for a submission is an edge concern: only the edges that receive it ask by it, "
+                + "and everything else keys by id (G3)");
     }
 
     /** (c) New code takes no dependency on client contracts. */
@@ -611,6 +651,12 @@ class NewCodeSeamsTest {
             .map(UidFinding::toString).sorted().toList();
         assertThat(unlisted).as("uids in new code or outbox.processing that UID_USES does not list: key by id, or "
             + "list an edge adapter or a breach with its reason (G2)").isEmpty();
+    }
+
+    @Test
+    void onlyTheEdgesLookASubmissionUpByTheClientsUid() {
+        onlyTheEdgesLookUpASubmissionByTheClientsUid(CLIENT_UID_CALLERS).check(MAIN);
+        assertThat(CLIENT_UID_CALLERS).allSatisfy(caller -> assertThat(caller.why()).isNotBlank());
     }
 
     // The tests: the table and the allowlist.
@@ -850,7 +896,27 @@ class NewCodeSeamsTest {
             .as("a camelCase uid key read by its name").extracting(UidFinding::member).containsExactly("reads teamUid");
     }
 
+    /** (G3) A caller the list does not name fails; the named edges do not. */
+    @Test
+    void theClientUidRuleCatchesAnotherCaller() {
+        JavaClasses classes = new ClassFileImporter().importClasses(ClientUidLeak.class, SubmissionJournal.class);
+        assertThat(details(onlyTheEdgesLookUpASubmissionByTheClientsUid(CLIENT_UID_CALLERS), classes))
+            .singleElement().satisfies(line -> assertThat(line).contains("ClientUidLeak")
+                .contains("SubmissionJournal.submissionByClientUid"));
+        assertThat(details(onlyTheEdgesLookUpASubmissionByTheClientsUid(
+            List.of(new ClientUidCaller(ClientUidLeak.class, "named, for this test"))), classes)).isEmpty();
+    }
+
     // Fixtures for the tests above.
+
+    /** Stands for code that is not an edge and looks a submission up by the phones' uid. */
+    @SuppressWarnings("unused")
+    static final class ClientUidLeak {
+        Object find(SubmissionJournal journal, String clientUid) {
+            return journal.submissionByClientUid(clientUid);
+        }
+    }
+
 
     /** Stands for new code holding a uid: one of each kind. */
     @SuppressWarnings("unused")
@@ -890,6 +956,10 @@ class NewCodeSeamsTest {
     }
 
     // The table's and the allowlist's mechanics.
+
+    /** (G3) A class that may look a submission up by the phones' uid, and why. */
+    record ClientUidCaller(Class<?> caller, String why) {
+    }
 
     /** (G2) A uid in new code, by its class and member. */
     record UidFinding(String owner, String member) {
