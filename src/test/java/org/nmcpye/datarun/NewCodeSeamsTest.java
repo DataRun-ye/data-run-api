@@ -12,9 +12,11 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.ArchitectureExceptions.Authority;
+import org.nmcpye.datarun.ArchitectureExceptions.Event;
+import org.nmcpye.datarun.ArchitectureExceptions.Exit;
 import org.nmcpye.datarun.common.BaseMapper;
 import org.nmcpye.datarun.common.EntitySaveSummaryVM;
-import org.nmcpye.datarun.common.JpaIdentifiableOperationVm;
 import org.nmcpye.datarun.common.LatinDigits;
 import org.nmcpye.datarun.common.exceptions.DatabaseFailures;
 import org.nmcpye.datarun.common.exceptions.ErrorCodeException;
@@ -77,6 +79,8 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPac
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.nmcpye.datarun.ArchitectureExceptions.designNote;
+import static org.nmcpye.datarun.ArchitectureExceptions.event;
 import static org.nmcpye.datarun.NewCodeSeamsTest.Kind.CLIENT_CONTRACT;
 import static org.nmcpye.datarun.NewCodeSeamsTest.Kind.NEUTRAL;
 import static org.nmcpye.datarun.NewCodeSeamsTest.Kind.NEW_CODE;
@@ -91,7 +95,8 @@ import static org.nmcpye.datarun.NewCodeSeamsTest.Kind.TRANSITIONAL;
  * <p>Read and extend it in order. <b>1. The classification table</b> gives every main class exactly one kind: the
  * most specific row that matches it. <b>2. The allowlist</b> names the seams new code may use. <b>3. The rules</b>
  * check new code against both. A change to the map is a row, a seam or an exception, each with its reason. Nothing is
- * frozen: an exception names its class and dependency, and the test fails once it no longer occurs.</p>
+ * frozen: an exception names its class and dependency, the tracked file that authorised it and its exit, typed as
+ * {@link ModuleBoundariesTest}'s are ({@link ArchitectureExceptions}), and the test fails once it no longer occurs.</p>
  * <ul>
  *   <li>(a) Retiring derived structures: no dependency from new code, and none from them to new code, so a legacy
  *       output's failure never aborts new work, and delays it by at most one retry. Code that stays depends on them
@@ -192,7 +197,7 @@ class NewCodeSeamsTest {
         row("jpa.migration..", SYSTEM_OF_RECORD, "the team form grant migration"),
         row("security..", SYSTEM_OF_RECORD, "the principal and the access snapshot built for each request"),
         row("userdetail..", SYSTEM_OF_RECORD, "form access in the access snapshot"),
-        row("service..", SYSTEM_OF_RECORD, "account mail"),
+        row("service..", SYSTEM_OF_RECORD, "an account exception, EmailAlreadyUsedException"),
         row("jpa.common..", SYSTEM_OF_RECORD, "generic entity bases, services and repositories"),
         row("jpa.auditing..", SYSTEM_OF_RECORD, "entity audit events"),
         row("common", SYSTEM_OF_RECORD, "generic identifiable objects and their services"),
@@ -209,11 +214,9 @@ class NewCodeSeamsTest {
         row("jpa.datatemplate.dto..", CLIENT_CONTRACT, "v1 form template payloads"),
         row("jpa.datatemplate.mapper..", CLIENT_CONTRACT, "v1 form template mapping"),
         row("jpa.user.dto..", CLIENT_CONTRACT, "v1 account payloads"),
-        row("jpa.user.mapper..", CLIENT_CONTRACT, "v1 account mapping"),
         row("jpa.userrefreshtoken.dto..", CLIENT_CONTRACT, "v1 refresh payloads"),
         row("service.dto..", CLIENT_CONTRACT, "v1 account payloads"),
         row(EntitySaveSummaryVM.class, CLIENT_CONTRACT, "the upload summary phones read"),
-        row(JpaIdentifiableOperationVm.class, CLIENT_CONTRACT, "a v1 generic write answer"),
         row(BaseMapper.class, CLIENT_CONTRACT, "the base of the v1 mappers"),
         row(BaseDto.class, CLIENT_CONTRACT, "the base of the v1 payloads"),
         row(ErrorCodeException.class, CLIENT_CONTRACT, "carries a v1 error code"),
@@ -282,23 +285,28 @@ class NewCodeSeamsTest {
                 + "changes come from), DeferredWork (an output's work behind the live changes) and ChangeBacklog (the "
                 + "changes recorded and not yet processed); never the outbox's table, rows or services"));
 
-    /**
-     * Code that stays and still depends on retiring code: each by its class and the class it depends on (nested
-     * classes included on both sides), with why. Only that dependency is exempt, and the test fails once it no longer
-     * occurs.
-     */
-    static final List<Leftover> LEFTOVERS = List.of(
-        new Leftover(OutboxClaimServiceImpl.class, EtlProperties.class,
-            "reads its claim lease from the ETL's properties, until the claim loop leaves etl"),
-        new Leftover(OutboxProcessingServiceImpl.class, EtlRunService.class,
-            "counts outcomes on the ETL's run, until the claim loop leaves etl"),
-        new Leftover(DataTemplateInstanceServiceImpl.class, TemplateElementGeneratorService.class,
-            "publishing a form version writes canonical_element in the same call, until canonical_element goes"));
+    /** Where the leftovers and the breaches are recorded. */
+    private static final Authority LEGACY_SEAMS_EXCEPTIONS =
+        designNote("docs/agent-context/legacy-seams.md#exceptions");
 
     /**
-     * Breaches by new code that are listed until a named change removes them, each by its class (nested classes
-     * included) and the class it depends on. A listed breach must still occur, so the list only shrinks; none is
-     * listed now.
+     * Code that stays and still depends on retiring code: each by its class and the class it depends on (nested
+     * classes included on both sides), what authorised it, why, and its exit ({@link ArchitectureExceptions}). Only
+     * that dependency is exempt, and the test fails once it no longer occurs.
+     */
+    static final List<Leftover> LEFTOVERS = List.of(
+        new Leftover(OutboxClaimServiceImpl.class, EtlProperties.class, LEGACY_SEAMS_EXCEPTIONS,
+            "reads its claim lease from the ETL's properties", event(Event.THE_CLAIM_LOOP_LEAVES_ETL)),
+        new Leftover(OutboxProcessingServiceImpl.class, EtlRunService.class, LEGACY_SEAMS_EXCEPTIONS,
+            "counts outcomes on the ETL's run", event(Event.THE_CLAIM_LOOP_LEAVES_ETL)),
+        new Leftover(DataTemplateInstanceServiceImpl.class, TemplateElementGeneratorService.class,
+            LEGACY_SEAMS_EXCEPTIONS, "publishing a form version writes canonical_element in the same call",
+            event(Event.THE_OLD_ANALYTICS_RETIRE)));
+
+    /**
+     * Breaches by new code, each by its class (nested classes included) and the class it depends on, what authorised
+     * it, why, and its exit ({@link ArchitectureExceptions}). A listed breach must still occur, so the list only
+     * shrinks; none is listed now.
      */
     static final List<Breach> BREACHES = List.of();
 
@@ -342,8 +350,8 @@ class NewCodeSeamsTest {
      * field or record component by name, a parameter as {@code method(name)} ({@code new(name)} for a constructor), a
      * call as {@code calls Type.method}, an SQL column as {@code sql column}, a column or JSON key read by its name (a
      * literal that is only that name) as {@code reads name}. An {@code EDGE} use is an adapter that
-     * turns stored uids into ids; a {@code BREACH} keys by uid today and goes when that code changes. Each must still
-     * occur, so the list only shrinks.
+     * turns stored uids into ids; a {@code BREACH} keys by uid today, an exception with what authorised it and its exit
+     * ({@link ArchitectureExceptions}). Each must still occur, so the list only shrinks.
      */
     static final List<UidUse> UID_USES = uses(
         // Edge adapters: stored references are uids, written for phones; these turn them into ids.
@@ -662,7 +670,8 @@ class NewCodeSeamsTest {
             assertThat(STAYS.test(MAIN.get(leftover.origin()))).as(pair + ": the class stays").isTrue();
             assertThat(kindOf(MAIN.get(leftover.dependency()))).as(pair + ": the dependency retires")
                 .contains(RETIRING);
-            assertThat(leftover.why()).as(pair).isNotBlank();
+            assertThat(ArchitectureExceptions.problemsOf(leftover.authorisedBy(), leftover.why(), leftover.exit()))
+                .as(pair).isEmpty();
             assertThat(occurs(leftover.origin().getName(), leftover.dependency().getName()))
                 .as(pair + " no longer occurs: remove the leftover").isTrue();
         }
@@ -672,7 +681,8 @@ class NewCodeSeamsTest {
     @Test
     void everyBreachStillOccurs() {
         for (Breach breach : BREACHES) {
-            assertThat(breach.why()).as(breach.origin()).isNotBlank();
+            assertThat(ArchitectureExceptions.problemsOf(breach.authorisedBy(), breach.why(), breach.exit()))
+                .as(breach.origin()).isEmpty();
             assertThat(kindOf(MAIN.get(breach.dependency())).orElse(null)).as(breach.dependency())
                 .isIn(RETIRING, TRANSITIONAL, SYSTEM_OF_RECORD, CLIENT_CONTRACT);
             assertThat(MAIN.contain(breach.origin())).as(breach.origin() + " is not in this build: remove the breach")
@@ -692,6 +702,10 @@ class NewCodeSeamsTest {
             .as("uid uses listed twice").isEqualTo(UID_USES.size());
         for (UidUse use : UID_USES) {
             assertThat(use.why()).as(use.owner() + " " + use.member()).isNotBlank();
+            if (use.verdict() == UidVerdict.BREACH) {
+                assertThat(ArchitectureExceptions.problemsOf(use.authorisedBy(), use.why(), use.exit()))
+                    .as(use.owner() + " " + use.member()).isEmpty();
+            }
             assertThat(findings.stream().anyMatch(use::covers))
                 .as(use.owner() + " " + use.member() + " no longer occurs: remove it").isTrue();
         }
@@ -710,7 +724,8 @@ class NewCodeSeamsTest {
             .isNotEmpty().allSatisfy(line -> assertThat(line).contains("TallCanonicalJdbcRepository"));
         assertThat(details(retiringCodeDependsOnNoNewCode(belongToAnyOf(EtlLeak.class), ofKind(NEW_CODE)), classes))
             .isNotEmpty().allSatisfy(line -> assertThat(line).contains("DictionaryPublisher"));
-        List<Leftover> listed = List.of(new Leftover(StayingLeak.class, EtlProperties.class, "listed, for this test"));
+        List<Leftover> listed = List.of(new Leftover(StayingLeak.class, EtlProperties.class, LEGACY_SEAMS_EXCEPTIONS,
+            "listed, for this test", event(Event.THE_CLAIM_LOOP_LEAVES_ETL)));
         assertThat(details(codeThatStaysDependsOnRetiringCodeOnlyAsListed(belongToAnyOf(StayingLeak.class), listed),
             classes))
             .as("a leftover exempts its listed dependency only")
@@ -903,8 +918,8 @@ class NewCodeSeamsTest {
     /** (G2) Whether a listed uid use is an edge adapter's translation or a breach. */
     enum UidVerdict { EDGE, BREACH }
 
-    /** (G2) A listed uid use: its class, member, verdict and why. */
-    record UidUse(String owner, String member, UidVerdict verdict, String why) {
+    /** (G2) A listed uid use: its class, member, verdict and why; a breach also what authorised it and its exit. */
+    record UidUse(String owner, String member, UidVerdict verdict, Authority authorisedBy, String why, Exit exit) {
 
         boolean covers(UidFinding finding) {
             return finding.owner().equals(owner) && finding.member().equals(member);
@@ -912,11 +927,13 @@ class NewCodeSeamsTest {
     }
 
     private static List<UidUse> edge(String owner, String why, String... members) {
-        return Stream.of(members).map(member -> new UidUse(owner, member, UidVerdict.EDGE, why)).toList();
+        return Stream.of(members).map(member -> new UidUse(owner, member, UidVerdict.EDGE, null, why, null)).toList();
     }
 
-    private static List<UidUse> breach(String owner, String why, String... members) {
-        return Stream.of(members).map(member -> new UidUse(owner, member, UidVerdict.BREACH, why)).toList();
+    private static List<UidUse> breach(String owner, Authority authorisedBy, String why, Exit exit,
+                                       String... members) {
+        return Stream.of(members).map(member -> new UidUse(owner, member, UidVerdict.BREACH, authorisedBy, why, exit))
+            .toList();
     }
 
     @SafeVarargs
@@ -981,16 +998,19 @@ class NewCodeSeamsTest {
         }
     }
 
-    /** A neutral or transitional class that still depends on retiring code, and on what. */
-    record Leftover(Class<?> origin, Class<?> dependency, String why) {
+    /** A class that stays and still depends on retiring code: on what, what authorised it, why, and its exit. */
+    record Leftover(Class<?> origin, Class<?> dependency, Authority authorisedBy, String why, Exit exit) {
 
         boolean covers(JavaClass from, JavaClass target) {
             return isOrNestedIn(from, origin.getName()) && isOrNestedIn(target, dependency.getName());
         }
     }
 
-    /** A listed breach: new code in this class (nested classes included) depends on that class, and why. */
-    record Breach(String origin, String dependency, String why) {
+    /**
+     * A listed breach: new code in this class (nested classes included) depends on that class; what authorised it, why,
+     * and its exit.
+     */
+    record Breach(String origin, String dependency, Authority authorisedBy, String why, Exit exit) {
 
         boolean covers(JavaClass from, JavaClass target) {
             return isOrNestedIn(from, origin) && isOrNestedIn(target, dependency);

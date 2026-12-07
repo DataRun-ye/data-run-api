@@ -29,6 +29,12 @@ Core rules:
   (`docs/agent-context/active-production-interface.md`).
 - Remove or replace a superseded owner when the current slice proves it safe;
   do not add another compatibility layer merely to avoid understanding it.
+- The debt store, `src/test/resources/archunit-debt/`, is architectural debt,
+  never design. Never add a line to it: nothing authorises one. An agent never
+  adds an exception on its own: when a change needs one, it stops and reports.
+  A reviewed design note or decision under `docs/` may authorise an exception
+  entry, with its exit, and never a debt line
+  (`docs/agent-context/module-map.md`).
 - For cross-repository work, keep server truth here, mobile truth in
   `data-run-mobile`, and mutable shared status in one linked GitHub parent
   issue. Commit and review each repository separately.
@@ -39,6 +45,7 @@ Documentation roles:
 - Focused context documents contain current technical evidence and contracts.
 - `current-work.md` contains only accepted open work.
 - `completed-work.md` is a compact historical index, never runtime authority.
+- `module-map.md` names each class's module and what each module offers the others.
 - `docs/features/<name>/` holds one feature's design: its glossary (`CONTEXT.md`),
   decisions (`adr/`), specification and dated research. Use the glossary's words in
   that feature's new code and docs; its research is evidence, not authority.
