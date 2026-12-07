@@ -19,12 +19,17 @@ import org.nmcpye.datarun.ArchitectureExceptions.ReadinessStep;
 import org.nmcpye.datarun.NewCodeSeamsTest.Kind;
 import org.nmcpye.datarun.common.AuditableObject;
 import org.nmcpye.datarun.common.BaseMapper;
+import org.nmcpye.datarun.common.DefaultIdentifiableObjectService;
 import org.nmcpye.datarun.common.EntitySaveSummaryVM;
 import org.nmcpye.datarun.common.IdentifiableObject;
 import org.nmcpye.datarun.common.IdentifiableObjectRepository;
 import org.nmcpye.datarun.common.IdentifiableObjectService;
+import org.nmcpye.datarun.common.IdScheme;
 import org.nmcpye.datarun.common.LatinDigits;
+import org.nmcpye.datarun.common.NameableObject;
 import org.nmcpye.datarun.common.SoftDeleteObject;
+import org.nmcpye.datarun.common.SoftDeleteService;
+import org.nmcpye.datarun.common.WithIdentifierEntity;
 import org.nmcpye.datarun.common.exceptions.DatabaseFailures;
 import org.nmcpye.datarun.common.exceptions.ErrorCodeException;
 import org.nmcpye.datarun.common.exceptions.FailureShape;
@@ -34,6 +39,7 @@ import org.nmcpye.datarun.common.uidgenerate.CodeGenerator;
 import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
 import org.nmcpye.datarun.jpa.accessfilter.AccessFilter;
 import org.nmcpye.datarun.jpa.common.BaseJpaIdentifiableRepository;
+import org.nmcpye.datarun.jpa.common.BaseJpaIdentifiableRepositoryImpl;
 import org.nmcpye.datarun.jpa.common.DefaultJpaIdentifiableService;
 import org.nmcpye.datarun.jpa.common.DefaultJpaSoftDeleteService;
 import org.nmcpye.datarun.jpa.common.JpaIdentifiableObject;
@@ -292,15 +298,18 @@ class ModuleBoundariesTest {
 
     /**
      * The generic object model: the bases the inherited entities, repositories, services, access filters, generic
-     * routes and v1 mappers build on. D4 records the classes outside it that build on it, and no new class may join
-     * them: debt grows inside a module this way, where no cross-module rule sees it.
+     * routes and v1 mappers build on, every one of them, from the root {@code WithIdentifierEntity} down. D4 records
+     * every other class that builds on it, the generic base's own included, and no new class may join them: debt grows
+     * inside a module this way, where no cross-module rule sees it.
      */
     static final List<Class<?>> GENERIC_OBJECT_MODEL = List.of(
-        IdentifiableObject.class, AuditableObject.class, SoftDeleteObject.class,
+        WithIdentifierEntity.class, AuditableObject.class, IdentifiableObject.class, NameableObject.class,
+        SoftDeleteObject.class,
         JpaIdentifiableObject.class, TranslatableIdentifiable.class, JpaSoftDeleteObject.class,
-        IdentifiableObjectService.class, JpaIdentifiableObjectService.class,
-        DefaultJpaIdentifiableService.class, DefaultJpaSoftDeleteService.class,
+        IdentifiableObjectService.class, SoftDeleteService.class, DefaultIdentifiableObjectService.class,
+        JpaIdentifiableObjectService.class, DefaultJpaIdentifiableService.class, DefaultJpaSoftDeleteService.class,
         IdentifiableObjectRepository.class, JpaIdentifiableRepository.class, BaseJpaIdentifiableRepository.class,
+        BaseJpaIdentifiableRepositoryImpl.class,
         AccessFilter.class,
         BaseReadResource.class, BaseReadWriteResource.class, JpaBaseResource.class,
         BaseMapper.class, BaseDto.class);
@@ -376,9 +385,9 @@ class ModuleBoundariesTest {
     static final DescribedPredicate<JavaClass> GENERIC_BASE_CODE = DescribedPredicate.describe(
         "the generic base", c -> moduleOf(c).filter(m -> m == GENERIC_BASE).isPresent());
 
-    /** D4: every class but the generic base's and the model's own bases. */
+    /** D4: every class but the model's own types, the generic base's other classes included. */
     static final DescribedPredicate<JavaClass> OUTSIDE_THE_GENERIC_OBJECT_MODEL = DescribedPredicate.describe(
-        "classes outside the generic object model", c -> moduleOf(c).filter(m -> m != GENERIC_BASE).isPresent()
+        "classes outside the generic object model", c -> moduleOf(c).isPresent()
             && GENERIC_OBJECT_MODEL.stream().noneMatch(model -> topLevel(c).equals(model.getName())));
 
     /** S1. */
@@ -626,6 +635,10 @@ class ModuleBoundariesTest {
             .containsExactly(from + DictionaryPublisher.class.getName());
         assertThat(details(rule(Rule.D4, belongToAnyOf(ModelLeak.class), exceptions), classes))
             .containsExactly(ModuleBoundariesTest.class.getName() + " builds on the generic object model");
+        assertThat(OUTSIDE_THE_GENERIC_OBJECT_MODEL.test(MAIN.get(IdScheme.class)))
+            .as("D4 checks the generic base's own classes").isTrue();
+        assertThat(GENERIC_OBJECT_MODEL).as("D4 leaves the model's own types out")
+            .noneMatch(model -> OUTSIDE_THE_GENERIC_OBJECT_MODEL.test(MAIN.get(model)));
 
         assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class, null, " ", null),
             classes)).containsExactly("authorised by: missing", "reason: blank", "exit: missing");

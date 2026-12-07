@@ -56,6 +56,10 @@ repositories, v1's query language on every list, and entities as wire payloads. 
 the modules and the classes that build on it, as debt. Each concept lifts that behaviour out when it leaves the model,
 in its own step.
 
+The model's own types are listed in the test (`GENERIC_OBJECT_MODEL`): every base from the root,
+`WithIdentifierEntity`, down to the generic routes and the v1 mappers. D4 checks every other class, the generic base's
+own included, so a new class on the model fails wherever it sits, the model's own packages too.
+
 ## The Rules
 
 [`ModuleBoundariesTest`](../../src/test/java/org/nmcpye/datarun/ModuleBoundariesTest.java) holds the map and the
@@ -68,7 +72,7 @@ it opens to some new code only is open from there alone.
 | **D1** Modules reach each other only through their APIs | the concept modules' legacy code (not new code, not the web edge, not shared) | debt | 254 pairs |
 | **D2** The web edge reaches modules only through their APIs | the edge's legacy code: v1 controllers and client contracts | debt | 120 pairs |
 | **D3** The generic base reaches no module | the generic base | debt | 35 pairs |
-| **D4** No class builds on the generic object model | every class outside it: no new entity, repository, service, access filter, generic route or v1 mapper on the model's bases | debt | 105 classes |
+| **D4** No class builds on the generic object model | every class but the model's own types, the generic base's other classes included: no new entity, repository, service, access filter, generic route or v1 mapper on the model's bases, and no new base beside them | debt | 105 classes |
 | **S1** New code reaches another module's new code only through its API | new code as `NewCodeSeamsTest` classifies it, v2 included | strict | 0 |
 | **S2** Shared infrastructure reaches no module, the composition root aside | shared infrastructure, `config..` aside | strict | 0 |
 | **S3** Every class has one module that agrees with its kind; every API row, exception and the composition root names something that occurs; every exception is complete, with a tracked authority and a typed exit, and is a pair its rule would report | the tables | strict | — |
