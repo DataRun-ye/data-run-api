@@ -54,7 +54,9 @@ A revision, one per version, records only (approved design):
   under, which may be empty. No team: it is read from the assignment, since a used assignment keeps its team, org unit
   and activity (`E1124`, code since 6.5.9);
 - the actor, the user acted for, the free-text reason, and when it was recorded (code);
-- the phone's capture times, as stored today (code).
+- when it was entered: the start and end times the phone recorded, as the phone sends them (approved design). Today
+  they are stored on `data_submission` only, not on revisions (code:
+  [`StoredSubmissionJdbcReader.java:31-33`](../../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java#L31-L33)).
 
 Nothing else: minimal by default. Today's revisions also copy the submission's other uids, codes and labels (code,
 6.5.6). From R1, revisions record A3's placement and no team copy; revisions already stored stay as written.
@@ -62,6 +64,14 @@ Nothing else: minimal by default. Today's revisions also copy the submission's o
 The identity record keeps the id, the client's uid, the form and the creation time (approved design). The uid is an
 alias for installed phones only, retired with them (owner, 2026-11-24, N6). Whether the activity belongs there too is
 the spike's question: search was fast only with it there (measured, step M).
+
+**The creator's home is open for R1's design note,** leaning towards the identity record, beside the other facts fixed
+at creation (engineering). Revision 0 can't supply it: a baseline names no user (code: its actor is the system,
+`MIGRATION`,
+[`20261124-submission-revision-baseline.xml:35`](../../../src/main/resources/config/liquibase/changelog/data_submission/20261124-submission-revision-baseline.xml#L35)),
+and a split-off keeps its source's creator ([submission review's glossary](../submission-review/CONTEXT.md), creator)
+while its revision 0 names who split it. Search filters by creator (owner, 2026-12-03, N52). Today the creator is
+stored on `data_submission` by user id, `created_by_user_id` (code, 6.5.10).
 
 ## The format
 

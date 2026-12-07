@@ -39,8 +39,9 @@ submission id.
 
 **Current state**:
 A submission's state now: the full state its head recorded (the values, the form version, the placement, its
-progress status, whether it is deleted). What no write changes after creation (the form, entry times, creation time,
-creator) is not current state: it stays on the identity record.
+progress status, whether it is deleted). What no write changes after creation (the form, the creation time, the
+creator, when it was entered) is not current state; where each is kept is in [What a revision
+records](README.md#what-a-revision-records).
 _Avoid_: the row, for `data_submission`'s state columns: a copy kept while the journal is not yet the only write target
 
 **Baseline**:
@@ -60,7 +61,8 @@ changing request.
 **Identity record** (proposed):
 What `data_submission` shrinks to once the journal is the only truth: the facts fixed at creation. The approved design
 names the id, the client's uid, the form and the creation time; whether the activity belongs there too is the
-spike's question. The old readers read these facts today as `SubmissionRecord`.
+spike's question, and the creator's home is open for R1's design note, leaning here
+([README](README.md#what-a-revision-records)). The old readers read these facts today as `SubmissionRecord`.
 _Avoid_: record alone (the lists feature's word, and the feed's), the row
 
 **Subject**:
