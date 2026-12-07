@@ -71,7 +71,7 @@ public final class JournalFixture {
                 INSERT INTO activity (id, uid, name, project_id, disabled, created_by)
                 VALUES (:id, :uid, 'journal test activity', :project, false, :by)""",
                 Map.of("id", activityId, "uid", uid("activity"), "project", id("project"), "by", by()));
-            for (String[] place : List.of(new String[]{orgUnitId, "orgunit"}, new String[]{otherOrgUnitId, "orgunit2"})) {
+            for (String[] place : List.of(new String[]{orgUnitId, "ou"}, new String[]{otherOrgUnitId, "ou2"})) {
                 update("""
                     INSERT INTO org_unit (id, uid, code, name, path, parent_id, created_by)
                     VALUES (:id, :uid, :uid, 'a village', ',' || :uid, NULL, :by)""",
@@ -136,7 +136,7 @@ public final class JournalFixture {
             new MapSqlParameterSource().addValue("id", id).addValue("uid", clientUid(name))
                 .addValue("form", uid("form")).addValue("version", uid("version"))
                 .addValue("assignment", uid("assign")).addValue("activity", uid("activity"))
-                .addValue("team", uid("team")).addValue("orgUnit", uid("orgunit"))
+                .addValue("team", uid("team")).addValue("orgUnit", uid("ou"))
                 .addValue("document", document).addValue("by", by())));
         return id;
     }
