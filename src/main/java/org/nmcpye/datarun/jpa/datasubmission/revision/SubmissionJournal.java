@@ -1,6 +1,6 @@
 package org.nmcpye.datarun.jpa.datasubmission.revision;
 
-import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +29,16 @@ import java.util.Set;
  * <p>Read-only reads open no transaction of their own, so they read in the caller's.</p>
  */
 @Component
-@RequiredArgsConstructor
 public class SubmissionJournal {
 
     private final ItemReader items;
     private final RowChangeRecorder rowChanges;
+
+    /** The journal, read and written through this template, in its caller's transaction. */
+    public SubmissionJournal(NamedParameterJdbcTemplate jdbc) {
+        this.items = new ItemReader(jdbc);
+        this.rowChanges = new RowChangeRecorder(jdbc);
+    }
 
     // ================================================================================================================
     // The API's types

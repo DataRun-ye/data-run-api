@@ -6,8 +6,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.nmcpye.datarun.common.exceptions.FailureShape;
 import org.nmcpye.datarun.config.activation.ActivationSwitches;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader.Revision;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -63,13 +64,13 @@ import static org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictComparison.
 @RequiredArgsConstructor
 public class ConflictDetection {
 
-    private static final Set<String> SERVER_SIDE_COMMANDS =
-        Set.of("EDIT", "MOVE", "SPLIT", "DELETE", "RESTORE", "ADMIN_DELETE");
-    private static final Set<String> UPLOAD_COMMANDS = Set.of("UPLOAD", "LEGACY_UPLOAD");
+    private static final Set<Command> SERVER_SIDE_COMMANDS =
+        Set.of(Command.EDIT, Command.MOVE, Command.SPLIT, Command.DELETE, Command.RESTORE, Command.ADMIN_DELETE);
+    private static final Set<Command> UPLOAD_COMMANDS = Set.of(Command.UPLOAD, Command.LEGACY_UPLOAD);
     private static final String SAVEPOINT = "conflict_detection";
 
     private final ActivationSwitches switches;
-    private final SubmissionRevisionReader journal;
+    private final SubmissionJournal journal;
     private final ConflictStore conflicts;
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -114,7 +115,7 @@ public class ConflictDetection {
     /**
      * What the decision reads of the journal and of the uploader's conflicts on the submission, as plain values.
      *
-     * @param revisions       the submission's revisions, oldest first
+     * @param revisions       the submission's accepted revisions, oldest first, each with its state
      * @param plainAccepts    the versions plain accepts of the uploader's copies made
      * @param openCopy        the copy of the uploader's open conflict, as stored text, if one is open
      * @param lastDecidedCopy the copy of the uploader's conflict decided last, as stored text, if any
@@ -126,12 +127,15 @@ public class ConflictDetection {
     private ConflictCheck.Analysis analyse(Context context) {
         String submissionId = context.stored().submissionId();
         String uploader = context.uploaderUserId();
+        List<Revision> revisions = journal.revisions(submissionId);
         Facts facts = new Facts(
-            journal.revisions(submissionId),
+            revisions,
             conflicts.plainlyAcceptedVersions(submissionId, uploader),
             conflicts.findOpen(submissionId, uploader).map(ConflictStore.OpenConflict::phoneCopy),
             conflicts.lastDecidedCopy(submissionId, uploader));
-        return analysis(context, facts, version -> ComparedState.of(journal.stateAt(submissionId, version)));
+        Map<Long, Revision> byVersion = new HashMap<>();
+        revisions.forEach(revision -> byVersion.put(revision.version(), revision));
+        return analysis(context, facts, version -> ComparedState.of(byVersion.get(version).state()));
     }
 
     /**
@@ -171,7 +175,7 @@ public class ConflictDetection {
                 || noBase && revision.version() == after && isDeletedBaseline(revision);
         }
         boolean moved = revisions.stream()
-            .anyMatch(revision -> revision.version() > after && "MOVE".equals(revision.command()));
+            .anyMatch(revision -> revision.version() > after && revision.command() == Command.MOVE);
 
         PhoneCopy copy = context.copy();
         ConflictCheck.OpenCopy openCopy = facts.openCopy()
@@ -188,12 +192,12 @@ public class ConflictDetection {
 
     /** The uploader's own revisions: each leaves the state equal to what they last sent. */
     private static boolean isBaseOf(Revision revision, String uploader, boolean creator, Set<Long> plainAccepts) {
-        String command = revision.command();
-        return UPLOAD_COMMANDS.contains(command) && uploader.equals(revision.actorUserId())
-            || "HELD_RELEASE".equals(command) && uploader.equals(revision.onBehalfOfUserId())
-            || "CONFLICT_ACCEPT".equals(command) && uploader.equals(revision.onBehalfOfUserId())
+        Command command = revision.command();
+        return UPLOAD_COMMANDS.contains(command) && uploader.equals(revision.attribution().actorUserId())
+            || command == Command.HELD_RELEASE && uploader.equals(revision.attribution().onBehalfOfUserId())
+            || command == Command.CONFLICT_ACCEPT && uploader.equals(revision.attribution().onBehalfOfUserId())
                 && plainAccepts.contains(revision.version())
-            || "BASELINE".equals(revision.kind()) && !revision.deleted() && creator;
+            || command.recordsABaseline() && !revision.state().deleted() && creator;
     }
 
     /**
@@ -201,14 +205,15 @@ public class ConflictDetection {
      * uploader's copy, or a deleted baseline. It is a server-side change only if it also changed the compared state.
      */
     private static boolean isServerSideChange(Revision revision, String uploader) {
-        String command = revision.command();
+        Command command = revision.command();
         return SERVER_SIDE_COMMANDS.contains(command)
-            || "CONFLICT_ACCEPT".equals(command) && !uploader.equals(revision.onBehalfOfUserId())
+            || command == Command.CONFLICT_ACCEPT && !uploader.equals(revision.attribution().onBehalfOfUserId())
             || isDeletedBaseline(revision);
     }
 
+    /** A baseline, recorded by a system command, of the submission deleted. */
     private static boolean isDeletedBaseline(Revision revision) {
-        return "BASELINE".equals(revision.kind()) && revision.deleted();
+        return revision.command().recordsABaseline() && revision.state().deleted();
     }
 
     /**

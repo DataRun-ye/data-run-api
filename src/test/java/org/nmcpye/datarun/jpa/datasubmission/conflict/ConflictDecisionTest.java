@@ -4,7 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader.Revision;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Attribution;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Entered;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Kind;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.State;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,7 +138,7 @@ class ConflictDecisionTest {
         serverSide.put("a move", move(1));
         serverSide.put("a split", byAdmin(1, "SPLIT"));
         serverSide.put("a restore", byAdmin(1, "RESTORE"));
-        serverSide.put("another uploader's accept", new Revision(1, "UPDATE", "CONFLICT_ACCEPT", "admin1", OTHER, false));
+        serverSide.put("another uploader's accept", revision(1, "CONFLICT_ACCEPT", "admin1", OTHER, false));
 
         serverSide.forEach((name, revision) -> {
             List<Revision> revisions = List.of(upload(0, UPLOADER), revision);
@@ -179,7 +184,7 @@ class ConflictDecisionTest {
     @Test
     void aDeletedBaselineThatChangedNothingComparedIsNoServerSideChange() {
         List<Revision> revisions = List.of(upload(0, UPLOADER), adminDelete(1), upload(2, UPLOADER),
-            new Revision(3, "BASELINE", "GAP_REPAIR", null, null, true));
+            revision(3, "GAP_REPAIR", null, null, true));
         StoredState deletedNow = new StoredState("submission1-id", 3, document("re-sent").toString(), true,
             "assignment1", null, false);
 
@@ -317,7 +322,7 @@ class ConflictDecisionTest {
         assertThat(check.cause()).isEqualTo(ConflictCause.SUBMISSION_DELETED);
 
         List<Revision> deletedByThePhone = List.of(upload(0, UPLOADER),
-            new Revision(1, "DELETE", "UPLOAD", UPLOADER, null, true));
+            revision(1, "UPLOAD", UPLOADER, null, true));
         assertThat(decide(copy("changed"), stored("first", true, false), deletedByThePhone,
             Map.of(1L, deletedState("first"))).cause()).as("the phone's own delete is the base")
             .isEqualTo(ConflictCause.SUBMISSION_DELETED);
@@ -411,16 +416,24 @@ class ConflictDecisionTest {
             uploaderIsCreator);
     }
 
+    /** A revision as the journal reads it: what the decision reads of it is its command, who, and deleted. */
+    private static Revision revision(long version, String command, String actor, String onBehalfOf, boolean deleted) {
+        Command recorded = Command.valueOf(command);
+        return new Revision(version, recorded, recorded.recordsABaseline() ? Kind.BASELINE : Kind.UPDATE, null,
+            new Attribution(actor, onBehalfOf, null), new State(null, null, null, null, null, deleted, Entered.NONE,
+            null));
+    }
+
     private static Revision upload(long version, String actor) {
-        return new Revision(version, version == 0 ? "CREATE" : "UPDATE", "UPLOAD", actor, null, false);
+        return revision(version, "UPLOAD", actor, null, false);
     }
 
     private static Revision edit(long version) {
-        return new Revision(version, "UPDATE", "EDIT", "admin1", null, false);
+        return revision(version, "EDIT", "admin1", null, false);
     }
 
     private static Revision adminDelete(long version) {
-        return new Revision(version, "DELETE", "ADMIN_DELETE", "admin1", null, true);
+        return revision(version, "ADMIN_DELETE", "admin1", null, true);
     }
 
     private static ComparedState deletedState(String name) {
@@ -433,12 +446,12 @@ class ConflictDecisionTest {
     }
 
     private static Revision move(long version) {
-        return new Revision(version, "UPDATE", "MOVE", "admin1", null, false);
+        return revision(version, "MOVE", "admin1", null, false);
     }
 
     /** One of submission review's changing methods, by an admin, the submission live afterwards. */
     private static Revision byAdmin(long version, String command) {
-        return new Revision(version, "UPDATE", command, "admin1", null, false);
+        return revision(version, command, "admin1", null, false);
     }
 
     /** A document with two rows, with their structure keys or without. */
@@ -455,6 +468,6 @@ class ConflictDecisionTest {
     }
 
     private static Revision baseline(long version, boolean deleted) {
-        return new Revision(version, "BASELINE", "MIGRATION", null, null, deleted);
+        return revision(version, "MIGRATION", null, null, deleted);
     }
 }

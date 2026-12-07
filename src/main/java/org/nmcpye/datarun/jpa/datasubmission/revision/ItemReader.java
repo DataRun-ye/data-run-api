@@ -3,7 +3,6 @@ package org.nmcpye.datarun.jpa.datasubmission.revision;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -28,7 +27,6 @@ import java.util.stream.Collectors;
  *
  * <p>Read-only, in the caller's transaction.</p>
  */
-@Repository
 @RequiredArgsConstructor
 class ItemReader {
 

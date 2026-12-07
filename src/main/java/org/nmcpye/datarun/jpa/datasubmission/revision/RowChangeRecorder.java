@@ -5,7 +5,6 @@ import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Attribut
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.stereotype.Repository;
 
 import java.sql.Types;
 
@@ -20,7 +19,6 @@ import java.sql.Types;
  * The kind it still stores is derived as the journal's API derives it: {@code CREATE} without a previous version,
  * {@code DELETE} when the row is deleted and the accepted state before it was not, {@code UPDATE} otherwise.</p>
  */
-@Repository
 @RequiredArgsConstructor
 class RowChangeRecorder {
 
