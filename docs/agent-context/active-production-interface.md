@@ -572,7 +572,8 @@ is not planned; the old analytics' exit is in the
 feed is on, the same runtime also hands each row's submission id and
 `submission_version` to the feed, which publishes the submission's head from
 the journal (`docs/features/submission-feed/contract.md`). What a projection writes or leaves behind (removed rows,
-voids, delete markers) belongs to the projector work, not to this runtime.
+voids, delete markers) is the ETL's as it stands: the projector work it was assigned to is in no step of the approved
+sequence (N63).
 
 - **Polling.** `ScheduledOrchestratorRunner` starts a poll
   `datarun.etl.poll-delay` after the previous one ends. When a row is due, it
@@ -805,12 +806,14 @@ voids, delete markers) belongs to the projector work, not to this runtime.
   - Rows pending at deploy time are projected by the first poll.
   - Anything else (failed, dead, attempt above 0) was changed by hand: find
     out why before deploying.
-- **Known residual (projector step).** An array or object value longer than
+- **Known residual.** An array or object value longer than
   10,000 characters is cut into invalid JSON (`TransformServiceRobust`,
   `TallCanonicalJdbcRepository`). Its row fails on every attempt with
   `invalid input syntax for type json` and is dead after about four hours.
-  This is latent in production today; its fix belongs to the projector step,
-  not to this runtime.
+  This is latent in production today. Its fix was assigned to the projector
+  step, which no step of the approved sequence plans (N63), so nothing fixes
+  it now; the old analytics' exit is in the
+  [exit register](legacy-seams.md#exit-register).
 - **Migrations at deploy time.**
   - Never restart or stop the application while it applies migrations.
   - If a crash left Liquibase's lock held, startup logs "Waiting for changelog
