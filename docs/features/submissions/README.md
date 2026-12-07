@@ -119,8 +119,11 @@ The design note decides whether revisions already stored are rewritten into the 
   - rows inside the revision, or as child records (the owner's note N2): arrays keep the values index working
     (measured); child records suit row-level edits and splits;
   - what gives a field a stable identity (N4: the data element or the form's field), settled before step C.
-- **An upload that fails validation is held, not refused,** so no field data is lost; the hold exists since 6.5.0
-  (approved design; code).
+- **An upload that fails validation is to be held, not refused,** so no field data is lost (approved design). This
+  hold is new: today an upload is held only before its campaign's go-live or from a practice session (code, since
+  6.5.0: [`HoldReason`](../../../src/main/java/org/nmcpye/datarun/jpa/intake/HoldReason.java) has `BEFORE_GO_LIVE` and
+  `PRACTICE`). How it is recorded is the journal's design note's (N65's direction, [the journal's
+  shape](#the-journals-shape)).
 
 ## Writes
 
