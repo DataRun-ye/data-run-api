@@ -8,9 +8,8 @@ moved here from [submission review's glossary](../submission-review/CONTEXT.md),
 - These are engineering words. Operations see history and "deleted", never these.
 - Words shared with submission review mean the same in both: form, form version, field, row, submission, activity,
   assignment, place, placement, creator, created, entered.
-- These words name what a revision records, never how the journal stores it. The journal's physical shape is being
-  redesigned (owner, 2026-12-07): an envelope plus one versioned payload, behind a single journal API, with no code
-  outside it reading its columns or keys.
+- These words name what a revision records, never how the journal stores it: [the journal's
+  shape](README.md#the-journals-shape).
 - **API** gives the v2 spelling where a term has one.
 
 ## Language
@@ -20,7 +19,7 @@ moved here from [submission review's glossary](../submission-review/CONTEXT.md),
 **Journal**:
 The revision journal: every change of every submission, append-only, since 6.5.6. It is becoming the only truth for
 submissions (owner, 2026-12-06, N60). Only the journal's package names its table (`SubmissionWriteOwnershipTest`);
-some readers outside it still read keys of its state, until the redesign's journal API replaces them.
+some readers outside it still read keys of its state ([the journal's shape](README.md#the-journals-shape)).
 _Avoid_: audit log, event store, change log
 
 **Revision**:

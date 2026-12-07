@@ -413,8 +413,8 @@ a later schema-migration concern.
 
 ### Change Record (journal.submission_revision)
 
-**Being redesigned (owner, 2026-12-07): an envelope plus one versioned payload, behind a single journal API, with no code outside it reading its columns or keys; what a revision records is in
-[submissions](../features/submissions/README.md#what-a-revision-records).** The columns below are 6.5.10's.
+**Its shape and API are being designed: [the journal's shape](../features/submissions/README.md#the-journals-shape).**
+The columns below are 6.5.10's.
 
 Every committed change of a submission is one row of
 `journal.submission_revision`, an append-only journal keyed by

@@ -25,6 +25,8 @@ or deployment authority.
   Next, in the approved order, each step's design note first:
   - this docs pass, with the exit register in `legacy-seams.md`; then the
     ratchet test;
+  - the journal's design note: its shape and API, reviewed before the spike
+    (engineering direction, N64 and N65; see the submissions home);
   - one throwaway spike on staging's data: the record per A3, the write
     appending first with its upload latency, the canonical format and rows,
     a field's stable identity, legacy data that doesn't map, search on real

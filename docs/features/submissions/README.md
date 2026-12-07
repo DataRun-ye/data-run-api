@@ -16,6 +16,8 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
 - **owner** with a date only: a direction recorded in the design he approved on 2026-12-07 (N63); no register entry
   keeps his words.
 - **approved design**: an engineering proposal the owner accepted on 2026-12-07 (N63).
+- **engineering direction**: a direction recorded in the register for a design note (N64, N65); neither the owner's
+  words nor part of the design he approved.
 - **measured**; **code**, with its release or `develop`.
 
 ## Direction
@@ -44,8 +46,7 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
 
 ## What a revision records
 
-This is the content, not the storage. The journal's physical shape is being redesigned (owner, 2026-12-07): an
-envelope plus one versioned payload, behind a single journal API, with no code outside it reading its columns or keys.
+This is the content, not the storage: how the journal stores it is [the journal's shape](#the-journals-shape).
 
 A revision, one per version, records only (approved design):
 - the submission, its version, the form version that types its values, the kind of change, and the command that made
@@ -61,7 +62,8 @@ A revision, one per version, records only (approved design):
   [`StoredSubmissionJdbcReader.java:31-33`](../../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/StoredSubmissionJdbcReader.java#L31-L33)).
 
 Nothing else: minimal by default. Today's revisions also copy the submission's other uids, codes and labels (code,
-6.5.6). From R1, revisions record A3's placement and no team copy; revisions already stored stay as written.
+6.5.6). From R1, revisions record A3's placement and no team copy; whether revisions already stored are rewritten,
+the journal's design note decides ([below](#the-journals-shape)).
 
 The identity record keeps the id, the client's uid, the form and the creation time (approved design). The uid is an
 alias for installed phones only, retired with them (owner, 2026-11-24, N6). Whether the activity belongs there too is
@@ -74,6 +76,39 @@ at creation (engineering). Revision 0 can't supply it: a baseline names no user 
 and a split-off keeps its source's creator ([submission review's glossary](../submission-review/CONTEXT.md), creator)
 while its revision 0 names who split it. Search filters by creator (owner, 2026-12-03, N52). Today the creator is
 stored on `data_submission` by user id, `created_by_user_id` (code, 6.5.10).
+
+## The journal's shape
+
+**Today** (code, 6.5.10): one table, `journal.submission_revision`, described in the [interface
+map](../../agent-context/active-production-interface.md#change-record-journalsubmission_revision). Measured with N64:
+twelve columns; seven rules tying commands to columns; a copy of the old row's other columns, which code in three
+packages outside the journal reads by key; and an assignment index on a legacy key.
+
+**The owner's note** (2026-12-07, N64, his words): "can't it really be just `{type, id}` contract in one column or part
+of the submission envelope to make versioning future evolution of the envelope easier... the jounal should have a
+clear and clean api with the rest of the system by the way, we are not exploading dependency to the journal properties
+everywhere."
+
+**Engineering direction for the journal's design note** (N64 and N65, 2026-12-07): not the owner's words, and not part
+of the design he approved (N63). It is the first design note, reviewed before the spike (step 1):
+- an envelope: the submission (its stream), the version and the previous version, the command, the time recorded and
+  the payload's schema;
+- one versioned payload: the submission's state at that version (the form version, the subject as `{type, id}`, the
+  activity, the assignment, the progress status, whether it is deleted, the values); who and why (the actor, the user
+  acted for, the reason) in a document of their own;
+- evolution by a new payload schema, older ones upcast inside the journal's package, with no DDL. The database keeps
+  only the log's own rules (append-only, versions in sequence, one revision per version); which command needs what
+  lives in the command handler;
+- one journal API, returning typed objects, never keys; an architecture test lets only the journal's package touch its
+  table or payload;
+- held uploads become part of the submission's own stream: a hold (with the input as received and its reason), a
+  release and a discard are each recorded there; a re-send of a held upload is recorded next; the journal API computes
+  current state from accepted revisions only; `held_submission` retires. (N65: the owner's note, marked "not sure", put
+  held uploads in the journal; engineering first recommended an inbox apart, and reversed the same day after his
+  challenge.) The note also covers inputs that name no submission, and practice uploads;
+- reshaped before R1 (N64).
+
+The design note decides whether revisions already stored are rewritten into the new shape.
 
 ## The format
 
@@ -127,6 +162,8 @@ Proposals approved on 2026-12-07 (owner, N63). Each starts with its design note,
 | 8 | The sync contract: the work interface, designed after the mobile repository's local work projection; then the new app's contracts | in parallel, from 1 | its own design and spike |
 | 9 | Submission review's changes (its build steps 4 and 5): edits, delete and restore, conflict decisions, move and split, as appends in the canonical format | 6 | their designs |
 | 10 | **R3:** the row's state columns dropped; the outbox and the old analytics retired on the owner's certainty | R2 out of the rollback window | drills |
+
+Before step 1: the journal's design note, its shape and API ([above](#the-journals-shape); engineering direction, N64).
 
 Step C stays after R2, so the old row never has to be rendered from the canonical format. Changes come after C, so no
 write direction back to the phone format is ever built.
