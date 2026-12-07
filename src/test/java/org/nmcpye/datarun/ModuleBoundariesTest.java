@@ -479,9 +479,10 @@ class ModuleBoundariesTest {
     }
 
     /*
-     * The pins: the most lines each debt rule's file in the store may hold. ArchUnit accepts a line added by hand for a
-     * violation that occurs; a pin refuses it. Each pin is today's size: lower it in the commit that shrinks its file,
-     * to the file's new size. Never raise a pin.
+     * The pins: the exact number of lines each debt rule's file in the store holds. ArchUnit accepts a line added by hand
+     * for a violation that occurs; a pin refuses it. The check is equality, not a maximum: a shrink that leaves its pin
+     * unlowered fails too, so a shrink can never leave room for lines to be added back. Lower the pin in the commit that
+     * shrinks its file, to the file's new size. Never raise a pin.
      */
 
     /** D1's pin, in pairs. Lower it with each shrink; never raise it. */
@@ -507,13 +508,14 @@ class ModuleBoundariesTest {
     }
 
     /**
-     * A debt rule: its file in the store holds no more lines than its pin; today's violations are the store's lines;
-     * a new one fails, and so does a line no longer met.
+     * A debt rule: its file in the store holds exactly its pin's number of lines; today's violations are the store's
+     * lines; a new one fails, and so does a line no longer met.
      */
     private static void checkAgainstTheDebtStore(Rule rule) throws IOException {
         assertThat(storedLines(rule).size())
-            .as("%s's lines in the debt store, against its pin: lower the pin with each shrink; never raise it", rule)
-            .isLessThanOrEqualTo(pin(rule));
+            .as("%s's lines in the debt store must equal its pin: after a shrink, lower the pin to the new size in the "
+                + "same commit; never raise it", rule)
+            .isEqualTo(pin(rule));
         FreezingArchRule.freeze(rule(rule, checked(rule), EXCEPTIONS)).check(MAIN);
     }
 

@@ -125,8 +125,9 @@ that added the test.
 - **A missing store** fails the build. `freeze.refreeze`, which records every current violation again, is never used
   after the baseline.
 - **Each rule's size is pinned** in the test: `D1_PIN` 260, `D2_PIN` 125 and `D3_PIN` 35 pairs, `D4_PIN` 105 classes.
-  ArchUnit accepts a line added by hand for a violation that occurs; a file holding more lines than its pin fails the
-  build. Lower a pin with each shrink; never raise it.
+  ArchUnit accepts a line added by hand for a violation that occurs; a file holding a different number of lines than
+  its pin fails the build, so a shrink must lower its pin in the same commit and can never leave room for lines to be
+  added back. Lower a pin with each shrink; never raise it.
 
 Each run prints the debt per module: the pairs from it and into it, and its classes on the model; and the composition
 root's pairs, which no rule records.
