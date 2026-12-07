@@ -14,7 +14,6 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.common.BaseMapper;
 import org.nmcpye.datarun.common.EntitySaveSummaryVM;
-import org.nmcpye.datarun.common.JpaIdentifiableOperationVm;
 import org.nmcpye.datarun.common.LatinDigits;
 import org.nmcpye.datarun.common.exceptions.DatabaseFailures;
 import org.nmcpye.datarun.common.exceptions.ErrorCodeException;
@@ -212,7 +211,6 @@ class NewCodeSeamsTest {
         row("jpa.userrefreshtoken.dto..", CLIENT_CONTRACT, "v1 refresh payloads"),
         row("service.dto..", CLIENT_CONTRACT, "v1 account payloads"),
         row(EntitySaveSummaryVM.class, CLIENT_CONTRACT, "the upload summary phones read"),
-        row(JpaIdentifiableOperationVm.class, CLIENT_CONTRACT, "a v1 generic write answer"),
         row(BaseMapper.class, CLIENT_CONTRACT, "the base of the v1 mappers"),
         row(BaseDto.class, CLIENT_CONTRACT, "the base of the v1 payloads"),
         row(ErrorCodeException.class, CLIENT_CONTRACT, "carries a v1 error code"),
