@@ -36,10 +36,9 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
 - **Data collection is separate from the operational context** (owner, 2026-11-26, N33 and N34; 2026-11-30, N49). A
   revision keeps what is needed to understand its history at capture; history is never re-derived from today's
   context (N49's caution).
-- **The old analytics and the outbox never shape the core** (owner, 2026-12-06, N58(4); 2026-12-07, N63). They stay
-  until the owner is certain. If they need something the core doesn't have, they adapt or do without. The target is
-  that they reach the core only through one adapter, `CurrentSubmissionReader` (approved design; the adapter is code on
-  `develop`). Today the core still writes to them in two places, each a row of the [exit
+- **The old analytics and the outbox never shape the core** (owner, 2026-12-06, N58(4); 2026-12-07, N63). If they
+  need something the core doesn't have, they adapt or do without. How long they stay, how they reach the core (one
+  adapter, `CurrentSubmissionReader`, as the target) and the two places where the core still writes to them: the [exit
   register](../../agent-context/legacy-seams.md#exit-register).
 - **data-run-api evolves by versioning, strangling and timed cutovers;** the upcoming app is the first step before old
   contracts are cut over (owner, 2026-12-06).
@@ -165,7 +164,7 @@ Proposals approved on 2026-12-07 (owner, N63). Each starts with its design note,
 | 7 | Submission review's search, on canonical heads | 6 | the measured shapes on real data |
 | 8 | The sync contract: the work interface, designed after the mobile repository's local work projection; then the new app's contracts | in parallel, from 1 | its own design and spike |
 | 9 | Submission review's changes (its build steps 4 and 5): edits, delete and restore, conflict decisions, move and split, as appends in the canonical format | 6 | their designs |
-| 10 | **R3:** the row's state columns dropped; the outbox and the old analytics retired on the owner's certainty | R2 out of the rollback window | drills |
+| 10 | **R3:** the row's state columns dropped; the outbox and the old analytics retired, on their exit-register condition | R2 out of the rollback window | drills |
 
 Before step 1: the journal's design note, its shape and API ([above](#the-journals-shape); engineering direction, N64).
 

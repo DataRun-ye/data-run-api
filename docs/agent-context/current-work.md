@@ -41,8 +41,8 @@ or deployment authority.
 
   The feed is parked: built, switched off, never published. Whether it returns
   or retires waits on the owner's answer about DataRun's reports. The old
-  analytics (tall, events, pivots) and the outbox stay until the owner is
-  certain, and never shape the core (N58(4), N63). Pivots stay admin-only and
+  analytics (tall, events, pivots) and the outbox never shape the core; their
+  exit is in the exit register (`legacy-seams.md`). Pivots stay admin-only and
   on request.
 - The sync contract between phones and the server: its own track, not designed
   (owner, 2026-12-07, N63: "still ideas and a draft, it really need a deeper

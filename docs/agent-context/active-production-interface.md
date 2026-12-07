@@ -567,8 +567,8 @@ re-reads the submission and projects it into `analytics.tall_canonical` and
 `develop` (`1c700e17`, not released), it reads the submission's current state
 from its journal head through `CurrentSubmissionReader`, never the revision a
 row names; 6.5.10 still reads the row. *(The projector step once planned here
-is not planned: the old analytics stay until the owner is certain and never
-shape the core, N58(4), N63.)* While the submission
+is not planned; the old analytics' exit is in the
+[exit register](legacy-seams.md#exit-register).)* While the submission
 feed is on, the same runtime also hands each row's submission id and
 `submission_version` to the feed, which publishes the submission's head from
 the journal (`docs/features/submission-feed/contract.md`). What a projection writes or leaves behind (removed rows,

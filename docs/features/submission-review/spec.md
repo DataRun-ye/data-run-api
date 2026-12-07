@@ -75,9 +75,9 @@ So: a move stays inside one activity, as review access is per activity (§8), an
 that carries the form.
 
 **C4. Tall and events are DataRun's derived tables until the feed replaces them.**
-*(Superseded 2026-12-07: the feed is parked and replaces nothing; tall and events stay until the owner is certain and
-never shape the core, N58(4), N63. Whether clears and row removals still wait on them is decided in the changes'
-design note, under that rule.)* For each change the ETL upserts every present
+*(Superseded 2026-12-07: the feed is parked and replaces nothing (N63); tall and events never shape the core, and their
+exit is in the [exit register](../../agent-context/legacy-seams.md#exit-register). Whether clears and row removals still
+wait on them is decided in the changes' design note, under that rule.)* For each change the ETL upserts every present
 value with the current placement, marks events deleted on a delete and unmarks them on the next update, and never
 removes a value or a row. On a row it already holds, tall keeps the old `submission_id`, `submission_uid` and
 serial, while events updates them.

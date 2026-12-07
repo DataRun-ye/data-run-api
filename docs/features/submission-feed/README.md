@@ -2,8 +2,8 @@
 
 **Status (2026-12-07): PARKED, history only.** Built to contract version 1 and switched off; never published. The
 design the owner approved on 2026-12-07 (N63) parks it: reads start on the journal, a read model comes only on measured
-need, and search reads the journal's heads (measured, step M). It no longer replaces tall, events and pivots: those
-stay until the owner is certain, and never shape the core (owner, N58(4); N63). Whether the feed returns or retires
+need, and search reads the journal's heads (measured, step M). It no longer replaces tall, events and pivots: their
+exit is in the [exit register](../../agent-context/legacy-seams.md#exit-register). Whether the feed returns or retires
 waits on the owner's answer about DataRun's reports. The current direction:
 [submissions](../submissions/README.md).
 
@@ -71,8 +71,8 @@ There is no ADR yet: the feed's build adds one for its shape, from its spike's e
 
 ## Rollout, in short
 
-*Superseded 2026-12-07: no phase is planned while the feed is parked (N63); the old analytics leave separately, on the
-owner's certainty (the [exit register](../../agent-context/legacy-seams.md#exit-register)).*
+*Superseded 2026-12-07: no phase is planned while the feed is parked (N63); the old analytics leave separately, as the
+[exit register](../../agent-context/legacy-seams.md#exit-register) says.*
 
 Phase B publishes the feed beside tall and events; phase C moves DataRun's reporting onto it; phase D retires tall,
 events and pivots. DataRun's release management decides each step. Details: [contract.md, Rollout](contract.md#rollout).

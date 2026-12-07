@@ -1,8 +1,8 @@
 # Submission feed: contract, version 1
 
 **Status (2026-12-07): PARKED, history only** ([README](README.md)): never published, so no reader holds it
-to this contract. Its §14 and Rollout are superseded: the feed no longer replaces tall, events and pivots (N58(4),
-N63).
+to this contract. Its §14 and Rollout are superseded: the feed no longer replaces tall, events and pivots (N63); their
+exit is in the [exit register](../../agent-context/legacy-seams.md#exit-register).
 
 Earlier status: PROPOSED AND REVIEWED (2026-11-25); BUILT AND SWITCHED OFF (2026-11-26); REVISED BEFORE ITS FIRST
 PUBLICATION (2026-11-27): placement after decision A3, the creator, and reference values as ids, with what names nothing kept
@@ -365,8 +365,8 @@ WHERE r.section_id = '<section id>' AND NOT r.deleted AND NOT s.deleted;
 
 ## 14. What the feed replaces
 
-*Superseded 2026-12-07: the feed is parked and replaces nothing; the old analytics stay until the owner is certain
-(N58(4), N63).*
+*Superseded 2026-12-07: the feed is parked and replaces nothing (N63); the old analytics' exit is in the [exit
+register](../../agent-context/legacy-seams.md#exit-register).*
 
 - **For DataRun's reporting,** the feed replaces `analytics.tall_canonical`, `analytics.events` and `pivot.*` as the
   source of submission data; field resolution through `canonical_element` (the dictionary replaces it); removed-row
