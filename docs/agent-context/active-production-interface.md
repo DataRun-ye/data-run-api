@@ -413,8 +413,13 @@ a later schema-migration concern.
 
 ### Change Record (journal.submission_revision)
 
-**Its shape and API are being designed: [the journal's shape](../features/submissions/README.md#the-journals-shape).**
-The columns below are 6.5.10's.
+**Its shape and API: [the journal's shape](../features/submissions/README.md#the-journals-shape).** The columns
+below are 6.5.10's. Release E (changeset `20261207-01`, not released) adds `item_type` (default `REVISION`),
+`payload_schema` (default 0, today's columns), and the schema-1 documents `payload` and `detail`, NULL on every item
+it writes; `kind` and `metadata` become nullable, and the version check lets an item without a kind through, keeping
+a version above the previous one; an index on `payload ->> 'assignmentId'` joins the one on the legacy key. 6.5.10's
+inserts name their columns, so they still succeed and the defaults mark them. The changeset's rollback refuses once an
+item of another schema or type exists.
 
 Every committed change of a submission is one row of
 `journal.submission_revision`, an append-only journal keyed by

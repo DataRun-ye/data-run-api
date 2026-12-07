@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!-- How long the changeset may wait for a lock; a Liquibase parameter of the same name overrides it. -->
+    <property name="submissionRevisionItemsLockTimeout" value="30s"/>
+    <!-- Set, change or remove that override only for the start that runs the changeset: Liquibase expands the
+         parameter into the SQL before it computes the checksum (release-boundary.md, Release). -->
+
+    <!--
+      The journal's items, expanded (docs/features/submissions/README.md, the journal's shape; release E). Readers
+      come before writers: this release reads both shapes and still writes today's, so every column here is added
+      for the readers, and no writer of this release fills one.
+
+      - item_type: the item's family. Every item today is an accepted revision, REVISION, the default. Every read of
+        heads, history and revisions filters on it from this release on, so a later image that appends other types
+        (the lifecycle move) can fall back to this one.
+      - payload_schema: which shape the item has. 0 is today's columns (kind, reason, form_data, metadata), the
+        default, which marks every legacy insert without naming it: 6.5.10's, this release's and the gap repair's.
+        1 is the payload and detail documents, written from R1.
+      - payload, detail: the schema-1 documents, NULL on every legacy item.
+      - kind and metadata lose NOT NULL: a schema-1 item stores neither (its kind is derived, its state is the
+        payload). form_data was nullable already.
+      - ck_submission_revision_version is replaced, and only it: its CASE ends in ELSE false, so it refuses a NULL
+        kind. The new one checks every stored kind exactly as before; an item without a kind keeps the log's own rule
+        that each kind's branch implies, a version above the previous one. Which command takes which version is the
+        command handler's from R1. The other checks stay as they are: each passes a NULL kind, as a CHECK does.
+      - an index on the assignment a schema-1 item names, for the assignment guard's question (assignmentUsed),
+        beside the one on the legacy key (20261206-01). It holds only NULLs until R1 writes.
+
+      The columns' defaults are constants, so adding them rewrites no row (PostgreSQL 11 and later); dropping NOT NULL
+      is catalog-only. The new check and the index read the table once each: 69,962 items on staging (2026-12-06).
+      It runs at startup, before the application serves and with the previous one stopped; lock_timeout makes the
+      deploy fail visibly instead of waiting behind a writer.
+
+      Rollback to 6.5.10 needs no database change: its inserts name their columns
+      (SubmissionRevisionWriter.java:25-32, gap-repair.xml:50-54), and the defaults mark them REVISION, schema 0.
+
+      Liquibase rollback restores the table as it was, and refuses first once an item exists that today's shape cannot
+      hold: one of payload schema 1 or later, or of another type than REVISION. Such an item is the only record of its
+      change, and dropping these columns would lose its state or turn it into a revision.
+    -->
+    <changeSet id="20261207-01-submission-revision-items" author="datarun">
+        <sql>SET LOCAL lock_timeout = '${submissionRevisionItemsLockTimeout}'</sql>
+        <sql>
+            ALTER TABLE journal.submission_revision
+                ADD COLUMN item_type      varchar(16) NOT NULL DEFAULT 'REVISION',
+                ADD COLUMN payload_schema smallint    NOT NULL DEFAULT 0,
+                ADD COLUMN payload        jsonb,
+                ADD COLUMN detail         jsonb,
+                ALTER COLUMN kind DROP NOT NULL,
+                ALTER COLUMN metadata DROP NOT NULL
+        </sql>
+        <sql>ALTER TABLE journal.submission_revision DROP CONSTRAINT ck_submission_revision_version</sql>
+        <!-- As 20261124-c01's, with a NULL kind let through: a schema-1 item stores none. -->
+        <sql>
+            ALTER TABLE journal.submission_revision ADD CONSTRAINT ck_submission_revision_version CHECK (
+                version >= 0 AND (previous_version IS NULL OR previous_version &lt; version) AND (kind IS NULL OR CASE kind
+                    WHEN 'CREATE' THEN version = 0 AND previous_version IS NULL
+                    WHEN 'UPDATE' THEN previous_version IS NOT NULL AND previous_version = version - 1
+                    WHEN 'DELETE' THEN previous_version IS NOT NULL AND previous_version = version - 1
+                    WHEN 'BASELINE' THEN previous_version IS NULL OR previous_version &lt; version
+                    ELSE false
+                END))
+        </sql>
+        <sql>
+            CREATE INDEX idx_submission_revision_payload_assignment
+                ON journal.submission_revision ((payload ->> 'assignmentId'))
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM journal.submission_revision
+                               WHERE payload_schema <> 0 OR item_type <> 'REVISION') THEN
+                        RAISE EXCEPTION 'journal.submission_revision holds items today''s shape cannot hold: never roll it back';
+                    END IF;
+                END $$
+            ]]></sql>
+            <sql>SET LOCAL lock_timeout = '${submissionRevisionItemsLockTimeout}'</sql>
+            <sql>DROP INDEX IF EXISTS journal.idx_submission_revision_payload_assignment</sql>
+            <sql>ALTER TABLE journal.submission_revision DROP CONSTRAINT ck_submission_revision_version</sql>
+            <sql>
+                ALTER TABLE journal.submission_revision ADD CONSTRAINT ck_submission_revision_version CHECK (
+                    version >= 0 AND CASE kind
+                        WHEN 'CREATE' THEN version = 0 AND previous_version IS NULL
+                        WHEN 'UPDATE' THEN previous_version IS NOT NULL AND previous_version = version - 1
+                        WHEN 'DELETE' THEN previous_version IS NOT NULL AND previous_version = version - 1
+                        WHEN 'BASELINE' THEN previous_version IS NULL OR previous_version &lt; version
+                        ELSE false
+                    END)
+            </sql>
+            <sql>
+                ALTER TABLE journal.submission_revision
+                    ALTER COLUMN kind SET NOT NULL,
+                    ALTER COLUMN metadata SET NOT NULL,
+                    DROP COLUMN detail,
+                    DROP COLUMN payload,
+                    DROP COLUMN payload_schema,
+                    DROP COLUMN item_type
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
