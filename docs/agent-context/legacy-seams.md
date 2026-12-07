@@ -195,8 +195,9 @@ that removes it. Steps are numbered as in the [approved sequence](../features/su
 proposals the owner approved on 2026-12-07 (N63), each designed before it is built. "Not yet planned" means no step of
 that sequence removes it. A change that adds, replaces or removes a legacy piece updates its row.
 
-Beside the register (design approved, N63): `NewCodeSeamsTest` keeps new code off legacy (code); a ratchet test,
-planned as step 0b, lets legacy classes and the dependencies on them only shrink; and the route-use record
+Beside the register (design approved, N63): `NewCodeSeamsTest` keeps new code off legacy (code); `ModuleBoundariesTest`
+([module-map.md](module-map.md)), which replaced the ratchet test planned as step 0b, records the dependencies
+across modules and the classes on the generic object model as debt, which can only shrink; and the route-use record
 (`telemetry.client_route_use`, since 6.5.9) is the evidence for each client contract's cutover.
 
 | Legacy piece | Replacement | Cutover condition | Measured by | Removed at |

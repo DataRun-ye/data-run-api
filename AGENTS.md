@@ -29,6 +29,10 @@ Core rules:
   (`docs/agent-context/active-production-interface.md`).
 - Remove or replace a superseded owner when the current slice proves it safe;
   do not add another compatibility layer merely to avoid understanding it.
+- The debt store, `src/test/resources/archunit-debt/`, is architectural debt,
+  never design. An agent never adds debt or an exception on its own: when a
+  change needs one, it stops and reports, or the change's reviewed design note
+  must authorise it with its exit (`docs/agent-context/module-map.md`).
 - For cross-repository work, keep server truth here, mobile truth in
   `data-run-mobile`, and mutable shared status in one linked GitHub parent
   issue. Commit and review each repository separately.

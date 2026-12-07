@@ -1,14 +1,15 @@
 # Module Map
 
-Role: the modules the code is divided into, named by concept, and what each offers the others
+Role: the modules the code is divided into, named by concept; what each offers the others; the rules between them, and
+the architectural debt that crosses them
 
 Status: LIVING
 
 Every main class belongs to one module. The map refines the kinds in [legacy-seams.md](legacy-seams.md) by concept
 and changes no class's kind: every retiring class is in the old analytics, every client contract in the web edge,
 and every neutral class in shared infrastructure. Names follow the feature glossaries: form, place, entry, access
-model. Package names are relative to `org.nmcpye.datarun`. The map is engineering's proposal, reviewed with step 0's
-design (2026-12-07); class counts were read at `99a3df81`, after step 0's dead-code removals.
+model. Package names are relative to `org.nmcpye.datarun`. The map is engineering's proposal, reviewed with the
+module boundaries' design (2026-12-07); class counts were read at `99a3df81`, after that design's dead-code removals.
 
 ## The Modules
 
@@ -49,7 +50,99 @@ concept's step gives it one.
 
 ## The Generic Base
 
-The inherited object model is shared code, not a module, and reaches no module by design. Today it gives 105 classes
-in ten modules the same behaviour: phone uids minted in constructors, logins as audit identity, access checks inside
-repositories, v1's query language on every list, and entities as wire payloads. Each concept lifts that behaviour out
-when it leaves the model, in its own step.
+The inherited object model is shared code, not a module. Today 105 classes in ten modules build on it, and it gives
+them the same behaviour: phone uids minted in constructors, logins as audit identity, access checks inside
+repositories, v1's query language on every list, and entities as wire payloads. D3 and D4 below record its reach into
+the modules and the classes that build on it, as debt. Each concept lifts that behaviour out when it leaves the model,
+in its own step.
+
+## The Rules
+
+[`ModuleBoundariesTest`](../../src/test/java/org/nmcpye/datarun/ModuleBoundariesTest.java) holds the map and the
+APIs above and enforces them; change both together. A cross-module violation is a **pair**: a class, and another
+module's class it uses, both top-level. The rules reuse `NewCodeSeamsTest`'s kinds and seams and copy neither: a seam
+it opens to some new code only is open from there alone.
+
+| Rule | Checks | Kind | Recorded at the baseline |
+| --- | --- | --- | --- |
+| **D1** Modules reach each other only through their APIs | the concept modules' legacy code (not new code, not the web edge, not shared) | debt | 254 pairs |
+| **D2** The web edge reaches modules only through their APIs | the edge's legacy code: v1 controllers and client contracts | debt | 120 pairs |
+| **D3** The generic base reaches no module | the generic base | debt | 35 pairs |
+| **D4** No class builds on the generic object model | every class outside it: no new entity, repository, service, access filter, generic route or v1 mapper on the model's bases | debt | 105 classes |
+| **S1** New code reaches another module's new code only through its API | new code as `NewCodeSeamsTest` classifies it, v2 included | strict | 0 |
+| **S2** Shared infrastructure reaches no module, the composition root aside | shared infrastructure, `config..` aside | strict | 0 |
+| **S3** Every class has one module that agrees with its kind; every API row, exception and the composition root names something that occurs; every exception is complete | the tables | strict | — |
+
+The cross-module rules don't see debt growing inside a module; D4 guards its most common kind. `NewCodeSeamsTest`
+still keeps new code off legacy code by kind; S1 adds only new code reaching into another module's new code. Shared
+code is open to every module.
+
+**The composition root** (`config..`) is exempt by name: wiring the modules is its job. Its 25 pairs today are caches
+named by entity (`CacheConfiguration`), the security chain (`DomainUserDetailsService`, `CurrentUserDetails`,
+`SecurityUtils`) and error reporting (`ExceptionTranslator`, `V2ProblemResolver`). No rule records or checks them.
+
+## The Debt
+
+The debt rules' violations are committed in the debt store,
+[`src/test/resources/archunit-debt`](../../src/test/resources/archunit-debt). **Every line there is architectural debt
+to remove. Nothing there is approved design. Never add a line; a change may only remove lines.** The store's README
+says so too. An agent never adds debt or an exception on its own: when a
+change needs one, it stops and reports, or the change's reviewed design note authorises it with its exit.
+
+How the store works (ArchUnit 1.4.0's `FreezingArchRule`): `stored.rules` names each rule's file, and each file holds
+one violation per line. [`archunit.properties`](../../src/test/resources/archunit.properties) turns the store's creation
+and update off; a system property prefixed `archunit.` overrides a line. The baseline was recorded once, in the commit
+that added the test.
+
+- **A new violation fails the build**, named: `Rule 'modules reach each other only through their APIs' was violated
+  (1 times): <origin> -> <target>`. Go through the target module's API instead.
+- **A line whose violation is gone fails the build** too: "Updating frozen violations is disabled". Run
+  `./mvnw test -Dtest=ModuleBoundariesTest -Darchunit.freeze.store.default.allowStoreUpdate=true`, which deletes only
+  those lines, and commit the shorter file with the change.
+- **A renamed class** that holds debt: its lines are rewritten in place, one for one, in the same commit, and the line
+  count doesn't change. Review checks that.
+- **A rule's text** names its file. Changing it fails the build instead of starting a new record; rename the key in
+  `stored.rules` in the same commit.
+- **A missing store** fails the build. `freeze.refreeze`, which records every current violation again, is never used
+  after the baseline. The store's size is not pinned in the test: a line can only be added by a diff that review sees.
+
+Each run prints the debt per module: the pairs from it and into it, and its classes on the model.
+
+### Which Step Retires It
+
+The readiness steps: **1** the journal API, **2** assignments, **3** teams, **4** access, **5** forms. A group of
+pairs goes with the step that builds its target module's API, whose callers then move to it. Pairs into the web edge
+are client contracts travelling inward, and the edge will offer no API: they go with the step of the module they
+travel into. A module's classes on the model go with its own step. Everything else is not yet planned. Each step's
+design note names the groups it retires. Counts at the baseline:
+
+| Step | Groups: source → target (pairs); classes on the model | Pairs | Classes |
+| --- | --- | --- | --- |
+| **1** the journal API | D1 into submissions: access 1, assignments 1, lists 3; D1 submissions → web edge 22; D2 web edge → submissions 13; D4 submissions 4 | 40 | 4 |
+| **2** assignments | D1 into assignments: access 8, activities 1, forms 1, lists 1, places 2, submissions 5, teams 1; D1 assignments → web edge 8; D2 web edge → assignments 6; D4 assignments 4 | 33 | 4 |
+| **3** teams | D1 into teams: access 6, accounts 1, assignments 4, submissions 1; D1 teams → web edge 8; D2 web edge → teams 5; D4 teams 4 | 25 | 4 |
+| **4** access | D1 into access: accounts 9, activities 3, assignments 2, forms 6, places 4, submissions 9, teams 4; D1 access → web edge 20; D2 web edge → access 23; D3 generic base → access 9; D4 access 14 | 89 | 14 |
+| **5** forms | D1 into forms: access 10, assignments 2, lists 1, submissions 5, the old analytics 23 (unless the old analytics retire first); D1 forms → web edge 28; D2 web edge → forms 27; D4 forms 23 | 96 | 23 |
+| not yet planned | D1 into accounts: access 5, submissions 2, teams 3; into activities: access 5, assignments 4, lists 1, submissions 2, teams 3; into places: access 2, assignments 4, lists 2, submissions 3; into lists: submissions 1; into the old analytics: forms 1, submissions 1 (the `canonical_element` write and the outbox insert, in the exit register); to the web edge from accounts 9, activities 1, lists 5. D2 web edge → accounts 23, activities 7, lists 2, places 14. D3 generic base → web edge 26 (v1's query language and errors). D4 accounts 7, activities 8, lists 2, places 16, web edge 23 | 126 | 56 |
+| **All** | | **409** | **105** |
+
+### Exceptions
+
+An exception is a recorded decision, never a convenience. It is an entry of `EXCEPTIONS` in the test with every field
+filled: the rule; the class pair (for D4, the class and the model type it builds on); what authorised it, an owner
+decision's number (`N63`) or the reviewed design note that authorises that pair for a time, by its file; the reason;
+and the exit, what retires it, named as a trigger (a readiness step, a design note, an event such as the old app's
+version gate), never a date. An exception never enters the store. S3 fails on a blank or malformed field, on an
+exit with a date, and once the pair no longer occurs. None is recorded now.
+
+The release gate runs all of it: `scripts/release/verify.sh` runs `./mvnw test`.
+
+## Left Out
+
+- **New classes in legacy packages** are not counted; the debt rules fail any cross-module pair they add, and D4 any
+  of them on the model.
+- **SQL** is not seen: the normalizer's readers and the old ETL's dimensions cross modules by SQL.
+  `NewCodeSeamsTest`'s scan covers new code's SQL only.
+- **Spring Modulith**, for now: it takes each direct subpackage of the main package as a module and that package as
+  its API, so here it would see layers, not concepts, and it keeps no baseline. It becomes worth a spike when a concept
+  has moved under one package with its API there and its debt is gone.
