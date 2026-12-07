@@ -40,8 +40,9 @@ format, how writes and reads work, and the order of the steps. Elsewhere, and po
   need something the core doesn't have, they adapt or do without. How long they stay, how they reach the core (one
   adapter, `CurrentSubmissionReader`, as the target) and the two places where the core still writes to them: the [exit
   register](../../agent-context/legacy-seams.md#exit-register).
-- **data-run-api evolves by versioning, strangling and timed cutovers;** the upcoming app is the first step before old
-  contracts are cut over (owner, 2026-12-06).
+- **data-run-api evolves "through proper datarun versioning, strangling, timed cutover"** (owner, his message of
+  2026-12-06, his words). The upcoming app is the first client on the canonical contract, before old contracts are cut
+  over (approved design).
 
 ## What a revision records
 
