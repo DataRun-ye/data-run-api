@@ -188,6 +188,42 @@ G2 sees uids only, so the login row is not checked by it.
 | `ByUidOrId` | reads `uid` by name | edge | reads each row's uid beside its id, to map the text a stored value holds, uid or id, to the row's id |
 | `AssignmentRevisionReader` | SQL `uid`, `assignment_uid` | edge | asked by the assignment's id, its one statement turns the id into the uid revisions store the assignment by, and compares; the uid leaves no statement |
 
+## Exit Register
+
+Each legacy piece on this map: its replacement, its cutover condition, how that condition is measured, and the step
+that removes it. Steps are numbered as in the [approved sequence](../features/submissions/README.md#the-sequence):
+proposals the owner approved on 2026-12-07 (N63), each designed before it is built. "Not yet planned" means no step of
+that sequence removes it. A change that adds, replaces or removes a legacy piece updates its row.
+
+Beside the register (design approved, N63): `NewCodeSeamsTest` keeps new code off legacy (code); a ratchet test,
+planned as step 0b, lets legacy classes and the dependencies on them only shrink; and the route-use record
+(`telemetry.client_route_use`, since 6.5.9) is the evidence for each client contract's cutover.
+
+| Legacy piece | Replacement | Cutover condition | Measured by | Removed at |
+| --- | --- | --- | --- | --- |
+| `data_submission`'s state (the stored document, placement, status, deleted) as the truth | the journal's head, through `SubmissionHeadReader` (code, `develop`) | R1: the write appends first, the row still filled for 6.5.10; R2: the row stops once 6.5.10 is out of the rollback window | parity: each head equals its row (integrity check 11b to 11d; 68,907 of 68,907 on staging); uploads against 6.5.10; an R2-to-R1 drill | R1 (step 3) and R2 (step 5); the columns dropped at R3 (step 10), with the pre-journal `last_modified_by` logins, which are not kept (owner, 2026-12-07) |
+| Revisions' copies of the submission's uids, codes and labels | A3's placement by id, no team copy (owner, N46) | R1 | parity on the kept fields | new revisions from R1 (step 3); stored revisions stay as written. The journal's shape is being redesigned (owner, 2026-12-07) |
+| The phone format as stored state | the canonical format | N4 settled; legacy data that doesn't map fixed, migrated or retired; edge translation; hold | every head converted; the cleanup's counts | C (step 6). The phone format stays the installed phones' upload contract, at the edge (below) |
+| The old analytics: tall, events, `analytics.dim_*`, `etl_runs`, the ETL; schema `pivot`, `pivot_manifest`, `canonical_element_config`, `PivotController`; `canonical_element` and its generator | none decided: what DataRun's reports read waits on the owner's answer | the owner is certain (owner, N58(4)). Until then they stay, never shape the core, adapt or do without, and reach the core only through `CurrentSubmissionReader` (N63) | the route-use record for the pivot route; nothing else measures their readers | R3 (step 10) at the earliest, on the owner's certainty |
+| The outbox: `outbox`, `outbox_processing`, the claim loop in `etl` | none: the journal is the change record (owner, N60) | its only consumer, the ETL, retires with the old analytics | its consumers (code: the ETL only) | with the old analytics: R3 (step 10) at the earliest, on the owner's certainty |
+| The journal's gap repair, which reads outbox rows without a version | none | no pre-journal image (6.5.5 or earlier) is a rollback target | the release notes' rollback target | not yet planned (the write path proposed R2) |
+| The outbox's `payload` copy; `canonical_element_anchor`, `outbox_event`; the empty `jpa.etl` | none | none: no code reads them (code, above) | — | to go without waiting for the owner's certainty (N56's answer, 2026-12-05; N58); not yet planned |
+| `error_event` | GlitchTip and logs (owner, N8, N17) | none: unwritten since 6.5.5 | — | decided: dropped in a release after 6.5.5 (N8); not yet planned |
+| G0's routes and ids: the legacy `bulk` upload, `MigrationRepeatIdGenerator`, and `/api/custom/**` (G0's metadata sync; the admin's tool) | `bulk?referenceVersion=1`; `/api/v1`, the same handlers | apps 5.2 and 5.3 gone, behind the owner's minimum-app-version decision (pending; N10); the admin's tool on `/api/v1` | `X-App-Version` (sent from 6.1.0), `user_last_seen`, the route-use record by user agent | not yet planned |
+| The v1 submission reads: `/objects`, the inherited list, `/byLastModified`, `POST /query`, `GET /{id}` | none for phones: 6.x never downloads, and G0 is safe on an empty page (measured in the mobile code, N61) | decided (owner, 2026-12-06, N61): the admin is told | goldens (the deliberate `/objects` change); the route-use record | step 2: `/objects` answers an empty page to everyone; the other four are removed. Not yet built |
+| The v1 admin delete | review's `:delete` | `:delete` on, and its callers moved (review spec §12) | the route-use record | after step 9; not yet planned |
+| The held-upload and go-live admin routes (v1) | the operations room's v2 version over the same commands (owner, N55) | it covers the v1 route | the route-use record | not yet planned |
+| Phone uploads: `bulk?referenceVersion=1`, `bulk/practice` | the new app's submission contract, in the canonical format (step 8's track) | installed phones below the owner's minimum app version are gone (his decision, pending) | `X-App-Version`, `user_last_seen`, the route-use record | not yet planned |
+| Sync: assignments, forms, form templates and versions | the sync contract (step 8): the work interface, then the new app's contracts | the same gate | the same | not yet planned |
+| Reference lists: `reference_entry` and its route | the vision's register piece (an agent recommendation the owner approved, 2026-11-23) | — | — | not yet planned |
+| Form definitions: `data_element` and its authoring role | a field's stable identity, settled by N4 before step C | — | — | not yet planned |
+| Configuration (`assignment`, `team`, `team_user`, `team_managed_teams`, org units, `activity`) and the per-request access snapshot | the access model, [`access-scope`](../features/access-scope/CONTEXT.md): decision B's lines (owner, N51); role lines first, in step 4 | not yet planned | — | not yet planned |
+| Inherited generic routes and the query language, beyond submissions | domain routes, or removal | each route's callers gone | the route-use record | not yet planned |
+| Login, refresh and profile; `CurrentUserProfileV1`'s legacy fields | none planned | — | — | not yet planned |
+| v1 errors (`ErrorCode` text) | RFC 9457 problems, in v2 (code) | v1's callers gone | — | not yet planned |
+| uids | ids (owner, 2026-11-24, N6): the uid stays only as installed phones' alias | installed phones retired, behind the gate | G2 in `NewCodeSeamsTest` keeps uids out of new code (code); the route-use record | not yet planned |
+| Login as identity: `created_by`, `last_modified_by`, held uploads' logins | user ids (code, 6.5.10: the creator, the uploader, the decider) | — | — | the pre-journal `last_modified_by` logins at R3 (step 10; owner, 2026-12-07); the rest not yet planned |
+
 ## Gaps
 
 Submission review (`docs/features/submission-review/spec.md`) needs these; the feed built parts of 1 and 4, the rest is not built.
