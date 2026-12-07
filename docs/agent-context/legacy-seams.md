@@ -9,15 +9,16 @@ enforces them; change both together. Facts and line numbers were read from `deve
 except the client route use rows (`clientrouteuse` under New Code, and the app version row under Client Contracts),
 read from `feat/client-route-use` on 2026-12-01, the login-as-identity row, read from `feat/submission-actor-ids`
 on 2026-12-01, and the journal's head reader and the old readers' current state, read from `feat/journal-head-seam` on
-2026-12-06.
+2026-12-06. The kinds, the gaps and the exit register follow the design the owner approved on 2026-12-07 (N63;
+[submissions](../features/submissions/README.md)).
 Package names are relative to `org.nmcpye.datarun`.
 
 ## Kinds
 
 | Kind | What it is | New code |
 | --- | --- | --- |
-| Retiring derived | derived from submissions, and replaced by the feed | no dependency, either way: a legacy output's failure never aborts new work, and delays it by at most one retry |
-| Transitional | the outbox: stays for now, as an edge integration artifact | only through its seam |
+| Retiring derived | derived from submissions; they stay until the owner is certain, and never shape the core (owner, N58(4), 2026-12-06; N63, 2026-12-07). Superseded 2026-12-07: "replaced by the feed" (the feed is parked) | no dependency, either way: a legacy output's failure never aborts new work, and delays it by at most one retry |
+| Transitional | the outbox: an edge integration artifact, staying while the old analytics consume it | only through its seam |
 | System of record | data and rules old code still owns | only through its seam |
 | Client contract | what installed phones and the admin's tools rely on | none: adapted at the edge |
 | Neutral infrastructure | configuration and shared plumbing | any use |
@@ -28,7 +29,7 @@ Package names are relative to `org.nmcpye.datarun`.
 | --- | --- |
 | [`submission.normalized`](../../src/main/java/org/nmcpye/datarun/submission/normalized/) | the submission normalizer: a stored submission and its form's definitions in, values by field id and row id out; pure (`NormalizedSubmissionPurityTest`) |
 | [`submission.normalized.jdbc`](../../src/main/java/org/nmcpye/datarun/submission/normalized/jdbc/FormDefinitionJdbcReader.java) | `FormDefinitionJdbcReader`: every version of a form with its data element and option set ids, and those sets' options, in one statement |
-| [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams |
+| [`submission.feed`](../../src/main/java/org/nmcpye/datarun/submission/feed/) | the feed's switch and reader role; `publisher` writes the form dictionary and the submission streams. Parked since 2026-12-07 (N63): switched off, never published |
 | [`web.v2`](../../src/main/java/org/nmcpye/datarun/web/v2/) | v2's conventions (`api-v2.md`): problems, its security chain, `ApiCaller`, ids, paging, idempotent commands |
 | [`jpa.datasubmission.revision`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/) | the journal: `SubmissionRevisionWriter`; `SubmissionRevisionReader` for conflict detection; [`SubmissionHeadReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/SubmissionHeadReader.java), the one read of current state: each submission's head, by id and in batches, through the journal's primary key; and [`AssignmentRevisionReader`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/revision/AssignmentRevisionReader.java), the assignment guard's question by the assignment's id: was a submission ever made under it |
 | [`jpa.datasubmission.conflict`](../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/) | conflict detection, called by `SubmissionUploads` for each upload item, which gives it plain values: the stored state, the phone copy with its row id tag, the uploader's user id, and a neutral refusal kind for the move rule |
@@ -61,8 +62,14 @@ Two links run the wrong way today: the journal's gap repair reads outbox rows wi
 ([`20261124-submission-revision-gap-repair.xml:25`](../../src/main/resources/config/liquibase/changelog/data_submission/20261124-submission-revision-gap-repair.xml#L25), `:56`),
 until no pre-journal image is a rollback target; and the write path copies `form_data` into `payload`, until the
 retention step (C3). Whether the outbox should exist beside the journal at all is an open question, for a later spike.
+*(Answered 2026-12-07: the journal is the only change record (owner, N60); the outbox stays while the old analytics
+consume it, and retires with them on the owner's certainty (N58(4), N63). See the [exit register](#exit-register).)*
 
 ## Systems Of Record
+
+The configuration and access rows describe current behaviour; the target access model is
+[`docs/features/access-scope/`](../features/access-scope/CONTEXT.md) (decision B, owner, 2026-12-01, N51), whose first
+slice, role lines, is designed in submission review's spec §8 and not built.
 
 | Area | Tables | Code | Seam for new code | Never touch |
 | --- | --- | --- | --- | --- |
@@ -187,8 +194,8 @@ Submission review (`docs/features/submission-review/spec.md`) needs these; the f
 
 | # | Need | Systems of record | Seam to build | Today |
 | --- | --- | --- | --- | --- |
-| 1 | View and history: submissions by id, and their revisions | `data_submission`, journal | `StoredSubmissionJdbcReader` (built: by id and in batches), its heads read through the journal's `SubmissionHeadReader`, so only the journal package names `journal.submission_revision` (`SubmissionWriteOwnershipTest`'s `NAMED_IN`, [`:124`](../../src/test/java/org/nmcpye/datarun/SubmissionWriteOwnershipTest.java#L124)); the journal package's reads of a page of revisions with their states, still to add. Search reads no system of record: it reads the feed's tables, new code (spec §3.1) | the journal's `SubmissionRevisionReader` reads `data_submission` on its own |
-| 2 | Values typed for a form named by id; edits written back | form definitions | the read by form id is built (`FormDefinitionJdbcReader.read`); the write direction (field id and row id to the stored place), in `submission.normalized`, still to add | no write direction |
+| 1 | View and history: submissions by id, and their revisions | `data_submission`, journal | `StoredSubmissionJdbcReader` (built: by id and in batches), its heads read through the journal's `SubmissionHeadReader`, so only the journal package names `journal.submission_revision` (`SubmissionWriteOwnershipTest`'s `NAMED_IN`, [`:124`](../../src/test/java/org/nmcpye/datarun/SubmissionWriteOwnershipTest.java#L124)); the journal package's reads of a page of revisions with their states, still to add. Search reads no system of record: it reads the feed's tables, new code (spec §3.1). Superseded 2026-12-07 (N63): search reads the journal's heads in the canonical format, after step C | the journal's `SubmissionRevisionReader` reads `data_submission` on its own |
+| 2 | Values typed for a form named by id; edits written back | form definitions | the read by form id is built (`FormDefinitionJdbcReader.read`); the write direction (field id and row id to the stored place), in `submission.normalized`, still to add. Superseded 2026-12-07 (N63): changes come after step C, in the canonical format, so no write direction is built | no write direction |
 | 3 | Edits, moves, splits, deletes and restores | `data_submission`, journal | write-path commands for new code: `SubmissionCommand` variants keyed by submission id, with domain types and the journal's reason and detail, run in v2's idempotent transaction, answering a result of their own | every variant carries a client contract or a uid |
 | 4 | A move's destination rules; a search's area; names of activities, teams and places | configuration | `PlacementJdbcResolver` (built: uids to ids); an assignment's forms and deleted state, a place's descendants on the current map, and names by id, still to add. Who may review is the access model's role lines, new code in schema `access` (spec §8), never this seam or the access snapshot | entities and v1 DTOs keyed by uid; the snapshot in uids |
 | 5 | View's entries; history's actor names | `reference_entry`, `app_user` | small readers by id | `ReferenceEntryJdbcResolver` (built: entries' ids by uid or id, for the feed's values); `UserJdbcResolver` (built: a login to a user id, for `Username` values); readers by id still to add |
