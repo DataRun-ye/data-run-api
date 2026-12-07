@@ -1,0 +1,6 @@
+#
+#Mon Dec 07 17:59:21 AST 2026
+no\ class\ builds\ on\ the\ generic\ object\ model=5c49b438-5df6-49d1-bec2-b5676a429b7f
+modules\ reach\ each\ other\ only\ through\ their\ APIs=c5f1b6fd-0572-4cd3-9427-dfe90150e281
+the\ web\ edge\ reaches\ modules\ only\ through\ their\ APIs=bfe2716b-2fc6-410e-b20d-48b33e91075d
+the\ generic\ base\ reaches\ no\ module=b95b2c15-53ed-4524-9b2d-1e2929b1cf5e

@@ -25,7 +25,9 @@ or deployment authority.
 
   Next, in the approved order, each step's design note first:
   - this docs pass, with the exit register in `legacy-seams.md`; then the
-    ratchet test;
+    debt store, rules D1 to D4 ([module-map.md](module-map.md),
+    `src/test/resources/archunit-debt/`): the dependencies across modules
+    and on the generic object model can only shrink;
   - the journal's design note: its shape and API, reviewed before the spike
     (engineering direction, N64 and N65; see the submissions home);
   - one throwaway spike on staging's data: what a revision records per A3

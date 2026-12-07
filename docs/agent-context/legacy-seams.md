@@ -11,7 +11,8 @@ read from `feat/client-route-use` on 2026-12-01, the login-as-identity row, read
 on 2026-12-01, and the journal's head reader and the old readers' current state, read from `feat/journal-head-seam` on
 2026-12-06. The kinds, the gaps and the exit register follow the design the owner approved on 2026-12-07 (N63;
 [submissions](../features/submissions/README.md)).
-Package names are relative to `org.nmcpye.datarun`.
+Package names are relative to `org.nmcpye.datarun`. The modules these structures belong to, and what each offers the
+others, are in [module-map.md](module-map.md).
 
 ## Kinds
 
@@ -45,7 +46,6 @@ Package names are relative to `org.nmcpye.datarun`.
 | `canonical_element` | [`CanonicalElement`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/CanonicalElement.java), [`CanonicalElementRepository`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/repository/CanonicalElementRepository.java), [`MetadataUpsertService`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/repository/MetadataUpsertService.java), [`jpa/datatemplategenerator`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplategenerator/) with `TemplateElement`, `SemanticType`, `DataType` | only the ETL and the pivots read it; publishing a form version writes it in the same call ([`DataTemplateInstanceServiceImpl.java:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144)) |
 | `error_event` | none since 6.5.5 | table only |
 | `canonical_element_anchor`, `outbox_event` | none | tables only |
-| `jpa.etl` | [`package-info.java`](../../src/main/java/org/nmcpye/datarun/jpa/etl/package-info.java) | an empty package (debt: dead) |
 
 ## Transitional: The Outbox
 
@@ -166,15 +166,18 @@ reads of the placement resolver.
 | --- | --- | --- |
 | [`OutboxClaimServiceImpl`](../../src/main/java/org/nmcpye/datarun/outbox/service/impl/OutboxClaimServiceImpl.java) | `etl.config.EtlProperties` (its claim lease) | the claim loop leaves `etl` |
 | [`OutboxProcessingServiceImpl`](../../src/main/java/org/nmcpye/datarun/outbox/service/impl/OutboxProcessingServiceImpl.java) | `etl.service.EtlRunService` (outcomes counted on the ETL's run) | the claim loop leaves `etl` |
-| [`DataTemplateInstanceServiceImpl`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java) | `TemplateElementGeneratorService`: publishing a form version writes `canonical_element` in the same call ([`:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144)) | `canonical_element` goes |
+| [`DataTemplateInstanceServiceImpl`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java) | `TemplateElementGeneratorService`: publishing a form version writes `canonical_element` in the same call ([`:144`](../../src/main/java/org/nmcpye/datarun/jpa/datatemplate/service/DataTemplateInstanceServiceImpl.java#L144)) | the old analytics retire, `canonical_element` with them |
+
+`NewCodeSeamsTest` lists each with this section as what authorised it and its exit as a named event, typed as every
+exception is ([module-map.md](module-map.md#exceptions)).
 
 Known and unguarded: [`CacheConfiguration.java:139`](../../src/main/java/org/nmcpye/datarun/config/CacheConfiguration.java#L139) names
 `RefTypeValueResolutionService.REF_RESOLUTION_CACHE_NAME`, a constant the compiler inlines, so no rule sees this use
 of `etl`.
 
 Uids in new code and `outbox.processing` (owner, 2026-11-26: new work keys by ids, and the 11-character uid is an
-alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid until a
-named change removes it, and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
+alias for installed phones only). An edge adapter turns the stored uids into ids; a breach keys by uid, an exception
+with what authorised it and its exit ([module-map.md](module-map.md#exceptions)), and none is listed now. The table lists what G2 finds and `UID_USES` lists: members named
 for a uid, uid accessor calls, uid columns in SQL (`uid` or ending in `_uid`), and a uid column, JSON key or bind
 parameter named by a literal that is only its name (`uid`, ending in `_uid`, or camelCase ending in `Uid` or
 `Uids`, such as `teamUid`). A `Username` value's login text is adapted the same way, at the same edge, so new code names users by id;
@@ -207,8 +210,9 @@ that removes it. Steps are numbered as in the [approved sequence](../features/su
 proposals the owner approved on 2026-12-07 (N63), each designed before it is built. "Not yet planned" means no step of
 that sequence removes it. A change that adds, replaces or removes a legacy piece updates its row.
 
-Beside the register (design approved, N63): `NewCodeSeamsTest` keeps new code off legacy (code); a ratchet test,
-planned as step 0b, lets legacy classes and the dependencies on them only shrink; and the route-use record
+Beside the register (design approved, N63): `NewCodeSeamsTest` keeps new code off legacy (code); `ModuleBoundariesTest`
+([module-map.md](module-map.md)), which replaced the ratchet test planned as step 0b, records the dependencies
+across modules and the classes on the generic object model as debt, which can only shrink; and the route-use record
 (`telemetry.client_route_use`, since 6.5.9) is the evidence for each client contract's cutover.
 
 | Legacy piece | Replacement | Cutover condition | Measured by | Removed at |
@@ -224,7 +228,7 @@ planned as step 0b, lets legacy classes and the dependencies on them only shrink
 | The old analytics' adapter's ids-to-uids statement and its two row fields (`CurrentSubmissionReader`, `LegacyRowFields`) | none: the old analytics retire, or read by id and do without (N58(4)) | the old analytics retire, or the owner decides they do without; R2 moves the capture times into converted items | `scripts/ops/old-analytics-journal-reads.sql`: its R3 lines | with the old analytics, R3 (step 10) at the earliest |
 | The journal's legacy edge: `ItemReader`'s uid statements, which read schema-0 items' stored uids and the identity record's form uid into ids | schema-1 items, by id; the identity's form by id | R2 converts every item, once 6.5.10 and E are out of the rollback window; the identity record gets its form id | R2's checks: every item at schema 1 or later, each equal to what this edge reads from its archived original | R2 (step 5); the legacy columns at R3 |
 | The journal's gap repair, which read outbox rows without a version | none | no pre-journal image (6.5.5 or earlier) is a rollback target: holds since 6.5.10 | the release notes' rollback target | release E (step 1), from the changelog; its rows stay in `databasechangelog`, and `journal.outbox_watermark`, which it alone wrote, goes at R3. 6.5.10 still runs it on a rollback to it, on E's schema (`SubmissionRevisionItemsMigrationIT`) |
-| The outbox's `payload` copy; `canonical_element_anchor`, `outbox_event`; the empty `jpa.etl` | none | none: no code reads them (code, above) | — | to go without waiting for the owner's certainty (N56's answer, 2026-12-05; N58); not yet planned |
+| The outbox's `payload` copy; `canonical_element_anchor`, `outbox_event` | none | none: no code reads them (code, above) | — | to go without waiting for the owner's certainty (N56's answer, 2026-12-05; N58); not yet planned |
 | `error_event` | GlitchTip and logs (owner, N8, N17) | none: unwritten since 6.5.5 | — | decided: dropped in a release after 6.5.5 (N8); not yet planned |
 | G0's routes and ids: the legacy `bulk` upload, `MigrationRepeatIdGenerator`, and `/api/custom/**` (G0's metadata sync; the admin's tool) | `bulk?referenceVersion=1`; `/api/v1`, the same handlers | apps 5.2 and 5.3 gone, behind the owner's minimum-app-version decision (pending; N10); the admin's tool on `/api/v1` | `X-App-Version` (sent from 6.1.0), `user_last_seen`, the route-use record by user agent | not yet planned |
 | The v1 submission reads: `/objects`, the inherited list, `/byLastModified`, `POST /query`, `GET /{id}` | none for phones: 6.x never downloads, and G0 is safe on an empty page (measured in the mobile code, N61) | decided (owner, 2026-12-06, N61): the admin is told | goldens (the deliberate `/objects` change); the route-use record | step 2: `/objects` answers an empty page to everyone; the other four are removed. Not yet built |

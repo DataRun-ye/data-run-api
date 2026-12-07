@@ -210,7 +210,7 @@ Proposals approved on 2026-12-07 (owner, N63). Each starts with its design note,
 | # | Step | Needs | Checked by |
 | --- | --- | --- | --- |
 | 0 | Docs pass: what is decided folded in, what is superseded marked; the exit register in `legacy-seams.md` | — | a review of the docs against their origins |
-| 0b | The ratchet test: legacy classes, and the dependencies on them, can only shrink | 0 | it fails on a new legacy dependency |
+| 0b | The debt store, rules D1 to D4 ([module map](../../agent-context/module-map.md), `src/test/resources/archunit-debt/`): the dependencies across modules and on the generic object model are recorded as debt and can only shrink | 0 | `ModuleBoundariesTest` fails on a new one |
 | 1 | Spike, one throwaway pass on staging's data: what a revision records per A3, and the identity record; the write appending first, with upload latency; the canonical format and N2's rows; N4's field identity; legacy data that doesn't map (counts); search on real shapes | 0 | its results become the build plan |
 | 2 | The v1 submission reads retire (owner, 2026-12-06, N61): `/objects` answers an empty page to everyone; the other four reads are removed | — | goldens (the deliberate `/objects` change) |
 | 3 | **R1:** the write appends first; revisions record A3's placement; no team copy; the old row still filled for 6.5.10 | 1 | parity on the kept fields; uploads against 6.5.10 |
