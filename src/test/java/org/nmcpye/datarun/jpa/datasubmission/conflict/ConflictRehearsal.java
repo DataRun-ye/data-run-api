@@ -744,7 +744,8 @@ public final class ConflictRehearsal implements AutoCloseable {
 
     private Optional<SubmissionJournal.State> state(Head head, Holder holder) {
         try {
-            return new SubmissionJournal(jdbc).revision(head.id(), holder.version())
+            return new SubmissionJournal(jdbc).revisions(head.id()).stream()
+                .filter(revision -> revision.version() == holder.version()).findFirst()
                 .map(SubmissionJournal.Revision::state);
         } catch (RuntimeException unreadable) {
             return Optional.empty();

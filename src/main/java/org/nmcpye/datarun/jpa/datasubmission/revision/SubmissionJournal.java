@@ -260,11 +260,6 @@ public class SubmissionJournal {
         return ItemShapes.revisions(items.stream(id));
     }
 
-    /** The submission's accepted revision at this version, or empty when it has none there. */
-    public Optional<Revision> revision(String id, long version) {
-        return revisions(id).stream().filter(revision -> revision.version() == version).findFirst();
-    }
-
     // ================================================================================================================
     // Named queries
     // ================================================================================================================

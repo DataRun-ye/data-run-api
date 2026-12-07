@@ -141,10 +141,6 @@ class SubmissionJournalIT {
         assertThat(revisions.get(2).attribution()).isEqualTo(new Attribution(fixture.id("admin"), null, null));
         assertThat(revisions.get(4).attribution()).as("a system command names no user")
             .isEqualTo(new Attribution(null, null, null));
-        assertThat(revision(id, 2))
-            .hasValueSatisfying(revision -> assertThat(revision).isEqualTo(revisions.get(2)));
-        assertThat(revision(id, 4)).as("no revision at a gap's skipped version")
-            .isEmpty();
     }
 
     /**
@@ -272,7 +268,6 @@ class SubmissionJournalIT {
         assertThat(versions(Set.of(id, onlyHeld))).isEqualTo(Map.of(id, 2L));
         assertThat(revisions(id)).extracting(Revision::version, Revision::kind)
             .containsExactly(tuple(0L, Kind.CREATE), tuple(2L, Kind.UPDATE));
-        assertThat(revision(id, 1)).isEmpty();
         assertThat(submission(onlyHeld)).as("no accepted revision, not a submission yet")
             .isEmpty();
         assertThat(revisions(onlyHeld)).isEmpty();
@@ -320,10 +315,6 @@ class SubmissionJournalIT {
 
     private List<Revision> revisions(String id) {
         return tx.execute(status -> journal.revisions(id));
-    }
-
-    private java.util.Optional<Revision> revision(String id, long version) {
-        return tx.execute(status -> journal.revision(id, version));
     }
 
     private Map<String, Long> versions(java.util.Collection<String> ids) {

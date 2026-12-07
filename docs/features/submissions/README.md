@@ -130,10 +130,11 @@ Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that
   command handler holds the append rules, under the submission lock; `held_submission` and
   `submission_review.conflict` retire. Its own design note starts from the review's findings.
 - **One API, typed, ids only** (the journal's API): reads of a submission by id and in batches (`Submission`: its
-  `Identity`, with its serial number, and its `Head`), the head versions, a submission's accepted revisions
-  (`Revision`, with the derived kind), and one revision; the state as `State`, its values as `Document` with their
-  format. Every read returns `REVISION` items only. The named query `assignmentUsed` answers the assignment guard from
-  the journal only. Cut until a consumer exists: the hold API, a submission's items of every type, `versionsAfter`.
+  `Identity`, with its serial number, and its `Head`), the head versions, and a submission's accepted revisions
+  (`Revision`, with the derived kind); the state as `State`, its values as `Document` with their format. Every read
+  returns `REVISION` items only. The named query `assignmentUsed` answers the assignment guard from the journal only.
+  Cut until a consumer exists: the hold API, a submission's items of every type, `versionsAfter`, and one revision by
+  version (built with its route, `…/revisions/{version}`, in submission review's build step 3).
 - **The client's uid is an edge concern** (owner: the design and its history use ids, never uids). The identity record
   keeps the phone's uid for matching re-sends, and one lookup takes it: a submission by its client's uid, which only
   the v1 upload edge (the write path's uid matching) and the old analytics' adapter may call, by an architecture rule.
