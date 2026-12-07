@@ -30,6 +30,10 @@ import org.nmcpye.datarun.common.NameableObject;
 import org.nmcpye.datarun.common.SoftDeleteObject;
 import org.nmcpye.datarun.common.SoftDeleteService;
 import org.nmcpye.datarun.common.WithIdentifierEntity;
+import org.nmcpye.datarun.common.enumeration.EntityScope;
+import org.nmcpye.datarun.common.enumeration.FlowStatus;
+import org.nmcpye.datarun.common.enumeration.FormPermission;
+import org.nmcpye.datarun.common.enumeration.ValueTypeRendering;
 import org.nmcpye.datarun.common.exceptions.DatabaseFailures;
 import org.nmcpye.datarun.common.exceptions.ErrorCodeException;
 import org.nmcpye.datarun.common.exceptions.FailureShape;
@@ -50,7 +54,6 @@ import org.nmcpye.datarun.jpa.common.TranslatableIdentifiable;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.command.HeldDecisionResult;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionActor;
-import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommandService;
 import org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader;
 import org.nmcpye.datarun.jpa.datasubmission.repository.SubmissionRecord;
@@ -185,7 +188,9 @@ class ModuleBoundariesTest {
     /**
      * Every main class is in exactly one module: that of the most specific row matching it. A class row covers the
      * class, its nested classes and its JPA metamodel class; a package row covers that package ({@code "common"}) or
-     * that package and its subpackages ({@code "etl.."}). A class no row covers fails S3.
+     * that package and its subpackages ({@code "etl.."}). A class no row covers fails S3. A concept's types are its
+     * module's wherever they sit: the enumerations in {@code common.enumeration} each have a row, and the package none,
+     * so a new one there fails S3 until it is given its concept.
      */
     static final List<Row> MAP = List.of(
         // Submissions, with the journal (revision); conflict detection is the write path's
@@ -193,6 +198,7 @@ class ModuleBoundariesTest {
         row("jpa.intake..", SUBMISSIONS),
         row("jpa.datasubmissionbatching..", SUBMISSIONS),
         row("submission.normalized..", SUBMISSIONS),
+        row(FlowStatus.class, SUBMISSIONS),
 
         // Forms
         row("jpa.datatemplate..", FORMS),
@@ -200,6 +206,7 @@ class ModuleBoundariesTest {
         row("datatemplateprocessor..", FORMS),
         row("jpa.dataelement..", FORMS),
         row("jpa.option..", FORMS),
+        row(ValueTypeRendering.class, FORMS),
 
         // Lists: Reference entries today
         row("jpa.reference..", LISTS),
@@ -225,6 +232,8 @@ class ModuleBoundariesTest {
         row(CurrentUserDetailsImpl.class, ACCESS),
         row(CurrentUserDetailsService.class, ACCESS),
         row(SecurityUtils.class, ACCESS),
+        row(EntityScope.class, ACCESS),
+        row(FormPermission.class, ACCESS),
 
         // Accounts
         row("jpa.user..", ACCOUNTS),
@@ -284,7 +293,6 @@ class ModuleBoundariesTest {
 
         // The generic base: the inherited object model
         row("common", GENERIC_BASE),
-        row("common.enumeration..", GENERIC_BASE),
         row("common.repository..", GENERIC_BASE),
         row("common.translation..", GENERIC_BASE),
         row("jpa.common..", GENERIC_BASE),
@@ -319,22 +327,24 @@ class ModuleBoundariesTest {
     // =================================================================================================================
 
     /**
-     * What a module offers the others: a class with its nested types, or a package with its subpackages
-     * ({@code "x.."}). Rows are added only by a step's reviewed design note, for types designed by job; never by
-     * relabelling today's internals, which would shrink the debt with no code change. {@link NewCodeSeamsTest#SEAMS}
-     * also count: a seam open to some new code only ({@code CurrentUserDetails}, {@code DomainUserDetailsService}) is
-     * open from there alone.
+     * What a module offers the others: a class with its nested types, a package ({@code "x"}), or a package with its
+     * subpackages ({@code "x.."}). Rows are added only by a step's reviewed design note, for types designed by job;
+     * never by relabelling today's internals, which would shrink the debt with no code change. A row names only what is
+     * really API: {@code SubmissionCommand} is not, while its variants carry the v1 payload, the entity and uids
+     * ({@link NewCodeSeamsTest} refuses it too); the normalizer's package is, and its JDBC readers
+     * ({@code submission.normalized.jdbc}, which read forms, places, lists and accounts by SQL) are not.
+     * {@link NewCodeSeamsTest#SEAMS} also count: a seam open to some new code only ({@code CurrentUserDetails},
+     * {@code DomainUserDetailsService}) is open from there alone.
      */
     static final List<Api> APIS = List.of(
         api(SUBMISSIONS, SubmissionCommandService.class),
-        api(SUBMISSIONS, SubmissionCommand.class),
         api(SUBMISSIONS, SubmissionActor.class),
         api(SUBMISSIONS, HeldDecisionResult.class),
         api(SUBMISSIONS, SubmissionHeadReader.class),
         api(SUBMISSIONS, AssignmentRevisionReader.class),
         api(SUBMISSIONS, CurrentSubmissionReader.class),
         api(SUBMISSIONS, SubmissionRecord.class),
-        api(SUBMISSIONS, "submission.normalized.."),
+        api(SUBMISSIONS, "submission.normalized"),
         api(FORMS, ValueType.class),
         api(OLD_ANALYTICS, "outbox.processing.."));
 
@@ -344,9 +354,33 @@ class ModuleBoundariesTest {
      * its exit, one of a closed set: a readiness step, a tracked note, or a named event
      * ({@link ArchitectureExceptions}). An exception never enters the debt store. S3 fails on a missing field, an
      * authority or note the build can't find, a pair its rule would not report, and a pair that no longer occurs, so
-     * the list only shrinks. An agent never adds one on its own. None now.
+     * the list only shrinks. An agent never adds one on its own.
      */
-    static final List<ExceptionEntry> EXCEPTIONS = List.of();
+    static final List<ExceptionEntry> EXCEPTIONS = List.of(
+        parkedFeed("submission.feed.publisher.DictionaryPublisher",
+            "submission.normalized.jdbc.FormDefinitionJdbcReader"),
+        parkedFeed("submission.feed.publisher.FeedWriter", "submission.normalized.jdbc.FormDefinitionJdbcReader"),
+        parkedFeed("submission.feed.publisher.FeedWriter", "submission.normalized.jdbc.Placement"),
+        parkedFeed("submission.feed.publisher.FeedWriter", "submission.normalized.jdbc.PlacementJdbcResolver"),
+        parkedFeed("submission.feed.publisher.FeedWriter", "submission.normalized.jdbc.ReferenceEntryJdbcResolver"),
+        parkedFeed("submission.feed.publisher.FeedWriter", "submission.normalized.jdbc.StoredSubmissionJdbcReader"),
+        parkedFeed("submission.feed.publisher.FeedWriter", "submission.normalized.jdbc.UserJdbcResolver"),
+        parkedFeed("submission.feed.publisher.FormDefinitions", "submission.normalized.jdbc.FormDefinitionJdbcReader"),
+        parkedFeed("submission.feed.publisher.Reconcile", "submission.normalized.jdbc.StoredSubmissionJdbcReader"),
+        parkedFeed("submission.feed.publisher.SubmissionPublisher",
+            "submission.normalized.jdbc.StoredSubmissionJdbcReader"));
+
+    /**
+     * S1: the parked feed reads through the normalizer's JDBC readers, which are submissions' internals, not its API.
+     * The approved design parks the feed (N63, recorded in its README); whether it returns or retires decides these.
+     */
+    private static ExceptionEntry parkedFeed(String origin, String target) {
+        return new ExceptionEntry(Rule.S1, ROOT + "." + origin, ROOT + "." + target,
+            designNote("docs/features/submission-feed/README.md"),
+            "the parked feed reads stored submissions, form definitions, placements, list entries and users through "
+                + "the normalizer's JDBC readers; it is switched off and has never published",
+            event(Event.THE_FEEDS_FATE));
+    }
 
     // =================================================================================================================
     // 3. The rules
@@ -739,25 +773,31 @@ class ModuleBoundariesTest {
         return new Row(type.getName(), true, module);
     }
 
-    /** An API row: a class with its nested types, or a package with its subpackages ({@code "x.."}). */
-    record Api(Module module, String target) {
+    /**
+     * An API row: a class with its nested types, a package ({@code "x"}), or a package with its subpackages
+     * ({@code "x.."}).
+     */
+    record Api(Module module, String target, boolean isClass) {
 
         boolean covers(JavaClass javaClass) {
+            if (isClass) {
+                return topLevel(javaClass).equals(target);
+            }
+            String packageName = javaClass.getPackageName();
             if (target.endsWith("..")) {
                 String base = target.substring(0, target.length() - 2);
-                String packageName = javaClass.getPackageName();
                 return packageName.equals(base) || packageName.startsWith(base + ".");
             }
-            return topLevel(javaClass).equals(target);
+            return packageName.equals(target);
         }
     }
 
     private static Api api(Module module, Class<?> type) {
-        return new Api(module, type.getName());
+        return new Api(module, type.getName(), true);
     }
 
     private static Api api(Module module, String relativePackage) {
-        return new Api(module, ROOT + "." + relativePackage);
+        return new Api(module, ROOT + "." + relativePackage, false);
     }
 
     /**
@@ -765,11 +805,14 @@ class ModuleBoundariesTest {
      * included) and the target class, or for D4 the model type the origin builds on; the tracked file that authorised
      * it; why; and what retires it ({@link ArchitectureExceptions}).
      */
-    record ExceptionEntry(Rule rule, Class<?> origin, Class<?> target, Authority authorisedBy, String reason,
-                          Exit exit) {
+    record ExceptionEntry(Rule rule, String origin, String target, Authority authorisedBy, String reason, Exit exit) {
+
+        ExceptionEntry(Rule rule, Class<?> origin, Class<?> target, Authority authorisedBy, String reason, Exit exit) {
+            this(rule, origin.getName(), target.getName(), authorisedBy, reason, exit);
+        }
 
         String pair() {
-            return origin.getName() + " -> " + target.getName();
+            return origin + " -> " + target;
         }
 
         boolean covers(JavaClass from, JavaClass to) {
@@ -796,7 +839,8 @@ class ModuleBoundariesTest {
             problems.add("not code " + exception.rule() + " checks: " + origin.getName());
         }
         if (exception.rule() == Rule.D4) {
-            if (!GENERIC_OBJECT_MODEL.contains(exception.target()) || !origin.isAssignableTo(exception.target())) {
+            if (GENERIC_OBJECT_MODEL.stream().noneMatch(model -> model.getName().equals(exception.target()))
+                || !origin.isAssignableTo(exception.target())) {
                 problems.add("D4: the origin does not build on this model type");
             }
             return problems;
@@ -813,9 +857,9 @@ class ModuleBoundariesTest {
     }
 
     /** Whether the class is the type, a class nested in it, or its JPA metamodel class. */
-    private static boolean belongsTo(JavaClass javaClass, Class<?> type) {
-        return javaClass.getName().equals(type.getName()) || javaClass.getName().startsWith(type.getName() + "$")
-            || topLevel(javaClass).equals(type.getName());
+    private static boolean belongsTo(JavaClass javaClass, String typeName) {
+        return javaClass.getName().equals(typeName) || javaClass.getName().startsWith(typeName + "$")
+            || topLevel(javaClass).equals(typeName);
     }
 
     private static final Map<String, Optional<Module>> MODULE_BY_CLASS = new ConcurrentHashMap<>();
