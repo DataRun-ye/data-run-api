@@ -136,7 +136,9 @@ import static org.nmcpye.datarun.ModuleBoundariesTest.Module.WEB_EDGE;
  *       {@code src/test/resources/archunit-debt}, one line each. Every line is architectural debt to remove, never
  *       approved design. A new violation fails the build. A recorded one that no longer occurs fails it too, until
  *       its line leaves the store, so the store only shrinks. ArchUnit's {@link FreezingArchRule} keeps the store;
- *       {@code archunit.properties} turns its creation and update off.</li>
+ *       {@code archunit.properties} turns its creation and update off. ArchUnit accepts a line added by hand for a
+ *       violation that occurs, so each rule's file is also pinned at its size ({@link #D1_PIN} to {@link #D4_PIN}),
+ *       and a file holding more fails.</li>
  *   <li><b>Strict rules</b> (S1 to S3): nothing is recorded, and any violation fails.</li>
  * </ul>
  * <p>Never add a line to the debt store: nothing authorises one. An agent never adds an exception on its own: when a
@@ -476,34 +478,84 @@ class ModuleBoundariesTest {
         };
     }
 
-    /** A debt rule: today's violations are the store's lines; a new one fails, and so does a line no longer met. */
-    private static void checkAgainstTheDebtStore(Rule rule) {
+    /*
+     * The pins: the most lines each debt rule's file in the store may hold. ArchUnit accepts a line added by hand for a
+     * violation that occurs; a pin refuses it. Each pin is today's size: lower it in the commit that shrinks its file,
+     * to the file's new size. Never raise a pin.
+     */
+
+    /** D1's pin, in pairs. Lower it with each shrink; never raise it. */
+    static final int D1_PIN = 260;
+
+    /** D2's pin, in pairs. Lower it with each shrink; never raise it. */
+    static final int D2_PIN = 125;
+
+    /** D3's pin, in pairs. Lower it with each shrink; never raise it. */
+    static final int D3_PIN = 35;
+
+    /** D4's pin, in classes. Lower it with each shrink; never raise it. */
+    static final int D4_PIN = 105;
+
+    static int pin(Rule rule) {
+        return switch (rule) {
+            case D1 -> D1_PIN;
+            case D2 -> D2_PIN;
+            case D3 -> D3_PIN;
+            case D4 -> D4_PIN;
+            case S1, S2 -> throw new IllegalArgumentException(rule + " records no debt");
+        };
+    }
+
+    /**
+     * A debt rule: its file in the store holds no more lines than its pin; today's violations are the store's lines;
+     * a new one fails, and so does a line no longer met.
+     */
+    private static void checkAgainstTheDebtStore(Rule rule) throws IOException {
+        assertThat(storedLines(rule).size())
+            .as("%s's lines in the debt store, against its pin: lower the pin with each shrink; never raise it", rule)
+            .isLessThanOrEqualTo(pin(rule));
         FreezingArchRule.freeze(rule(rule, checked(rule), EXCEPTIONS)).check(MAIN);
+    }
+
+    /** The debt store: {@code archunit.properties}' path, unless an {@code archunit.} system property overrides it. */
+    private static Path debtStore() {
+        return Path.of(ArchConfiguration.get().getProperty("freeze.store.default.path"));
+    }
+
+    /** A debt rule's lines in the store, blank lines aside. The store must hold the rule. */
+    private static List<String> storedLines(Rule rule) throws IOException {
+        Properties stored = new Properties();
+        try (Reader reader = Files.newBufferedReader(debtStore().resolve("stored.rules"))) {
+            stored.load(reader);
+        }
+        String file = stored.getProperty(rule.text);
+        assertThat(file).as(rule + "'s file in the debt store").isNotNull();
+        return Files.readAllLines(debtStore().resolve(file)).stream().filter(l -> !l.isBlank()).toList();
     }
 
     // The tests: the debt rules on the main classes.
 
     /** D1: the concept modules' legacy code reaches other modules only through their APIs, beyond its debt. */
     @Test
-    void d1ModulesReachEachOtherOnlyThroughTheirApisBeyondTheirDebt() {
+    void d1ModulesReachEachOtherOnlyThroughTheirApisBeyondTheirDebt() throws IOException {
         checkAgainstTheDebtStore(Rule.D1);
     }
 
     /** D2: the web edge's legacy code reaches modules only through their APIs, beyond its debt. */
     @Test
-    void d2TheWebEdgeReachesModulesOnlyThroughTheirApisBeyondItsDebt() {
+    void d2TheWebEdgeReachesModulesOnlyThroughTheirApisBeyondItsDebt() throws IOException {
         checkAgainstTheDebtStore(Rule.D2);
     }
 
     /** D3: the generic base reaches no module, beyond its debt. */
     @Test
-    void d3TheGenericBaseReachesNoModuleBeyondItsDebt() {
+    void d3TheGenericBaseReachesNoModuleBeyondItsDebt() throws IOException {
         checkAgainstTheDebtStore(Rule.D3);
     }
 
     /** D4: no class builds on the generic object model beyond those recorded as debt. */
     @Test
-    void d4NoClassBuildsOnTheGenericObjectModelBeyondItsDebt() {
+    void d4NoClassBuildsOnTheGenericObjectModelBeyondItsDebt() throws IOException {
         checkAgainstTheDebtStore(Rule.D4);
     }
 
@@ -514,11 +566,7 @@ class ModuleBoundariesTest {
      */
     @Test
     void theDebtPerModuleIsPrinted() throws IOException {
-        Path store = Path.of(ArchConfiguration.get().getProperty("freeze.store.default.path"));
-        Properties stored = new Properties();
-        try (Reader reader = Files.newBufferedReader(store.resolve("stored.rules"))) {
-            stored.load(reader);
-        }
+        Path store = debtStore();
         Map<Module, int[]> perModule = new EnumMap<>(Module.class);
         Map<Rule, Integer> perRule = new EnumMap<>(Rule.class);
         int gone = 0;
@@ -526,9 +574,7 @@ class ModuleBoundariesTest {
             if (!rule.debt()) {
                 continue;
             }
-            String file = stored.getProperty(rule.text);
-            assertThat(file).as(rule + "'s file in the debt store").isNotNull();
-            List<String> lines = Files.readAllLines(store.resolve(file)).stream().filter(l -> !l.isBlank()).toList();
+            List<String> lines = storedLines(rule);
             perRule.put(rule, lines.size());
             for (String line : lines) {
                 String[] classes = rule == Rule.D4 ? new String[] {line.split(" ", 2)[0]} : line.split(" -> ", 2);

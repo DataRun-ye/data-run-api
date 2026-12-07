@@ -117,13 +117,16 @@ that added the test.
   (1 times): <origin> -> <target>`. Go through the target module's API instead.
 - **A line whose violation is gone fails the build** too: "Updating frozen violations is disabled". Run
   `./mvnw test -Dtest=ModuleBoundariesTest -Darchunit.freeze.store.default.allowStoreUpdate=true`, which deletes only
-  those lines, and commit the shorter file with the change.
+  those lines, lower the rule's pin to the file's new size, and commit both with the change.
 - **A renamed class** that holds debt: its lines are rewritten in place, one for one, in the same commit, and the line
   count doesn't change. Review checks that.
 - **A rule's text** names its file. Changing it fails the build instead of starting a new record; rename the key in
   `stored.rules` in the same commit.
 - **A missing store** fails the build. `freeze.refreeze`, which records every current violation again, is never used
-  after the baseline. The store's size is not pinned in the test: a line can only be added by a diff that review sees.
+  after the baseline.
+- **Each rule's size is pinned** in the test: `D1_PIN` 260, `D2_PIN` 125 and `D3_PIN` 35 pairs, `D4_PIN` 105 classes.
+  ArchUnit accepts a line added by hand for a violation that occurs; a file holding more lines than its pin fails the
+  build. Lower a pin with each shrink; never raise it.
 
 Each run prints the debt per module: the pairs from it and into it, and its classes on the model; and the composition
 root's pairs, which no rule records.
