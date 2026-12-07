@@ -261,9 +261,9 @@ _Avoid_: reject, approve, dismiss, ours, theirs
 ### Who may do what
 
 Access is the access model's, and its words are in [access scope's glossary](../access-scope/CONTEXT.md): a **role
-line** gives a user a role in an activity, from a time until a time; a **reviewer** holds a current role line with
-role `REVIEWER`; the **access check** decides every request. The activity's reviewers are who searches, views and
-writes notes; what they may change is decided with build step 4 (spec §8).
+line** gives a user a role in an activity, current until it is ended or its optional end time passes; a **reviewer**
+holds a current role line with role `REVIEWER`; the **access check** decides every request. The activity's reviewers
+are who searches, views and writes notes; what they may change is decided with build step 4 (spec §8).
 
 ### Engineering words
 

@@ -93,7 +93,7 @@ their own.
 | 4 | Record every change with who (a durable user id), when, why (a required reason) and its version | owner, November 2026; engineering (a required reason, as in clinical data capture) |
 | 5 | Keep a phone's changed copy aside after a server-side change, for a person to resolve; an unchanged re-send changes nothing; the phone is answered `updated` | owner, 2026-11-24; refined by engineering, 2026-11-25 |
 | 6 | Run no form rules on the server; validate value types, option codes, mandatory fields, row shape and list entries | owner, 2026-11-24 |
-| 7 | Who may review an activity is access, on the server: a reviewer role line by ids, current from when it is written until it is ended, both recorded with who, when and why; one per activity to start, with room for reviewers limited to an area; no hardcoded approval workflow | owner, 2026-11-25; 2026-11-30 (N49); 2026-12-03 (N52, N54) |
+| 7 | Who may review an activity is access, on the server: a reviewer role line by ids, current from when it is written until it is ended or its optional end time passes, both recorded with who, when and why; one per activity to start, with room for reviewers limited to an area; no hardcoded approval workflow | owner, 2026-11-25; 2026-11-30 (N49); 2026-12-03 (N52, N54); 2026-12-07 (N62) |
 | 8 | Move and split for any form; no moving rows into an existing submission | owner, 2026-11-25 |
 | 9 | DataRun's reporting reads the current state through the feed, deleted records included | owner, 2026-11-25; 2026-12-01 |
 | 10 | Ids are opaque strings, never the uid | owner, 2026-11-24; engineering, 2026-11-25 |
@@ -724,6 +724,12 @@ bounded by time and so is the roles reviewing"). Writing a line and ending it ar
 when and why; they are not scheduling, so a line has no `validFrom` or `validTo` and cannot be written for the
 future. An ended line stays ended; giving the role again writes a new line. A time-bounded line, if ever needed, would
 be one more optional scope predicate in the access check, with no change to the API.
+
+**Amended 2026-12-07** (owner, N62: "access would certainly needs to expire by itself if configured to end by itself,
+and the admin wants it"). A line may carry an optional end time; access then stops by itself at the first request
+after it, evaluated at request time, and "current" means not ended and not past its end time. Without one, the
+paragraph above holds. This replaces its last sentence: the end time is part of the line. Its words (end time,
+expired) are in [access scope's glossary](../access-scope/CONTEXT.md); its storage and API change with its build.
 
 **What a reviewer may do** in the activity they review (owner, 2026-12-03; engineering):
 
