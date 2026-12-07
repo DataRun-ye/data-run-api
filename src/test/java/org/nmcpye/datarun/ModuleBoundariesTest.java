@@ -111,6 +111,7 @@ import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ACTIVITIES;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ASSIGNMENTS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.FORMS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.GENERIC_BASE;
+import static org.nmcpye.datarun.ModuleBoundariesTest.Module.JOURNAL;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.LISTS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.OLD_ANALYTICS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.PLACES;
@@ -158,7 +159,8 @@ class ModuleBoundariesTest {
     // =================================================================================================================
 
     enum Module {
-        SUBMISSIONS("submissions, with the journal"),
+        SUBMISSIONS("submissions"),
+        JOURNAL("the journal"),
         FORMS("forms"),
         LISTS("lists"),
         ASSIGNMENTS("assignments"),
@@ -193,12 +195,15 @@ class ModuleBoundariesTest {
      * so a new one there fails S3 until it is given its concept.
      */
     static final List<Row> MAP = List.of(
-        // Submissions, with the journal (revision); conflict detection is the write path's
+        // Submissions; conflict detection is the write path's
         row("jpa.datasubmission..", SUBMISSIONS),
         row("jpa.intake..", SUBMISSIONS),
         row("jpa.datasubmissionbatching..", SUBMISSIONS),
         row("submission.normalized..", SUBMISSIONS),
         row(FlowStatus.class, SUBMISSIONS),
+
+        // The journal: the only truth for submissions, its tables and stored keys behind its API (step 1)
+        row("jpa.datasubmission.revision..", JOURNAL),
 
         // Forms
         row("jpa.datatemplate..", FORMS),
@@ -340,9 +345,9 @@ class ModuleBoundariesTest {
         api(SUBMISSIONS, SubmissionCommandService.class),
         api(SUBMISSIONS, SubmissionActor.class),
         api(SUBMISSIONS, HeldDecisionResult.class),
-        api(SUBMISSIONS, SubmissionJournal.class),
         api(SUBMISSIONS, CurrentSubmissionReader.class),
         api(SUBMISSIONS, "submission.normalized"),
+        api(JOURNAL, SubmissionJournal.class),
         api(FORMS, ValueType.class),
         api(OLD_ANALYTICS, "outbox.processing.."));
 
@@ -771,6 +776,35 @@ class ModuleBoundariesTest {
         assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class,
             designNote("docs/features/submissions/README.md"), "a reason",
             note("docs/agent-context/legacy-seams.md#exit-register")), classes)).as("a note for its exit").isEmpty();
+    }
+
+    /**
+     * The journal is its own module, reached only through its API (step 1's freeze): its statements and its shapes,
+     * which read and write its tables and stored keys, are internals that every rule reports when another module
+     * reaches them, legacy code (D1) and new code (S1) alike, while its API is open to both.
+     */
+    @Test
+    void theJournalIsReachedOnlyThroughItsApi() {
+        String journal = ROOT + ".jpa.datasubmission.revision.";
+        JavaClass api = MAIN.get(SubmissionJournal.class);
+        JavaClass statements = MAIN.get(journal + "ItemReader");
+        JavaClass shapes = MAIN.get(journal + "ItemShapes");
+        JavaClass writer = MAIN.get(journal + "RowChangeRecorder");
+        JavaClass writePath = MAIN.get(ROOT + ".jpa.datasubmission.service.DefaultDataSubmissionService");
+        JavaClass conflictDetection = MAIN.get(ROOT + ".jpa.datasubmission.conflict.ConflictDetection");
+
+        assertThat(Stream.of(api, statements, shapes, writer).map(ModuleBoundariesTest::moduleOf))
+            .containsOnly(Optional.of(JOURNAL));
+        assertThat(moduleOf(writePath)).contains(SUBMISSIONS);
+        assertThat(LEGACY_CONCEPT_CODE.test(writePath)).as("the write path is legacy code, D1's").isTrue();
+        assertThat(NEW_CODE.test(conflictDetection)).as("conflict detection is new code, S1's").isTrue();
+        for (JavaClass internal : List.of(statements, shapes, writer)) {
+            assertThat(violates(Rule.D1, writePath, internal)).as("D1 into " + internal.getSimpleName()).isTrue();
+            assertThat(violates(Rule.S1, conflictDetection, internal)).as("S1 into " + internal.getSimpleName())
+                .isTrue();
+        }
+        assertThat(violates(Rule.D1, writePath, api)).as("D1 into the API").isFalse();
+        assertThat(violates(Rule.S1, conflictDetection, api)).as("S1 into the API").isFalse();
     }
 
     /**

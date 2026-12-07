@@ -162,8 +162,10 @@ through its upcaster.
   same upload (`JournalParityIT`); the old analytics' output is unchanged (`OldAnalyticsOutputIT`, a golden dump
   recorded before the move), and `scripts/ops/old-analytics-journal-reads.sql` counts on a database the submissions
   where it would not be, and what R3 changes;
-- not yet: the module freeze (the journal as its own module in the architecture debt store), which waits for the step
-  0 branch; and the staging rehearsal (an upload burst, a rollback to 6.5.10 with uploads, a re-upgrade, the integrity
+- the module freeze: the journal is its own module in the [module map](../../agent-context/module-map.md) and
+  `ModuleBoundariesTest`, reached only through `SubmissionJournal`. E retired none of step 1's recorded debt; the map
+  says which release retires each part ([step 1 at release E](../../agent-context/module-map.md#step-1-at-release-e));
+- not yet: the staging rehearsal (an upload burst, a rollback to 6.5.10 with uploads, a re-upgrade, the integrity
   checks, the counts above and Z14).
 
 ## The format
