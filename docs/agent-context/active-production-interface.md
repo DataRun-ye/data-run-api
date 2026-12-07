@@ -563,9 +563,12 @@ Data repairs and operations SQL (a rule, not yet a guard):
 
 The ETL (`etl/`) is the only consumer of the current `outbox`. For each row it
 re-reads the submission and projects it into `analytics.tall_canonical` and
-`analytics.events`; a `DELETE` row marks the submission's events deleted. That
-projection does not read `submission_version` or the journal yet: the
-projector step moves it onto the revision each row names. While the submission
+`analytics.events`; a `DELETE` row marks the submission's events deleted. On
+`develop` (`1c700e17`, not released), it reads the submission's current state
+from its journal head through `CurrentSubmissionReader`, never the revision a
+row names; 6.5.10 still reads the row. *(The projector step once planned here
+is not planned: the old analytics stay until the owner is certain and never
+shape the core, N58(4), N63.)* While the submission
 feed is on, the same runtime also hands each row's submission id and
 `submission_version` to the feed, which publishes the submission's head from
 the journal (`docs/features/submission-feed/contract.md`). What a projection writes or leaves behind (removed rows,
