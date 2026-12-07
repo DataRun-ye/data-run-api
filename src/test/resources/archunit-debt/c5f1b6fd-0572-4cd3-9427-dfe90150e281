@@ -14,6 +14,7 @@ org.nmcpye.datarun.datatemplateprocessor.postprocessors.ValidateValueTypeHandler
 org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateValidationException -> org.nmcpye.datarun.common.exceptions.IllegalQueryException
 org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateValidationException -> org.nmcpye.datarun.common.feedback.ErrorCode
 org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateValidationException -> org.nmcpye.datarun.common.feedback.ErrorMessage
+org.nmcpye.datarun.etl.model.SubmissionContext -> org.nmcpye.datarun.common.enumeration.FlowStatus
 org.nmcpye.datarun.etl.pivot.Naming -> org.nmcpye.datarun.jpa.datatemplate.DataTemplate
 org.nmcpye.datarun.etl.pivot.Naming -> org.nmcpye.datarun.jpa.datatemplate.repository.DataTemplateRepository
 org.nmcpye.datarun.etl.pivot.PivotService -> org.nmcpye.datarun.jpa.datatemplate.DataTemplate
@@ -71,6 +72,7 @@ org.nmcpye.datarun.jpa.activity.Activity -> org.nmcpye.datarun.jpa.assignment.As
 org.nmcpye.datarun.jpa.activity.service.DefaultActivityService -> org.nmcpye.datarun.apiquery.QueryRequest
 org.nmcpye.datarun.jpa.activity.service.DefaultActivityService -> org.nmcpye.datarun.jpa.accessfilter.UserAccessService
 org.nmcpye.datarun.jpa.activity.service.DefaultActivityService -> org.nmcpye.datarun.security.SecurityUtils
+org.nmcpye.datarun.jpa.assignment.Assignment -> org.nmcpye.datarun.common.enumeration.FlowStatus
 org.nmcpye.datarun.jpa.assignment.Assignment -> org.nmcpye.datarun.jpa.activity.Activity
 org.nmcpye.datarun.jpa.assignment.Assignment -> org.nmcpye.datarun.jpa.orgunit.OrgUnit
 org.nmcpye.datarun.jpa.assignment.Assignment -> org.nmcpye.datarun.jpa.team.Team
@@ -186,6 +188,7 @@ org.nmcpye.datarun.jpa.intake.SubmissionIntake -> org.nmcpye.datarun.jpa.orgunit
 org.nmcpye.datarun.jpa.option.repository.OptionGroupRepository -> org.nmcpye.datarun.security.CurrentUserDetails
 org.nmcpye.datarun.jpa.option.repository.OptionGroupSetRepository -> org.nmcpye.datarun.security.CurrentUserDetails
 org.nmcpye.datarun.jpa.option.service.DefaultOptionSetService -> org.nmcpye.datarun.jpa.accessfilter.UserAccessService
+org.nmcpye.datarun.jpa.orgunit.OrgUnit -> org.nmcpye.datarun.common.enumeration.EntityScope
 org.nmcpye.datarun.jpa.orgunit.OrgUnit -> org.nmcpye.datarun.jpa.assignment.Assignment
 org.nmcpye.datarun.jpa.orgunit.service.DefaultOrgUnitService -> org.nmcpye.datarun.jpa.accessfilter.UserAccessService
 org.nmcpye.datarun.jpa.orgunit.service.OrgUnitMaintenanceService -> org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository
@@ -206,9 +209,12 @@ org.nmcpye.datarun.jpa.reference.ReferenceValueExtractor -> org.nmcpye.datarun.c
 org.nmcpye.datarun.jpa.reference.ReferenceValueExtractor -> org.nmcpye.datarun.datatemplateelement.FormDataElementConf
 org.nmcpye.datarun.jpa.reference.ReferenceValueExtractor -> org.nmcpye.datarun.jpa.datasubmission.validation.DomainValidationException
 org.nmcpye.datarun.jpa.reference.ReferenceValueExtractor -> org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto
+org.nmcpye.datarun.jpa.team.Team -> org.nmcpye.datarun.common.enumeration.EntityScope
+org.nmcpye.datarun.jpa.team.Team -> org.nmcpye.datarun.common.enumeration.FormPermission
 org.nmcpye.datarun.jpa.team.Team -> org.nmcpye.datarun.jpa.activity.Activity
 org.nmcpye.datarun.jpa.team.Team -> org.nmcpye.datarun.jpa.assignment.Assignment
 org.nmcpye.datarun.jpa.team.Team -> org.nmcpye.datarun.jpa.user.User
+org.nmcpye.datarun.jpa.team.TeamFormPermissions -> org.nmcpye.datarun.common.enumeration.FormPermission
 org.nmcpye.datarun.jpa.team.repository.TeamSpecifications -> org.nmcpye.datarun.apiquery.QueryRequest
 org.nmcpye.datarun.jpa.team.repository.TeamSpecifications -> org.nmcpye.datarun.common.feedback.ErrorCode
 org.nmcpye.datarun.jpa.team.repository.TeamSpecifications -> org.nmcpye.datarun.common.feedback.ErrorMessage

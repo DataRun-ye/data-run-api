@@ -1,3 +1,5 @@
+org.nmcpye.datarun.jpa.assignment.dto.AssignmentWithAccessDto -> org.nmcpye.datarun.common.enumeration.FlowStatus
+org.nmcpye.datarun.jpa.assignment.mapper.AssignmentWithAccessMapper -> org.nmcpye.datarun.common.enumeration.FlowStatus
 org.nmcpye.datarun.jpa.assignment.mapper.AssignmentWithAccessMapper -> org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService
 org.nmcpye.datarun.jpa.assignment.mapper.AssignmentWithAccessMapper -> org.nmcpye.datarun.jpa.activity.Activity
 org.nmcpye.datarun.jpa.assignment.mapper.AssignmentWithAccessMapper -> org.nmcpye.datarun.jpa.assignment.Assignment
@@ -85,10 +87,12 @@ org.nmcpye.datarun.web.rest.v1.account.UserFormPermissionsResource -> org.nmcpye
 org.nmcpye.datarun.web.rest.v1.authenticate.AuthenticateResource -> org.nmcpye.datarun.jpa.userrefreshtoken.service.TokenService
 org.nmcpye.datarun.web.rest.v1.authenticate.RefreshTokenResource -> org.nmcpye.datarun.jpa.userrefreshtoken.service.TokenService
 org.nmcpye.datarun.web.rest.v1.datasubmission.DataSubmissionResource -> org.nmcpye.datarun.jpa.datasubmission.DataSubmission
+org.nmcpye.datarun.web.rest.v1.datasubmission.DataSubmissionResource -> org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand
 org.nmcpye.datarun.web.rest.v1.datasubmission.DataSubmissionResource -> org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository
 org.nmcpye.datarun.web.rest.v1.datasubmission.DataSubmissionResource -> org.nmcpye.datarun.jpa.datasubmission.service.DataSubmissionService
 org.nmcpye.datarun.web.rest.v1.datasubmission.DataSubmissionResource -> org.nmcpye.datarun.security.CurrentUserDetails
 org.nmcpye.datarun.web.rest.v1.datasubmission.DataSubmissionResource -> org.nmcpye.datarun.security.SecurityUtils
+org.nmcpye.datarun.web.rest.v1.datasubmission.dto.DataSubmissionUploadV1Dto -> org.nmcpye.datarun.common.enumeration.FlowStatus
 org.nmcpye.datarun.web.rest.v1.datasubmission.mapper.DataSubmissionUploadV1Mapper -> org.nmcpye.datarun.jpa.datasubmission.DataSubmission
 org.nmcpye.datarun.web.rest.v1.formtemplate.FormTemplateAuthoringResource -> org.nmcpye.datarun.datatemplateprocessor.FormTemplateProcessor
 org.nmcpye.datarun.web.rest.v1.formtemplate.FormTemplateAuthoringResource -> org.nmcpye.datarun.jpa.datatemplate.service.DataTemplateInstanceService
@@ -104,6 +108,7 @@ org.nmcpye.datarun.web.rest.v1.formtemplate.TemplateVersionResource -> org.nmcpy
 org.nmcpye.datarun.web.rest.v1.intake.GoLiveRuleResource -> org.nmcpye.datarun.jpa.intake.GoLiveRule
 org.nmcpye.datarun.web.rest.v1.intake.GoLiveRuleResource -> org.nmcpye.datarun.jpa.intake.GoLiveRuleService
 org.nmcpye.datarun.web.rest.v1.intake.HeldDecisionRequest -> org.nmcpye.datarun.jpa.intake.HoldReason
+org.nmcpye.datarun.web.rest.v1.intake.HeldSubmissionResource -> org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand
 org.nmcpye.datarun.web.rest.v1.intake.HeldSubmissionResource -> org.nmcpye.datarun.jpa.intake.HeldFilter
 org.nmcpye.datarun.web.rest.v1.intake.HeldSubmissionResource -> org.nmcpye.datarun.jpa.intake.HeldState
 org.nmcpye.datarun.web.rest.v1.intake.HeldSubmissionResource -> org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository
