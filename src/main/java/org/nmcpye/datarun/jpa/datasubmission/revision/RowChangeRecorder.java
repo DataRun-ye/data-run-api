@@ -18,7 +18,10 @@ import java.sql.Types;
  * {@code journal.submission_revision_metadata()}, the definition the baseline and the reconciliation check use too.
  * The kind it still stores is derived from consecutive accepted states, as the journal's shape defines it (README):
  * {@code CREATE} without a previous version, {@code DELETE} when the row is deleted and the accepted state before it
- * was not, {@code UPDATE} otherwise.</p>
+ * was not, {@code UPDATE} otherwise. The accepted state before it is the head, which the item names as its previous
+ * version, not the row as loaded, which 6.5.10 reads: the two differ only after the row's state was changed outside a
+ * revision (integrity check 11d), and then the head's kind is the one count Z14 derives, which R2 needs at zero
+ * ({@code JournalParityIT}).</p>
  */
 @RequiredArgsConstructor
 class RowChangeRecorder {

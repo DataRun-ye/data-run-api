@@ -167,9 +167,12 @@ through its upcaster.
   journal reads a stored key;
 - the gap repair removed;
 - proofs: 6.5.10's insert and its gap repair, as released, succeed on E's schema; E's items equal 6.5.10's for the
-  same upload (`JournalParityIT`); the old analytics' output is unchanged (`OldAnalyticsOutputIT`, a golden dump
-  recorded before the move), and `scripts/ops/old-analytics-journal-reads.sql` counts on a database the submissions
-  where it would not be, and what R3 changes;
+  same upload (`JournalParityIT`, a first upload already deleted and a release by filter included), but where a
+  head and its row disagree on `deleted`, which only a change outside a revision leaves, E takes the stored kind from
+  the head and 6.5.10 from the row: the head's is the kind count Z14 derives (the release's review, 2026-12-08); the
+  old analytics' output is unchanged (`OldAnalyticsOutputIT`, a golden dump recorded before the move), and
+  `scripts/ops/old-analytics-journal-reads.sql` counts on a database the submissions where it would not be, and what
+  R3 changes;
 - the module freeze: the journal is its own module in the [module map](../../agent-context/module-map.md) and
   `ModuleBoundariesTest`, reached only through `SubmissionJournal`. E retired none of step 1's recorded debt; the map
   says which release retires each part ([step 1 at release E](../../agent-context/module-map.md#step-1-at-release-e));
