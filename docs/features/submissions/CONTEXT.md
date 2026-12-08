@@ -116,7 +116,8 @@ server-side change carries the previous state's; an item whose upload's own time
 
 **Progress status**:
 The progress of the work, `PLANNED` to `CANCELLED`, as an upload sends it: phones never send it, API callers on the
-legacy route can (see Current state). API: `progressStatus`.
+legacy route can (see Current state). API: `progressStatus`. Today's revisions store the legacy value's name; the
+journal maps each value explicitly, never by name, and a test fails on a legacy value it does not map.
 _Avoid_: flow status (the code's old name, `FlowStatus`), status (alone)
 
 **The lifecycle move** (proposed):

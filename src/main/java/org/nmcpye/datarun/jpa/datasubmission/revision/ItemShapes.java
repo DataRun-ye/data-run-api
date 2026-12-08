@@ -26,8 +26,9 @@ import java.util.List;
  *
  * <ul>
  *   <li><b>Schema 0</b>, today's columns: the state from {@code form_data} and {@code metadata}, its uids already
- *       turned into ids by {@link ItemReader}; the reason from its column; for a baseline, the time its state was
- *       reached from the metadata's {@code last_modified_date}.</li>
+ *       turned into ids by {@link ItemReader}, its progress status mapped from the legacy value it stores
+ *       ({@link #legacyProgressStatus}); the reason from its column; for a baseline, the time its state was reached
+ *       from the metadata's {@code last_modified_date}.</li>
  *   <li><b>Schema 1</b>, the payload and detail documents, by id (README, the journal's shape).</li>
  * </ul>
  */
@@ -58,7 +59,7 @@ final class ItemShapes {
         return switch (item.payloadSchema()) {
             case 0 -> new State(item.formVersionId(),
                 item.orgUnitId() == null ? null : new Subject(Subject.Type.ORG_UNIT, item.orgUnitId()),
-                item.activityId(), item.assignmentId(), progressStatus(item.progressStatus()), item.deleted(),
+                item.activityId(), item.assignmentId(), legacyProgressStatus(item.progressStatus()), item.deleted(),
                 document(item.formData()));
             case 1 -> {
                 JsonNode payload = payload(item);
@@ -98,6 +99,29 @@ final class ItemShapes {
         return text == null ? null : new Document(Document.Format.PHONE, text);
     }
 
+    /**
+     * The progress status a schema-0 item stores: the row's {@code status}, which JPA writes as the name of the legacy
+     * {@code FlowStatus} the upload sent. Mapped value by value, never by name, so that every legacy value is mapped on
+     * purpose: one added without its progress status fails {@code ItemShapesTest}, not every read of a submission that
+     * stores it.
+     */
+    static ProgressStatus legacyProgressStatus(String stored) {
+        if (stored == null) {
+            return null;
+        }
+        return switch (stored) {
+            case "PLANNED" -> ProgressStatus.PLANNED;
+            case "IN_PROGRESS" -> ProgressStatus.IN_PROGRESS;
+            case "DONE" -> ProgressStatus.DONE;
+            case "RESCHEDULED" -> ProgressStatus.RESCHEDULED;
+            case "MERGED" -> ProgressStatus.MERGED;
+            case "REASSIGNED" -> ProgressStatus.REASSIGNED;
+            case "CANCELLED" -> ProgressStatus.CANCELLED;
+            default -> throw new IllegalStateException("An item stores an unknown progress status: " + stored);
+        };
+    }
+
+    /** The progress status a schema-1 payload stores: the journal's own value, written by its name. */
     private static ProgressStatus progressStatus(String stored) {
         if (stored == null) {
             return null;
