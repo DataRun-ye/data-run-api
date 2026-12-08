@@ -50,13 +50,15 @@ public record PageQuery(int limit, String cursor) {
     }
 
     /**
-     * The position to continue after, decoded against this query's binding; empty for the first page.
+     * The position to continue after, decoded for this list; empty for the first page. The request's filters and the
+     * caller's scope apply after it as on any page.
      *
-     * @throws ApiProblemException 400 {@code invalid-cursor} when the cursor belongs to another query or is not a
+     * @param list the list's stable name, which its cursors carry
+     * @throws ApiProblemException 400 {@code invalid-cursor} when the cursor belongs to another list or is not a
      *                             cursor at all
      */
-    public Optional<Cursor> after(String binding) {
-        return cursor == null ? Optional.empty() : Optional.of(CursorCodec.decode(cursor, binding));
+    public Optional<Cursor> after(String list) {
+        return cursor == null ? Optional.empty() : Optional.of(CursorCodec.decode(cursor, list));
     }
 
     /** How many rows a query reads: one more than the page, so it knows whether another page follows. */

@@ -104,7 +104,7 @@ public class V2OpenApiConfiguration {
                 .schema(new IntegerSchema().minimum(java.math.BigDecimal.ONE)
                     .maximum(java.math.BigDecimal.valueOf(PageQuery.MAX_LIMIT))._default(PageQuery.DEFAULT_LIMIT)));
             operation.addParametersItem(new QueryParameter().name(PageQuery.CURSOR).required(false)
-                .description("The next value of the previous page, unchanged; it only continues the same query.")
+                .description("The next value of the previous page, unchanged, sent with the same filters.")
                 .schema(new StringSchema().maxLength(CursorCodec.MAX_LENGTH)));
         }
         return operation;

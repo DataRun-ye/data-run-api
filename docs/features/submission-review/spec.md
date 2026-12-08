@@ -231,9 +231,9 @@ POST /api/v2/submissions:search?limit=50
   403, and a caller with no current line gets an empty page. When role lines can be limited to an area, the same
   intersection narrows by place, and the request does not change.
 - **Paging** is v2's ([api-v2.md, Paging](../../agent-context/api-v2.md#paging)): `limit` and `cursor` are query
-  parameters, the body holds the filters, and a cursor is bound to them by a keyed digest, so it reveals none of them
-  (§12, step 3's prerequisites). The order is newest created first, then by id; a submission's `created` never
-  changes, so pages stay stable while new submissions arrive. No totals.
+  parameters, and the body holds the filters, sent again with each page. A cursor holds only the list and the
+  position (created, id), never a filter (§12, step 3's prerequisites). The order is newest created first, then by id;
+  a submission's `created` never changes, so pages stay stable while new submissions arrive. No totals.
 - **Only a POST.** Conditions hold submitted values, and a URL reaches the proxy's and the server's access logs. One
   route also keeps one contract: there is no `GET /api/v2/submissions` list (engineering, 2026-12-03). The body is
   bounded as a command's is, at 1 MB (413 `payload-too-large`).
@@ -896,8 +896,8 @@ from a study of operations' words, field data platforms and API design guides (e
 - **R12. `reason` is only ever a person's text;** codes the server assigns are `cause`.
 - **R13. Paging** is `limit` and `cursor`, answered with `{items, next}` and `Link: rel="next"`, without totals.
   `:search` takes them as query parameters too, its filters in the body, and sends no `Link`: the next page is the same
-  POST with the cursor. A cursor binds its query with a keyed digest (an HMAC under a server key), so a cursor in a
-  logged URL reveals nothing of the filters it is bound to.
+  POST with the cursor and the same body. A cursor holds the list and the position only, so a cursor in a logged URL
+  reveals nothing of the filters.
 - **R14. Batches, if the tools need them,** are `:batchEdit`, `:batchMove` and so on, all or none like single
   requests. v2 never says "bulk".
 - **R15. Long-running work is a job,** never an operation.
@@ -1039,7 +1039,7 @@ of step 3 proper. The first two change the feed before its first publication, wh
 | 3a | **A row's `deleted` means only "not in its submission's current state."** The publisher stops copying a submission's deletion into its rows, so a delete or a restore rewrites the submission's record only. Contract §9 and check 12 follow: 12d (live rows of a deleted submission) goes, and 12f counts deleted submissions' rows too | Readers already join `NOT s.deleted` (contract §8, §13). Search then matches a deleted submission's rows as view shows them, without reading the publisher's internals |
 | 3b | **A complete-through time in `feed.freshness`:** set only when the publisher measures, meaning every change recorded up to it is published, the backlog, pending changes and reconcile considered; null until the first publication completes | Search's `asOf`, read in the same snapshot as its results; DataRun's reports can show it as "data as of" |
 | 3c | **One published-state builder** in `submission.normalized`: from a stored state to the published values (the normalizer, references as ids, unmapped and unresolved values, the username marker), taken out of the feed's writer and used by it, view, history and a revision's detail | View equals the feed by construction, and the username marker applies everywhere |
-| 3d | **Cursors bound by an HMAC** under a server key, in place of the bare SHA-256 digest in `QueryBinding`; `api-v2.md`'s Paging follows | Search's cursor travels in a URL, and a bare digest of a few likely filter values can be reversed by trying them |
+| 3d | **Cursors without a query binding:** a cursor holds a format version, the list's name and the keyset position; the client sends the same filters with each page, and every request applies scope and filters. `QueryBinding` and its key setting go; `api-v2.md`'s Paging follows (phase 0 review, 2026-12-05, replacing the HMAC binding first built) | Search's cursor travels in a URL. A binding's only use was to notice filters changed mid-paging, which then only start the new query's pages at that position; it cost a digest of filter values inside the token, a key, restart invalidation and a caller binding |
 
 **Step 3's switches** (engineering, 2026-12-03; three, after the design review), each an `ActivationSwitch`, off by
 default, with a `DATARUN_ACTIVATION_…` variable in both compose files and `.env.example`:

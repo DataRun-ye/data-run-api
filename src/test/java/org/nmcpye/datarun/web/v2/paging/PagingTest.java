@@ -1,5 +1,7 @@
 package org.nmcpye.datarun.web.v2.paging;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.web.v2.problem.ApiProblemException;
@@ -14,17 +16,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-/** Keyset paging: limits, cursors bound to their query, pages without totals, and the next link. */
+/** Keyset paging: limits, cursors that carry their list and position only, pages without totals, and the next link. */
 class PagingTest {
 
-    private static final String BINDING = QueryBinding.of("things", Map.of("group", List.of("a")));
+    private static final String LIST = "things";
 
     @AfterEach
     void noRequest() {
@@ -47,57 +48,57 @@ class PagingTest {
     }
 
     @Test
-    void aCursorRoundTripsItsKeysWithinItsQuery() {
+    void aCursorRoundTripsItsKeysWithinItsList() {
         Instant at = Instant.parse("2026-12-03T14:02:11.123456Z");
-        String token = CursorCodec.encode(BINDING, List.of(42L, "01JDQ3ZK5V8Y7M2N4P6R8T0W2X", at, 7));
+        String token = CursorCodec.encode(LIST, List.of(42L, "01JDQ3ZK5V8Y7M2N4P6R8T0W2X", at, 7));
         assertThat(token).matches("[A-Za-z0-9_-]+");
 
-        Cursor cursor = PageQuery.of(null, token).after(BINDING).orElseThrow();
+        Cursor cursor = PageQuery.of(null, token).after(LIST).orElseThrow();
         assertThat(cursor.size()).isEqualTo(4);
         assertThat(cursor.longAt(0)).isEqualTo(42L);
         assertThat(cursor.stringAt(1)).isEqualTo("01JDQ3ZK5V8Y7M2N4P6R8T0W2X");
         assertThat(cursor.instantAt(2)).isEqualTo(at);
         assertThat(cursor.longAt(3)).isEqualTo(7L);
-        assertThat(PageQuery.of(null, null).after(BINDING)).isEmpty();
+        assertThat(PageQuery.of(null, null).after(LIST)).isEmpty();
     }
 
     @Test
-    void aCursorOfAnotherQueryOrNoCursorAtAllIsRefusedWithoutRepeatingIt() {
-        String token = CursorCodec.encode(BINDING, List.of(42L));
-        String otherQuery = QueryBinding.of("things", Map.of("group", List.of("b")));
-        String otherList = QueryBinding.of("others", Map.of("group", List.of("a")));
+    void aCursorOfAnotherListOrNoCursorAtAllIsRefusedWithoutRepeatingIt() {
+        String token = CursorCodec.encode(LIST, List.of(42L));
         List<String> refused = List.of(
             "%%%",
             Base64.getUrlEncoder().encodeToString("not json".getBytes(StandardCharsets.UTF_8)),
-            b64("{\"v\":2,\"b\":\"" + BINDING + "\",\"k\":[1]}"),
-            b64("{\"v\":1,\"b\":\"" + BINDING + "\",\"k\":[]}"),
-            b64("{\"v\":1,\"b\":\"" + BINDING + "\",\"k\":[1.5]}"),
-            b64("{\"v\":1,\"b\":\"" + BINDING + "\",\"k\":[{\"x\":1}]}"),
+            b64("{\"v\":2,\"l\":\"things\",\"k\":[1]}"),
+            b64("{\"v\":1,\"k\":[1]}"),
+            b64("{\"v\":1,\"l\":7,\"k\":[1]}"),
+            b64("{\"v\":1,\"l\":\"things\",\"k\":[]}"),
+            b64("{\"v\":1,\"l\":\"things\",\"k\":[1.5]}"),
+            b64("{\"v\":1,\"l\":\"things\",\"k\":[{\"x\":1}]}"),
             b64("[1,2]"),
             token.substring(0, token.length() - 3));
         for (String bad : refused) {
-            assertInvalid(() -> CursorCodec.decode(bad, BINDING), bad);
+            assertInvalid(() -> CursorCodec.decode(bad, LIST), bad);
         }
-        assertInvalid(() -> CursorCodec.decode(token, otherQuery), token);
-        assertInvalid(() -> CursorCodec.decode(token, otherList), token);
+        assertInvalid(() -> CursorCodec.decode(token, "others"), token);
         assertInvalid(() -> PageQuery.of(null, "a".repeat(CursorCodec.MAX_LENGTH + 1)), "a".repeat(20));
-        Cursor cursor = CursorCodec.decode(token, BINDING);
+        Cursor cursor = CursorCodec.decode(token, LIST);
         assertInvalid(() -> cursor.stringAt(0), token);
         assertInvalid(() -> cursor.longAt(1), token);
-        assertInvalid(() -> CursorCodec.decode(CursorCodec.encode(BINDING, List.of("x")), BINDING).instantAt(0), token);
+        assertInvalid(() -> CursorCodec.decode(CursorCodec.encode(LIST, List.of("x")), LIST).instantAt(0), token);
     }
 
+    /** A cursor carries its format, its list's name and its position, and nothing else: no filter and no caller. */
     @Test
-    void aBindingIgnoresTheOrderOfFiltersAndValuesButNotTheirContent() {
-        String one = QueryBinding.of("things", Map.of("team", List.of("t1", "t2"), "form", List.of("f")));
-        String two = QueryBinding.of("things", Map.of("form", List.of("f"), "team", List.of("t2", "t1")));
-        assertThat(one).isEqualTo(two).hasSize(16);
-        assertThat(QueryBinding.of("things", Map.of("form", List.of("f"), "team", List.of()))).isEqualTo(
-            QueryBinding.of("things", Map.of("form", List.of("f"))));
-        assertThat(QueryBinding.of("things", Map.of("ab", List.of("c"))))
-            .isNotEqualTo(QueryBinding.of("things", Map.of("a", List.of("bc"))));
-        assertThat(QueryBinding.of("things", Map.of("form", List.of("f"))))
-            .isNotEqualTo(QueryBinding.of("things", Map.of("form", List.of("g"))));
+    void aCursorHoldsOnlyItsFormatItsListAndItsPosition() throws Exception {
+        Instant created = Instant.parse("2026-12-03T14:02:11.123456Z");
+        String token = CursorCodec.encode("submissions", List.of(created, "01JDQ3ZK5V8Y7M2N4P6R8T0W2X"));
+
+        JsonNode decoded = new ObjectMapper().readTree(Base64.getUrlDecoder().decode(token));
+
+        assertThat(decoded.fieldNames()).toIterable().containsExactly("v", "l", "k");
+        assertThat(decoded.get("l").asText()).isEqualTo("submissions");
+        assertThat(decoded.get("k")).hasSize(2);
+        assertThat(CursorCodec.decode(token, "submissions").instantAt(0)).isEqualTo(created);
     }
 
     @Test
@@ -105,15 +106,15 @@ class PagingTest {
         PageQuery query = PageQuery.of("2", null);
         List<Long> rows = List.of(10L, 20L, 30L);
 
-        Page<String> page = Keyset.page(rows, query, BINDING, row -> List.of(row), row -> "item-" + row);
+        Page<String> page = Keyset.page(rows, query, LIST, row -> List.of(row), row -> "item-" + row);
 
         assertThat(page.items()).containsExactly("item-10", "item-20");
-        assertThat(CursorCodec.decode(page.next(), BINDING).longAt(0)).isEqualTo(20L);
-        assertThat(Keyset.page(List.of(10L, 20L), query, BINDING, row -> List.of(row), row -> row).next())
+        assertThat(CursorCodec.decode(page.next(), LIST).longAt(0)).isEqualTo(20L);
+        assertThat(Keyset.page(List.of(10L, 20L), query, LIST, row -> List.of(row), row -> row).next())
             .as("exactly the limit: the last page").isNull();
-        assertThat(Keyset.page(List.of(), query, BINDING, row -> List.of(row), row -> row).items()).isEmpty();
+        assertThat(Keyset.page(List.of(), query, LIST, row -> List.of(row), row -> row).items()).isEmpty();
         List<Long> tooMany = LongStream.rangeClosed(1, 4).boxed().toList();
-        assertThatThrownBy(() -> Keyset.page(tooMany, query, BINDING, row -> List.of(row), row -> row))
+        assertThatThrownBy(() -> Keyset.page(tooMany, query, LIST, row -> List.of(row), row -> row))
             .isInstanceOf(IllegalArgumentException.class);
     }
 

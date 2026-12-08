@@ -46,7 +46,7 @@ after R1, search and changes after step C; step 1's write direction and step 3's
 2. Upload-path safety, in its own release: the submission lock first; conflict detection shipped switched off; the
    ETL's split re-attribution.
 3. Reading: first four prerequisites (two feed changes before its first publication, one published-state builder,
-   cursors bound by an HMAC); then reviewer role lines and the access check, search on the feed's tables, view,
+   cursors without a query binding); then reviewer role lines and the access check, search on the feed's tables, view,
    history, the form dictionary, notes.
 4. Changes inside one submission: edits, delete and restore, conflict decisions, validation, dry run, the journal
    changeset.
