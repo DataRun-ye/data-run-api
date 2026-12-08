@@ -202,8 +202,10 @@ G2 sees uids only, so the login row is not checked by it.
 (owner): the uid an installed phone names a submission by is kept on the identity record for matching re-sends, and
 nothing in the journal's API, in payload schema 1 or in a named query takes or returns it, but one lookup,
 `SubmissionJournal.submissionByClientUid`. Only the edges that receive the uid may call it, each named in the rule with
-its reason: the old analytics' adapter (`CurrentSubmissionReader`) and the v1 upload edge's uid matching
-(`SubmissionLock`, through the journal from R1). Any other caller fails the build.
+its reason, and the rule names only classes that call it (the release's review, 2026-12-08): today the old analytics'
+adapter (`CurrentSubmissionReader`). The v1 upload edge's uid matching (`SubmissionLock`) reads the row today and joins
+the list when it asks the journal, from R1. Any other caller fails the build, and so does a named class that never
+calls it.
 
 ## Exit Register
 

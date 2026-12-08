@@ -140,7 +140,8 @@ Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that
   version (built with its route, `…/revisions/{version}`, in submission review's build step 3).
 - **The client's uid is an edge concern** (owner: the design and its history use ids, never uids). The identity record
   keeps the phone's uid for matching re-sends, and one lookup takes it: a submission by its client's uid, which only
-  the v1 upload edge (the write path's uid matching) and the old analytics' adapter may call, by an architecture rule.
+  the edges that receive the uid may call, by an architecture rule naming each caller: the old analytics' adapter
+  today, and the v1 upload edge (the write path's uid matching) once it asks the journal, from R1.
   Nothing else in the API, in payload schema 1 or in a named query takes or returns a uid, so `Identity` carries none
   (the review had put the client's uid on it; the owner's decision on ids came after).
 - **Expand, then contract:** E (step 1's release) adds the columns and reads both shapes, item by item, but still

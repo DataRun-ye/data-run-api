@@ -34,7 +34,6 @@ import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionActor;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommandService;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
-import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionLock;
 import org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader;
 import org.nmcpye.datarun.jpa.datatemplate.CanonicalElement;
 import org.nmcpye.datarun.jpa.datatemplate.DataType;
@@ -407,15 +406,14 @@ class NewCodeSeamsTest {
      * (G3) Who may look a submission up by the uid an installed phone names it by
      * ({@link SubmissionJournal#submissionByClientUid}). The design and its history use ids, never uids (owner): the
      * phones' uid is an edge concern, kept on the identity record for matching re-sends. So only the edges that receive
-     * it may ask, each named with its reason; nothing the journal returns carries it.
+     * it may ask, each named with its reason; nothing the journal returns carries it. Only a class that calls it is
+     * named: the v1 upload edge's uid matching joins the list when it asks the journal, from R1 (it reads the row
+     * today).
      */
     static final List<ClientUidCaller> CLIENT_UID_CALLERS = List.of(
         new ClientUidCaller(CurrentSubmissionReader.class,
             "the old analytics' adapter: the outbox names the submission by the phones' uid and the old analytics key "
-                + "by it, until they retire (exit register)"),
-        new ClientUidCaller(SubmissionLock.class,
-            "the v1 upload edge's uid matching: an upload names its submission by the phones' uid, and the write path "
-                + "matches it under the submission lock; through the journal from R1"));
+                + "by it, until they retire (exit register)"));
 
     // =================================================================================================================
     // 3. The rules, built from their predicates so that the fixtures below can show each failing
@@ -447,6 +445,15 @@ class NewCodeSeamsTest {
             .should(dependOnGuardedCodeOnlyAsListed(Set.of(SYSTEM_OF_RECORD, TRANSITIONAL), true))
             .because("systems of record and the outbox are reached through one named seam each, never through their "
                 + "entities, tables, repositories or generic services (rule b)");
+    }
+
+    /** (G3) The named callers that never call the lookup by the phones' uid: a name the list should not keep. */
+    static List<String> namedCallersThatNeverLookUp(List<ClientUidCaller> callers, JavaClasses classes) {
+        return callers.stream().map(ClientUidCaller::caller)
+            .filter(caller -> classes.get(caller).getMethodCallsFromSelf().stream()
+                .noneMatch(call -> call.getTargetOwner().isEquivalentTo(SubmissionJournal.class)
+                    && call.getName().equals("submissionByClientUid")))
+            .map(Class::getName).toList();
     }
 
     /** (G3) Only the named edges look a submission up by the phones' uid. */
@@ -657,6 +664,8 @@ class NewCodeSeamsTest {
     void onlyTheEdgesLookASubmissionUpByTheClientsUid() {
         onlyTheEdgesLookUpASubmissionByTheClientsUid(CLIENT_UID_CALLERS).check(MAIN);
         assertThat(CLIENT_UID_CALLERS).allSatisfy(caller -> assertThat(caller.why()).isNotBlank());
+        assertThat(namedCallersThatNeverLookUp(CLIENT_UID_CALLERS, MAIN))
+            .as("each class the list names calls the lookup: a name no call needs widens the rule (G3)").isEmpty();
     }
 
     // The tests: the table and the allowlist.
@@ -903,15 +912,18 @@ class NewCodeSeamsTest {
             .as("a camelCase uid key read by its name").extracting(UidFinding::member).containsExactly("reads teamUid");
     }
 
-    /** (G3) A caller the list does not name fails; the named edges do not. */
+    /** (G3) A caller the list does not name fails; the named edges do not; a named class that never calls is found. */
     @Test
     void theClientUidRuleCatchesAnotherCaller() {
-        JavaClasses classes = new ClassFileImporter().importClasses(ClientUidLeak.class, SubmissionJournal.class);
+        JavaClasses classes = new ClassFileImporter()
+            .importClasses(ClientUidLeak.class, ClientUidNonCaller.class, SubmissionJournal.class);
         assertThat(details(onlyTheEdgesLookUpASubmissionByTheClientsUid(CLIENT_UID_CALLERS), classes))
             .singleElement().satisfies(line -> assertThat(line).contains("ClientUidLeak")
                 .contains("SubmissionJournal.submissionByClientUid"));
-        assertThat(details(onlyTheEdgesLookUpASubmissionByTheClientsUid(
-            List.of(new ClientUidCaller(ClientUidLeak.class, "named, for this test"))), classes)).isEmpty();
+        List<ClientUidCaller> named = List.of(new ClientUidCaller(ClientUidLeak.class, "named, for this test"),
+            new ClientUidCaller(ClientUidNonCaller.class, "named, for this test, and never calling"));
+        assertThat(details(onlyTheEdgesLookUpASubmissionByTheClientsUid(named), classes)).isEmpty();
+        assertThat(namedCallersThatNeverLookUp(named, classes)).containsExactly(ClientUidNonCaller.class.getName());
     }
 
     // Fixtures for the tests above.
@@ -921,6 +933,14 @@ class NewCodeSeamsTest {
     static final class ClientUidLeak {
         Object find(SubmissionJournal journal, String clientUid) {
             return journal.submissionByClientUid(clientUid);
+        }
+    }
+
+    /** Stands for a class named on the list that reads the journal but never looks a submission up by the uid. */
+    @SuppressWarnings("unused")
+    static final class ClientUidNonCaller {
+        Object find(SubmissionJournal journal, String id) {
+            return journal.submission(id);
         }
     }
 
