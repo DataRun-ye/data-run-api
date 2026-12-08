@@ -3,8 +3,9 @@
 The words for searching, checking and changing the submissions of any form after phones send them. Status: LIVING.
 Adopted for the first build (engineering, 2026-11-25), with the owner's answers of 2026-11-25; the words of searching
 and reading revised on 2026-12-03, with build step 3's design. Who may do it is access: its words are in [access
-scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check). The journal's words (journal,
-revision, head, current state) are in [the submissions glossary](../submissions/CONTEXT.md).
+scope's glossary](../access-scope/CONTEXT.md) (role line, reviewer, access check; role lines and `REVIEWER` superseded
+2026-12-08, N69). The journal's words (journal, revision, head, current state) are in [the submissions
+glossary](../submissions/CONTEXT.md).
 
 - **Arabic** in brackets is proposed; to confirm with operations before any Arabic document or screen uses it.
 - **English** labels, states and codes appear verbatim in operations' Arabic documents (owner, 2026-11-19).
@@ -264,6 +265,10 @@ _Avoid_: reject, approve, dismiss, ours, theirs
 
 ### Who may do what
 
+*Superseded 2026-12-08 (owner, N69 and N70; the design sweep's decision 2), pending the access design note: role lines
+and `REVIEWER` are not built. Reading and changes ask the access API whether the caller may do an action in a scope;
+the activity's reviewers are the users granted those capabilities there (N69).*
+
 Access is the access model's, and its words are in [access scope's glossary](../access-scope/CONTEXT.md): a **role
 line** gives a user a role in an activity, current until it is ended or its optional end time passes; a **reviewer**
 holds a current role line with role `REVIEWER`; the **access check** decides every request. The activity's reviewers
@@ -307,7 +312,7 @@ Operations never see these: they see history and "deleted".
 | reconcile, reconciliation (for a change to submissions) | An activity's form; in the feed, reconcile is the publisher's catch-up | edit (a typo); adjustment (a later difference) |
 | exclude | A lists state | delete (submissions), remove (rows) |
 | review status, approve, reject, validate (as a verdict) | No approval workflow; `APPROVE_SUBMISSIONS` is a team form grant | a note; delete; a mark (not built) |
-| authority, grant (alone), access grant, permission | Spring's roles; team form grants drive phones; the 2026-11-25 design's grants are replaced by role lines | role line, reviewer, team form grant |
+| authority, grant (alone), access grant, permission | Spring's roles; team form grants drive phones; the 2026-11-25 design's grants are replaced by role lines. *Superseded 2026-12-08 (N69): grants of capabilities are N69's direction; the access design's vocabulary study rewrites this row* | role line, reviewer, team form grant |
 | office, office user, the room, the operations room (as an actor) | Names no one: the room is the holders of an activity's reviewer lines | "the activity's reviewers" |
 | status (alone) | Several meanings | progress status, deleted, a conflict's state |
 | received | Not the first receipt for releases and split-offs | created |

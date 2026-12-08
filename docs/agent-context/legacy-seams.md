@@ -69,7 +69,8 @@ retirement section, N63). See the [exit register](#exit-register).)*
 
 The configuration and access rows describe current behaviour; the target access model is
 [`docs/features/access-scope/`](../features/access-scope/CONTEXT.md) (decision B, owner, 2026-12-01, N51), whose first
-slice, role lines, is designed in submission review's spec §8 and not built.
+slice, role lines, is designed in submission review's spec §8 and not built. *Role lines superseded 2026-12-08 (owner,
+N69; the design sweep's decision 2): the access design note designs the model's first slice.*
 
 | Area | Tables | Code | Seam for new code | Never touch |
 | --- | --- | --- | --- | --- |
@@ -225,7 +226,7 @@ across modules and the classes on the generic object model as debt, which can on
 | Reference lists: `reference_entry` and its route | the vision's register piece (an agent recommendation the owner approved, 2026-11-23) | — | — | not yet planned |
 | Form definitions: `data_element` and its authoring role | a field's stable identity, settled by N4 before step C | — | — | not yet planned |
 | `assignment.path` and `assignment.level` | none: deprecated, no code reads or writes them (code, 6.5.9: mapped read-only, [`Assignment.java:79-89`](../../src/main/java/org/nmcpye/datarun/jpa/assignment/Assignment.java#L79-L89)) | no rollback target maps them | the release notes' rollback target | decided: dropped after the rollback window (owner, 2026-11-30, N50: "deprecated, to be removed"; the timing is engineering's, N50's check); not yet planned |
-| Configuration (`assignment`, `team`, `team_user`, `team_managed_teams`, org units, `activity`) and the per-request access snapshot | the access model, [`access-scope`](../features/access-scope/CONTEXT.md): decision B's lines (owner, N51); role lines first, in step 4 | not yet planned | — | not yet planned |
+| Configuration (`assignment`, `team`, `team_user`, `team_managed_teams`, org units, `activity`) and the per-request access snapshot | the access model, [`access-scope`](../features/access-scope/CONTEXT.md): decision B's lines (owner, N51); role lines first, in step 4. *Superseded 2026-12-08 (N69): capabilities granted in a scope, designed in the access design note; no role lines* | not yet planned | — | not yet planned |
 | Inherited generic routes and the query language, beyond submissions | domain routes, or removal | each route's callers gone | the route-use record | not yet planned |
 | Login, refresh and profile; `CurrentUserProfileV1`'s legacy fields | none planned | — | — | not yet planned |
 | v1 errors (`ErrorCode` text) | RFC 9457 problems, in v2 (code) | v1's callers gone | — | not yet planned |

@@ -15,6 +15,17 @@ R1; changes (build steps 4 and 5) after step C, in the canonical format, so no w
 built. Each part affected says so in one line, and each step is designed again in its own design note before it is
 built.
 
+**Revised 2026-12-08** (engineering, the design sweep's decision 1): reading (view, history, notes, the form
+dictionary) comes after step C, beside search, not after R1. Built earlier, its v2 members would carry phone-format
+leftovers (§3.2) and key fields by data-element id before N4 is settled, and v2 never removes a member; gate A turns
+reading on only with the changes, which come after C anyway.
+
+**Superseded 2026-12-08** (owner, N69 and N70; the design sweep's decision 2), pending the access design note: role
+lines, the role `REVIEWER`, the `role-lines` routes and switch, `access.role_line`, and the access check's admin flag,
+wherever this spec names them (§2's requirement 7, §3, §8, §9, §12). Reading and changes ask the access API whether
+the caller may do an action in a scope, and for the caller's scope in a list; no role name reaches a route, a
+contract or a schema (N70).
+
 **Origins.** Each decision is labelled **owner** (the owner's answer or direction, dated: evidence of intent),
 **operations** (a fact of operations' work) or **engineering** (practice, measured debt, safety). Counts come from
 read-only measurements on a production clone holding 67,176 submissions (November 2026).
@@ -119,7 +130,8 @@ their own.
 ## 3. The capability set
 
 Every changing method takes `If-Match`, an `Idempotency-Key`, a required `reason` and an optional `dryRun` (§9,
-R4). Every method has one activation switch, and a switched-off method answers 422 `method-not-enabled`. Inside
+R4). Every method has one activation switch, and a switched-off method answers 422 `method-not-enabled` (*404 since
+2026-12-08: [api-v2.md's status rule](../../agent-context/api-v2.md#errors), the design sweep's decision 5*). Inside
 `:edit`, each edit operation has its own switch too, checked after the method's: a request naming a switched-off
 operation is refused whole with 422 `operation-not-enabled`, pointing at that operation (engineering, 2026-11-25).
 Conflict detection is a requirement of every change switch, so no change can be turned on before it.
@@ -325,6 +337,10 @@ contract publishes them ([contract §13](../submission-feed/contract.md#13-readi
   same conditions to the published state of each submission, on generated and clone-shaped data.
 
 ### 3.2 View, history, notes and the form dictionary
+
+*Superseded 2026-12-08 for its timing and its members (engineering, the design sweep's decision 1): designed again
+after step C and N4, in canonical terms only. The phone-format members below (`unmappedValues`, `unresolvedValues`,
+`valueIssues`, derived row ids, `LOGIN_WITHHELD`) and fields keyed by data-element id are not published in v2.*
 
 Every route here asks the access check (§8) with the submission's own activity: 404 `not-found` for an unknown id,
 403 `forbidden` for a submission outside the caller's reviewer lines. Deleted submissions are viewed like any other,
@@ -579,7 +595,7 @@ I5 refuses the opposite order, and refuses to restore the new submission while i
 | I5 | A row id is live in at most one submission of a lineage, splits of splits included; `:restore`, `restoreRow` and accept refuse to break it | Lineage checks after every step of the randomized sequences |
 | I6 | No change re-homes an entry; only accept creates entries, in the copy's org unit; E4118 holds; the tracking table matches the data | The entry table compared before and after each scenario; the tracking compared with an independent scan |
 | I7 | Lineage is recorded both ways | The two split revisions name each other; history shows both |
-| I8 | A switched-off method or edit operation is refused whole | 422 `method-not-enabled` and `operation-not-enabled` tests |
+| I8 | A switched-off method or edit operation is refused whole | 422 `method-not-enabled` and `operation-not-enabled` tests (*`method-not-enabled` is 404 since 2026-12-08, api-v2.md's status rule*) |
 | I9 | Once the ETL or the publisher has caught up, each row counts once, under its current submission and placement | ETL tests: a move updates tall and events; a split re-attributes them. A feed test against the journal |
 | I10 | A replay returns the first outcome, a split's included | Replay tests, including a reused key with another body |
 
@@ -721,6 +737,12 @@ replaces it too, like any copy kept aside; a copy refused outright, a Reference 
 
 ## 8. Access: who may review
 
+*Superseded 2026-12-08, kept as history (owner, N69: "a reviewer is just an editor, with edits access rights for
+something already there"; the design sweep's decision 2): role lines and `REVIEWER` are not built as designed here.
+The code checks capabilities, users get grants of capabilities in a scope, and any role is a named bundle defined as
+data, designed in the access design note (N69). The check's admin flag (below) is a role in an interface, replaced
+there with capabilities (N70).*
+
 Who may search, view and, later, change an activity's submissions is access. Access belongs to DataRun's access
 model: on the server, authoritative, and apart from anything a phone shows (owner, 2026-11-30, N49); it derives from
 lines by ids (owner, 2026-12-01, decision B). Submission review builds the model's first slice, role lines.
@@ -761,9 +783,10 @@ objected to by the owner).
 
 **The access check** (engineering, 2026-12-03). One service decides, and every v2 route that touches an activity's
 submissions asks it; no route decides on its own.
-- It takes the caller's user id and whether they are an admin, the action, the activity and the place the request
-  concerns, and reads the caller's current role lines, those not ended. The web layer reads the first two from
-  `ApiCaller`; the check itself depends on no web type. The place is unused until area-limited lines exist.
+- It takes the caller's user id and whether they are an admin (*the admin flag superseded 2026-12-08, N70: the
+  interface takes the user id only*), the action, the activity and the place the request concerns, and reads the
+  caller's current role lines, those not ended. The web layer reads the first two from `ApiCaller`; the check itself
+  depends on no web type. The place is unused until area-limited lines exist.
 - It caches nothing, so a line ended takes effect at the next request, as v2 already reads the account's authority
   from the database on every request ([api-v2.md, Authentication](../../agent-context/api-v2.md#authentication)).
 - For one submission (view, history, notes), the activity is the submission's own, from its stored placement. An
@@ -884,8 +907,8 @@ from a study of operations' words, field data platforms and API design guides (e
 | Area | Codes |
 | --- | --- |
 | Search | `search-timeout`, `search-unavailable` (503) |
-| Notes | `note-by-another-user` (403); `note-withdrawn` (422) |
-| Role lines | `role-line-already-current` (409); `role-line-ended` (422) |
+| Notes | `note-by-another-user` (403); `note-withdrawn` (422; *409 since 2026-12-08, api-v2.md's status rule*) |
+| Role lines | `role-line-already-current` (409); `role-line-ended` (422). *Superseded 2026-12-08 with role lines (N69)* |
 | Validation (422) | `mandatory-field-empty`; `not-an-integer` and the other value-type codes; `not-an-option-code`; `field-not-in-form-version` |
 | Entries (422) | `entry-outside-placement` (`setEntry`); `entry-already-in-submission` (`setEntry`, `restoreRow`) |
 | Rows | `row-not-top-level`, `split-takes-all-rows`, `top-level-field-unstated` (422); `row-live-elsewhere` (409) |
@@ -900,7 +923,9 @@ no value repeated.
 
 **409 or 422** (engineering, 2026-12-03, following [api-v2.md](../../agent-context/api-v2.md#errors)): 409 when the
 same request may succeed later, as a role line for a user who holds a current one may once that one is ended; 422 for
-a final state that no retry changes, as a withdrawn note or an ended role line.
+a final state that no retry changes, as a withdrawn note or an ended role line. *Superseded 2026-12-08 (the design
+sweep's decision 5) by the one [status rule in api-v2.md](../../agent-context/api-v2.md#errors), from RFC 9110 and RFC
+9457. By it `note-withdrawn` is 409; each step's design note checks its own codes against it.*
 
 **The published contract** (engineering, 2026-12-03). The admin learns the API from its OpenAPI document, so every
 route of build step 3 is complete there before it merges: each parameter and member described, with its type,
@@ -976,7 +1001,8 @@ comes after R1; search after step C; build steps 4 and 5 after step C. Step 1's 
 prerequisites 3a and 3b change the parked feed and are not planned; 3c and 3d are checked again in the reading step's
 design note. Search's switch no longer depends on the feed's. Step 6 measures search on canonical heads. Gate A's search
 condition and gate B's condition are decided again in their steps' design notes, under the rule that the old analytics
-never shape the core (N63). The tables below are history.*
+never shape the core (N63). The tables below are history.* *Revised 2026-12-08 (engineering, the design sweep's
+decision 1): reading comes after step C, beside search, not after R1.*
 
 There is no delivery deadline, and no search-only release: searching is of no use without acting on the results
 (owner, 2026-11-25). Each step ends reviewed and rehearsed, and users get one coherent capability.
@@ -1024,7 +1050,8 @@ default, with a `DATARUN_ACTIVATION_…` variable in both compose files and `.en
 | `submission-view` | View, history, the form dictionary, notes | `role-lines` |
 | `submission-search` | Search | `role-lines`, `submission-feed` |
 
-- A switched-off route exists in the OpenAPI document and answers 422 `method-not-enabled`
+- A switched-off route exists in the OpenAPI document and answers 422 `method-not-enabled` (*404 since 2026-12-08,
+  api-v2.md's status rule*)
   ([api-v2.md, Activation Switches](../../agent-context/api-v2.md#activation-switches)).
 - `role-lines` may go on before gate A, so that the admin writes reviewer lines ahead of it. The other two go on with
   gate A.
