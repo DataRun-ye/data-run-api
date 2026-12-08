@@ -1,6 +1,6 @@
 # Current Work
 
-Updated: 2026-12-07
+Updated: 2026-12-08
 
 Purpose: accepted server work only. This file is not code, API, architecture,
 or deployment authority.
@@ -37,8 +37,9 @@ or deployment authority.
     plan;
   - the v1 submission reads retire (owner, 2026-12-06, N61): `/objects`
     answers an empty page to everyone, and the other four reads are removed;
-  - then R1, submission review's reading (role lines with their optional end,
-    N62; view, history, notes), R2, step C, search, submission review's
+  - then R1, R2, step C, search with submission review's reading beside it
+    (role lines with their optional end, N62; view, history, notes; moved
+    after C on 2026-12-08, the design sweep's decision 1), submission review's
     changes, and R3, as the sequence orders them.
 
   The feed is parked: built, switched off, never published. Whether it returns

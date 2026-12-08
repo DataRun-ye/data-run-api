@@ -38,6 +38,7 @@ What each step proves is in [spec.md §12](spec.md#12-build-order-and-activation
 
 *Superseded 2026-12-07 (N63): the order is the [approved sequence](../submissions/README.md#the-sequence). Reading comes
 after R1, search and changes after step C; step 1's write direction and step 3's feed prerequisites are not built.*
+*Revised 2026-12-08 (engineering, the design sweep's decision 1): reading comes after step C too, beside search.*
 
 0. The revision journal in production (6.5.6) and the v2 foundation (done).
 1. The submission normalizer, which reads stored submissions by row id and field id with typed values (on

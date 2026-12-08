@@ -15,6 +15,11 @@ R1; changes (build steps 4 and 5) after step C, in the canonical format, so no w
 built. Each part affected says so in one line, and each step is designed again in its own design note before it is
 built.
 
+**Revised 2026-12-08** (engineering, the design sweep's decision 1): reading (view, history, notes, the form
+dictionary) comes after step C, beside search, not after R1. Built earlier, its v2 members would carry phone-format
+leftovers (§3.2) and key fields by data-element id before N4 is settled, and v2 never removes a member; gate A turns
+reading on only with the changes, which come after C anyway.
+
 **Origins.** Each decision is labelled **owner** (the owner's answer or direction, dated: evidence of intent),
 **operations** (a fact of operations' work) or **engineering** (practice, measured debt, safety). Counts come from
 read-only measurements on a production clone holding 67,176 submissions (November 2026).
@@ -325,6 +330,10 @@ contract publishes them ([contract §13](../submission-feed/contract.md#13-readi
   same conditions to the published state of each submission, on generated and clone-shaped data.
 
 ### 3.2 View, history, notes and the form dictionary
+
+*Superseded 2026-12-08 for its timing and its members (engineering, the design sweep's decision 1): designed again
+after step C and N4, in canonical terms only. The phone-format members below (`unmappedValues`, `unresolvedValues`,
+`valueIssues`, derived row ids, `LOGIN_WITHHELD`) and fields keyed by data-element id are not published in v2.*
 
 Every route here asks the access check (§8) with the submission's own activity: 404 `not-found` for an unknown id,
 403 `forbidden` for a submission outside the caller's reviewer lines. Deleted submissions are viewed like any other,
@@ -976,7 +985,8 @@ comes after R1; search after step C; build steps 4 and 5 after step C. Step 1's 
 prerequisites 3a and 3b change the parked feed and are not planned; 3c and 3d are checked again in the reading step's
 design note. Search's switch no longer depends on the feed's. Step 6 measures search on canonical heads. Gate A's search
 condition and gate B's condition are decided again in their steps' design notes, under the rule that the old analytics
-never shape the core (N63). The tables below are history.*
+never shape the core (N63). The tables below are history.* *Revised 2026-12-08 (engineering, the design sweep's
+decision 1): reading comes after step C, beside search, not after R1.*
 
 There is no delivery deadline, and no search-only release: searching is of no use without acting on the results
 (owner, 2026-11-25). Each step ends reviewed and rehearsed, and users get one coherent capability.
