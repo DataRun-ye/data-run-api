@@ -130,7 +130,8 @@ their own.
 ## 3. The capability set
 
 Every changing method takes `If-Match`, an `Idempotency-Key`, a required `reason` and an optional `dryRun` (§9,
-R4). Every method has one activation switch, and a switched-off method answers 422 `method-not-enabled`. Inside
+R4). Every method has one activation switch, and a switched-off method answers 422 `method-not-enabled` (*404 since
+2026-12-08: [api-v2.md's status rule](../../agent-context/api-v2.md#errors), the design sweep's decision 5*). Inside
 `:edit`, each edit operation has its own switch too, checked after the method's: a request naming a switched-off
 operation is refused whole with 422 `operation-not-enabled`, pointing at that operation (engineering, 2026-11-25).
 Conflict detection is a requirement of every change switch, so no change can be turned on before it.
@@ -594,7 +595,7 @@ I5 refuses the opposite order, and refuses to restore the new submission while i
 | I5 | A row id is live in at most one submission of a lineage, splits of splits included; `:restore`, `restoreRow` and accept refuse to break it | Lineage checks after every step of the randomized sequences |
 | I6 | No change re-homes an entry; only accept creates entries, in the copy's org unit; E4118 holds; the tracking table matches the data | The entry table compared before and after each scenario; the tracking compared with an independent scan |
 | I7 | Lineage is recorded both ways | The two split revisions name each other; history shows both |
-| I8 | A switched-off method or edit operation is refused whole | 422 `method-not-enabled` and `operation-not-enabled` tests |
+| I8 | A switched-off method or edit operation is refused whole | 422 `method-not-enabled` and `operation-not-enabled` tests (*`method-not-enabled` is 404 since 2026-12-08, api-v2.md's status rule*) |
 | I9 | Once the ETL or the publisher has caught up, each row counts once, under its current submission and placement | ETL tests: a move updates tall and events; a split re-attributes them. A feed test against the journal |
 | I10 | A replay returns the first outcome, a split's included | Replay tests, including a reused key with another body |
 
@@ -906,7 +907,7 @@ from a study of operations' words, field data platforms and API design guides (e
 | Area | Codes |
 | --- | --- |
 | Search | `search-timeout`, `search-unavailable` (503) |
-| Notes | `note-by-another-user` (403); `note-withdrawn` (422) |
+| Notes | `note-by-another-user` (403); `note-withdrawn` (422; *409 since 2026-12-08, api-v2.md's status rule*) |
 | Role lines | `role-line-already-current` (409); `role-line-ended` (422). *Superseded 2026-12-08 with role lines (N69)* |
 | Validation (422) | `mandatory-field-empty`; `not-an-integer` and the other value-type codes; `not-an-option-code`; `field-not-in-form-version` |
 | Entries (422) | `entry-outside-placement` (`setEntry`); `entry-already-in-submission` (`setEntry`, `restoreRow`) |
@@ -922,7 +923,9 @@ no value repeated.
 
 **409 or 422** (engineering, 2026-12-03, following [api-v2.md](../../agent-context/api-v2.md#errors)): 409 when the
 same request may succeed later, as a role line for a user who holds a current one may once that one is ended; 422 for
-a final state that no retry changes, as a withdrawn note or an ended role line.
+a final state that no retry changes, as a withdrawn note or an ended role line. *Superseded 2026-12-08 (the design
+sweep's decision 5) by the one [status rule in api-v2.md](../../agent-context/api-v2.md#errors), from RFC 9110 and RFC
+9457. By it `note-withdrawn` is 409; each step's design note checks its own codes against it.*
 
 **The published contract** (engineering, 2026-12-03). The admin learns the API from its OpenAPI document, so every
 route of build step 3 is complete there before it merges: each parameter and member described, with its type,
@@ -1047,7 +1050,8 @@ default, with a `DATARUN_ACTIVATION_…` variable in both compose files and `.en
 | `submission-view` | View, history, the form dictionary, notes | `role-lines` |
 | `submission-search` | Search | `role-lines`, `submission-feed` |
 
-- A switched-off route exists in the OpenAPI document and answers 422 `method-not-enabled`
+- A switched-off route exists in the OpenAPI document and answers 422 `method-not-enabled` (*404 since 2026-12-08,
+  api-v2.md's status rule*)
   ([api-v2.md, Activation Switches](../../agent-context/api-v2.md#activation-switches)).
 - `role-lines` may go on before gate A, so that the admin writes reviewer lines ahead of it. The other two go on with
   gate A.

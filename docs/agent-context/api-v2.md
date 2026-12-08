@@ -50,10 +50,34 @@ all of them.
 - The problem's `status` member is RFC 9457's HTTP status; no domain field or
   parameter is ever a bare `status` (naming rule R9 of
   [submission review](../features/submission-review/spec.md#9-api-conventions)).
-- Status use: 400 malformed; 401; 403; 404; 405; 409 the same request may
-  succeed later; 412 stale; 422 well formed but not applicable, a final state
-  that no retry changes included (a withdrawn note, an ended role line); 428
-  missing precondition; 5xx server faults.
+- **The status rule**, stated here only; feature specifications point here
+  (engineering, 2026-12-08, the design sweep's decision 5; [RFC 9110
+  §15](https://www.rfc-editor.org/rfc/rfc9110#section-15),
+  [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)):
+  - 400 malformed: the request can't be parsed as sent; 401; 403 refused by
+    access; 405.
+  - 404 no such resource, or a method switched off on this server
+    (Activation Switches): a 404 says nothing on whether the absence is
+    temporary (RFC 9110 §15.5.5).
+  - 409 refused by the target resource's current state (RFC 9110 §15.5.10),
+    whether or not that state can change later: a deleted submission, a
+    withdrawn note, an earlier request with the same key still running
+    (`request-in-progress`), a row held by another request (`resource-busy`).
+  - 412 a stale `If-Match`; 428 a missing one (RFC 6585 §3).
+  - 422 well-formed content whose instructions can't be processed (RFC 9110
+    §15.5.21): `validation-failed`, ids in the body that name nothing, an
+    operation switched off (`operation-not-enabled`), and
+    `idempotency-key-reused`, the status the IETF Idempotency-Key draft gives
+    it.
+  - 5xx server faults only.
+  - The `code` carries the specific meaning; the status is the generic one
+    that HTTP software acts on, and the problem's `status` member equals it
+    (RFC 9457 §3.1.2). Each code is documented with the one status it is used
+    with (RFC 9457 §4), so a published code never changes status.
+  - *Replaced 2026-12-08:* "409 when the same request may succeed later; 422
+    for a final state that no retry changes" was DataRun's own rule, and gave
+    one kind of refusal two statuses (`already-deleted` 409, `note-withdrawn`
+    422). It changed while `docs/api/openapi-v2.json` published no path.
 - Every answer is one log line: INFO for 4xx, ERROR for 5xx, with method,
   route pattern, status, code, exception types (for a 5xx 6.5.5's
   `FailureShape`: types, SQLState, the constraint or guard the database
@@ -278,9 +302,15 @@ Deploying a release and turning on what it brings are separate steps
   files pass `DATARUN_ACTIVATION_CONFLICT_DETECTION` (false unless set, as in
   each `.env.example`); another switch is added to the service's
   `environment` list the same way before it can be turned on.
-- A v2 handler calls `requireMethod` for a whole method behind a switch (422
+- A v2 handler calls `requireMethod` for a whole method behind a switch (404
   `method-not-enabled`) or `requireOperation` for one kind of operation in a
   request (422 `operation-not-enabled`); either names its switch.
+  *Revised 2026-12-08 (the design sweep's decision 5):* `method-not-enabled`
+  was 422, which tells a client its content is wrong; by the status rule it is
+  404, not 501, a server error (RFC 9110 §15.6.2) that would also log at
+  ERROR. The code still answers 422
+  ([`ProblemCode.java:48`](../../src/main/java/org/nmcpye/datarun/web/v2/problem/ProblemCode.java#L48))
+  until its own change.
 
 ## The Published Contract
 
