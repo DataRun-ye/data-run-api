@@ -1,7 +1,7 @@
 package org.nmcpye.datarun.config.activation;
 
 /**
- * Something was asked for while its activation switch is off: a whole method (a v2 request answers 422
+ * Something was asked for while its activation switch is off: a whole method (a v2 request answers 404
  * {@code method-not-enabled}) or one kind of operation within a request (422 {@code operation-not-enabled}).
  */
 public class NotEnabledException extends RuntimeException {

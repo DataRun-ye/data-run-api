@@ -247,17 +247,18 @@ class V2ProblemResolverTest {
     }
 
     @Test
-    void aMethodOrAnOperationSwitchedOffIs422NamingItsSwitch() throws Exception {
+    void aMethodSwitchedOffIs404AndAnOperationSwitchedOffIs422EachNamingItsSwitch() throws Exception {
         MockHttpServletResponse method = new MockHttpServletResponse();
         resolver.resolveException(request("POST", "/api/v2/things/7"), method, null,
             new NotEnabledException("some-feature", NotEnabledException.Scope.METHOD));
-        assertThat(method.getStatus()).isEqualTo(422);
+        assertThat(method.getStatus()).isEqualTo(404);
         assertThat(body(method).get("code").asText()).isEqualTo("method-not-enabled");
         assertThat(body(method).get("detail").asText()).contains("some-feature");
 
         MockHttpServletResponse operation = new MockHttpServletResponse();
         resolver.resolveException(request("POST", "/api/v2/things/7"), operation, null,
             new NotEnabledException("some-feature", NotEnabledException.Scope.OPERATION));
+        assertThat(operation.getStatus()).isEqualTo(422);
         assertThat(body(operation).get("code").asText()).isEqualTo("operation-not-enabled");
     }
 

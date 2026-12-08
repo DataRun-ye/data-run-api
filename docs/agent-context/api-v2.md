@@ -308,9 +308,8 @@ Deploying a release and turning on what it brings are separate steps
   *Revised 2026-12-08 (the design sweep's decision 5):* `method-not-enabled`
   was 422, which tells a client its content is wrong; by the status rule it is
   404, not 501, a server error (RFC 9110 §15.6.2) that would also log at
-  ERROR. The code still answers 422
-  ([`ProblemCode.java:48`](../../src/main/java/org/nmcpye/datarun/web/v2/problem/ProblemCode.java#L48))
-  until its own change.
+  ERROR. The code answers 404 since its own change
+  ([`ProblemCode.java:33`](../../src/main/java/org/nmcpye/datarun/web/v2/problem/ProblemCode.java#L33)).
 
 ## The Published Contract
 
