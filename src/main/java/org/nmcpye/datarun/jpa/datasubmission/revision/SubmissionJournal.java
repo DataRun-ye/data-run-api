@@ -75,19 +75,7 @@ public class SubmissionJournal {
         public boolean recordsABaseline() {
             return this == MIGRATION || this == GAP_REPAIR;
         }
-
-        /**
-         * Whether it is a change the server makes on the state it holds, with no upload behind it: such an item was
-         * entered when the state before it was.
-         */
-        public boolean isServerSide() {
-            return SERVER_SIDE.contains(this);
-        }
     }
-
-    /** The commands of {@link Command#isServerSide()}. */
-    static final Set<Command> SERVER_SIDE =
-        Set.of(Command.ADMIN_DELETE, Command.EDIT, Command.MOVE, Command.SPLIT, Command.DELETE, Command.RESTORE);
 
     /** What a revision did: derived from consecutive accepted states, never read from a stored column. */
     public enum Kind {
@@ -145,18 +133,9 @@ public class SubmissionJournal {
     }
 
     /**
-     * When the form was filled on the phone: the times the upload that made the item carried, as received. A
-     * server-side change carries the previous state's; an item whose upload's own times were never recorded has
-     * {@link #NONE}.
-     */
-    public record Entered(OffsetDateTime start, OffsetDateTime end) {
-
-        /** No times known. */
-        public static final Entered NONE = new Entered(null, null);
-    }
-
-    /**
-     * A submission's state at one accepted revision.
+     * A submission's state at one accepted revision. When the form was filled on the phone is not read here: no caller
+     * reads it yet, and R1's payload records each upload's own times (N49), so the API returns them with their first
+     * reader.
      *
      * @param formVersionId  the form version that types the values, or null when the stored one names none
      * @param subject        what it is about, or null when the stored one names none
@@ -164,7 +143,6 @@ public class SubmissionJournal {
      * @param assignmentId   the assignment the work was done under, or null when there is none or it names none
      * @param progressStatus the progress of the work, or null when there is none
      * @param deleted        whether the submission is deleted at this revision
-     * @param entered        when it was entered
      * @param document       its values, or null when the state holds none
      */
     public record State(
@@ -174,7 +152,6 @@ public class SubmissionJournal {
         String assignmentId,
         ProgressStatus progressStatus,
         boolean deleted,
-        Entered entered,
         Document document) {
     }
 

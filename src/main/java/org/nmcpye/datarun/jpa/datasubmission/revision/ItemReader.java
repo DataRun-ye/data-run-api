@@ -12,7 +12,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 /**
  * The journal's statements: its items as stored, each with its submission's identity record, for
@@ -34,8 +33,7 @@ class ItemReader {
     /** The identity record's columns, of {@code data_submission s} and its form {@code data_template t}. */
     private static final String IDENTITY = """
         s.id AS submission_id, t.id AS form_id, s.created_date AT TIME ZONE 'UTC' AS created,
-        s.created_by_user_id, s.start_entry_time AT TIME ZONE 'UTC' AS row_entered_start,
-        s.finished_entry_time AT TIME ZONE 'UTC' AS row_entered_end""";
+        s.created_by_user_id""";
 
     /**
      * An item's columns, of {@code journal.submission_revision i}: its envelope, its schema-0 state with the uids it
@@ -57,30 +55,18 @@ class ItemReader {
 
     /**
      * The heads of the submissions named, each the newest accepted revision found by one backward probe of the
-     * primary key, with the item its entered times come from: the newest accepted item at or before it that is not a
-     * schema-0 server-side change ({@link ItemShapes#enteredOf}).
+     * primary key.
      */
     private static final String HEADS = """
         SELECT %s,
-               %s,
-               e.version AS source_version, e.command AS source_command, e.payload_schema AS source_schema,
-               (e.payload -> 'entered')::text AS source_entered, e.first_accepted AS source_first
+               %s
         FROM unnest(ARRAY[:ids]::varchar[]) AS named(submission_id)
         JOIN data_submission s ON s.id = named.submission_id
         LEFT JOIN data_template t ON t.uid = s.template_uid
         CROSS JOIN LATERAL (SELECT x.* FROM journal.submission_revision x
                             WHERE x.submission_id = s.id AND x.item_type = 'REVISION'
                             ORDER BY x.version DESC
-                            LIMIT 1) i
-        LEFT JOIN LATERAL (SELECT y.version, y.command, y.payload_schema, y.payload,
-                                  NOT EXISTS (SELECT 1 FROM journal.submission_revision z
-                                              WHERE z.submission_id = y.submission_id AND z.item_type = 'REVISION'
-                                                AND z.version < y.version) AS first_accepted
-                           FROM journal.submission_revision y
-                           WHERE y.submission_id = s.id AND y.item_type = 'REVISION' AND y.version <= i.version
-                             AND NOT (y.payload_schema = 0 AND y.command IN (%s))
-                           ORDER BY y.version DESC
-                           LIMIT 1) e ON true""".formatted(IDENTITY, ITEM, serverSideCommands());
+                            LIMIT 1) i""".formatted(IDENTITY, ITEM);
 
     /** A submission's accepted revisions, oldest first, each with its identity record. */
     private static final String STREAM = """
@@ -124,22 +110,11 @@ class ItemReader {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    /**
-     * An identity record as stored, its form by id.
-     *
-     * @param rowEnteredStart the creating upload's start of filling the form, or null
-     * @param rowEnteredEnd   the creating upload's end of filling the form, or null
-     */
-    record StoredIdentity(String submissionId, String formId, OffsetDateTime created,
-                          String creatorId, OffsetDateTime rowEnteredStart, OffsetDateTime rowEnteredEnd) {
+    /** An identity record as stored, its form by id. */
+    record StoredIdentity(String submissionId, String formId, OffsetDateTime created, String creatorId) {
     }
 
-    /**
-     * An accepted item as stored, with its schema-0 uids turned into ids.
-     *
-     * @param enteredSource for a head, the item its entered times come from; null for an item of a stream, whose
-     *                      source the stream itself holds
-     */
+    /** An accepted item as stored, with its schema-0 uids turned into ids. */
     record StoredItem(
         StoredIdentity identity,
         long version,
@@ -159,27 +134,17 @@ class ItemReader {
         OffsetDateTime stateReachedAt,
         String payload,
         String payloadDocument,
-        String detail,
-        EnteredSource enteredSource) {
-    }
-
-    /**
-     * The item a head's entered times come from.
-     *
-     * @param entered       its payload's {@code entered}, as text, for schema 1 and later
-     * @param firstAccepted whether it is its submission's first accepted revision
-     */
-    record EnteredSource(long version, String command, int payloadSchema, String entered, boolean firstAccepted) {
+        String detail) {
     }
 
     /** The heads of these submissions; one not stored, or without an accepted revision, is left out. */
     List<StoredItem> heads(Collection<String> ids) {
-        return jdbc.query(HEADS, new MapSqlParameterSource("ids", ids), (rs, n) -> item(rs, enteredSource(rs)));
+        return jdbc.query(HEADS, new MapSqlParameterSource("ids", ids), (rs, n) -> item(rs));
     }
 
     /** A submission's accepted revisions, oldest first; none when it is not stored or has none. */
     List<StoredItem> stream(String id) {
-        return jdbc.query(STREAM, new MapSqlParameterSource("id", id), (rs, n) -> item(rs, null));
+        return jdbc.query(STREAM, new MapSqlParameterSource("id", id), (rs, n) -> item(rs));
     }
 
     /** The versions of these submissions' heads. */
@@ -204,29 +169,15 @@ class ItemReader {
             .stream().findFirst();
     }
 
-    private static StoredItem item(ResultSet rs, EnteredSource source) throws SQLException {
+    private static StoredItem item(ResultSet rs) throws SQLException {
         StoredIdentity identity = new StoredIdentity(rs.getString("submission_id"), rs.getString("form_id"),
-            rs.getObject("created", OffsetDateTime.class), rs.getString("created_by_user_id"),
-            rs.getObject("row_entered_start", OffsetDateTime.class),
-            rs.getObject("row_entered_end", OffsetDateTime.class));
+            rs.getObject("created", OffsetDateTime.class), rs.getString("created_by_user_id"));
         return new StoredItem(identity, rs.getLong("version"), rs.getString("command"),
             rs.getObject("recorded_at", OffsetDateTime.class), rs.getString("actor_user_id"),
             rs.getString("on_behalf_of_user_id"), rs.getInt("payload_schema"), rs.getString("reason"),
             rs.getString("form_data"), rs.getString("form_version_id"), rs.getString("org_unit_id"),
             rs.getString("activity_id"), rs.getString("assignment_id"), rs.getString("progress_status"),
             rs.getBoolean("deleted"), rs.getObject("state_reached_at", OffsetDateTime.class),
-            rs.getString("payload"), rs.getString("payload_document"), rs.getString("detail"), source);
-    }
-
-    private static EnteredSource enteredSource(ResultSet rs) throws SQLException {
-        Long version = rs.getObject("source_version", Long.class);
-        return version == null ? null : new EnteredSource(version, rs.getString("source_command"),
-            rs.getInt("source_schema"), rs.getString("source_entered"), rs.getBoolean("source_first"));
-    }
-
-    /** The server-side commands, as an SQL list of their names. */
-    private static String serverSideCommands() {
-        return SubmissionJournal.SERVER_SIDE.stream().map(command -> "'" + command.name() + "'").sorted()
-            .collect(Collectors.joining(", "));
+            rs.getString("payload"), rs.getString("payload_document"), rs.getString("detail"));
     }
 }

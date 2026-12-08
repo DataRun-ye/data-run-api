@@ -7,7 +7,6 @@ import org.nmcpye.datarun.IntegrationTest;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Attribution;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Document;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Entered;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Kind;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.ProgressStatus;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision;
@@ -30,16 +29,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The journal's API reads both shapes, item by item, and accepted revisions only: a schema-0 item's stored uids come
- * back as the ids of the rows they name, its kind derived from consecutive states, its entered times by their one
- * meaning; a schema-1 item, as R1 appends it, reads from its payload and detail; an item of another type, as the
- * lifecycle move will append it, is invisible to every read.
+ * back as the ids of the rows they name, its kind derived from consecutive states; a schema-1 item, as R1 appends
+ * it, reads from its payload and detail; an item of another type, as the lifecycle move will append it, is invisible
+ * to every read.
  */
 @IntegrationTest
 class SubmissionJournalIT {
 
-    private static final OffsetDateTime ROW_START = OffsetDateTime.of(2026, 11, 20, 5, 0, 0, 250_000_000, ZoneOffset.UTC);
-    private static final OffsetDateTime ROW_END = OffsetDateTime.of(2026, 11, 20, 5, 10, 0, 0, ZoneOffset.UTC);
-    private static final Entered ROW_TIMES = new Entered(ROW_START, ROW_END);
     private static final String DOCUMENT = "{\"main\": {\"n\": 2.50, \"big\": 12345678901234567890, \"t\": \"قرية\"}}";
 
     @Autowired
@@ -86,8 +82,7 @@ class SubmissionJournalIT {
         assertThat(submission.head().changedAt()).isEqualTo(recordedAt(id, 0));
         assertThat(submission.head().state()).isEqualTo(new State(fixture.formVersionId,
             new Subject(Subject.Type.ORG_UNIT, fixture.orgUnitId), fixture.activityId, fixture.assignmentId,
-            ProgressStatus.DONE, false, ROW_TIMES,
-            new Document(Document.Format.PHONE, stored(id, "form_data::text", String.class))));
+            ProgressStatus.DONE, false, new Document(Document.Format.PHONE, stored(id, "form_data::text", String.class))));
         assertThat(submission.head().state().document().text()).as("the database's own text: every number exact")
             .contains("2.50", "12345678901234567890");
     }
@@ -106,7 +101,7 @@ class SubmissionJournalIT {
 
         assertThat(submission.identity().formId()).isNull();
         assertThat(submission.head().state()).isEqualTo(
-            new State(null, null, null, null, null, false, ROW_TIMES, null));
+            new State(null, null, null, null, null, false, null));
     }
 
     @Test
@@ -142,49 +137,12 @@ class SubmissionJournalIT {
             .isEqualTo(new Attribution(null, null, null));
     }
 
-    /**
-     * Entered has one meaning, the times the upload that made the item carried. A schema-0 item recorded none, and the
-     * row's are the creating upload's; a server-side change carries the previous state's. The head reads them as the
-     * history does.
-     */
+    /** A release names the admin who acted, the uploader they acted for and the admin's note. */
     @Test
-    void enteredIsTheTimesOfTheUploadThatMadeTheItem() {
-        String created = fixture.row("enteredA", "{}");
-        fixture.legacyItem(created, "CREATE", "UPLOAD", "uploader", null, null);
-        fixture.change(created, "deleted = true", Map.of(), true);
-        fixture.legacyItem(created, "DELETE", "ADMIN_DELETE", "admin", null, null);
-
-        String updated = fixture.row("enteredB", "{}");
-        fixture.legacyItem(updated, "CREATE", "UPLOAD", "uploader", null, null);
-        fixture.change(updated, "form_data = '{\"v\": 1}'::jsonb", Map.of(), true);
-        fixture.legacyItem(updated, "UPDATE", "UPLOAD", "uploader", null, null);
-        fixture.change(updated, "deleted = true", Map.of(), true);
-        fixture.legacyItem(updated, "DELETE", "ADMIN_DELETE", "admin", null, null);
-
-        String released = fixture.row("enteredC", "{}");
+    void aReleaseIsAttributedToTheAdminForTheUploader() {
+        String released = fixture.row("released", "{}");
         fixture.legacyItem(released, "CREATE", "HELD_RELEASE", "admin", "uploader", "a note");
 
-        String unchanged = fixture.row("enteredD", "{}");
-        fixture.baseline(unchanged, "MIGRATION");
-
-        String changedBefore = fixture.row("enteredE", "{}");
-        fixture.change(changedBefore, "form_data = '{\"v\": 1}'::jsonb", Map.of(), true);
-        fixture.baseline(changedBefore, "MIGRATION");
-        fixture.change(changedBefore, "form_data = '{\"v\": 2}'::jsonb", Map.of(), true);
-        fixture.change(changedBefore, "form_data = '{\"v\": 3}'::jsonb", Map.of(), true);
-        fixture.baseline(changedBefore, "GAP_REPAIR");
-
-        assertThat(entered(created)).containsExactly(ROW_TIMES, ROW_TIMES);
-        assertThat(entered(updated)).containsExactly(ROW_TIMES, Entered.NONE, Entered.NONE);
-        assertThat(entered(released)).containsExactly(ROW_TIMES);
-        assertThat(entered(unchanged)).as("a baseline at version 0: unchanged since its creation")
-            .containsExactly(ROW_TIMES);
-        assertThat(entered(changedBefore)).containsExactly(Entered.NONE, Entered.NONE);
-        for (String id : List.of(created, updated, released, unchanged, changedBefore)) {
-            List<Entered> history = entered(id);
-            assertThat(read(id).head().state().entered()).as("the head reads as its history: " + id)
-                .isEqualTo(history.get(history.size() - 1));
-        }
         assertThat(read(released).head().attribution())
             .isEqualTo(new Attribution(fixture.id("admin"), fixture.id("uploader"), "a note"));
     }
@@ -201,7 +159,7 @@ class SubmissionJournalIT {
 
     /**
      * After a rollback from R1, this release reads the schema-1 items R1 appended, and appends schema-0 ones after
-     * them: each reads by its own shape, the kind and entered across both.
+     * them: each reads by its own shape, the kind across both.
      */
     @Test
     void schemaOneItemsReadByTheirPayloadAndDetailBesideSchemaZeroOnes() {
@@ -219,15 +177,11 @@ class SubmissionJournalIT {
 
         List<Revision> revisions = revisions(id);
 
-        Entered r1 = new Entered(OffsetDateTime.of(2026, 12, 1, 6, 0, 0, 0, ZoneOffset.UTC),
-            OffsetDateTime.of(2026, 12, 1, 6, 30, 0, 500_000_000, ZoneOffset.UTC));
         assertThat(revisions.get(1).state()).isEqualTo(new State(fixture.formVersionId,
             new Subject(Subject.Type.ORG_UNIT, fixture.otherOrgUnitId), fixture.activityId, fixture.otherAssignmentId,
-            ProgressStatus.IN_PROGRESS, false, r1, new Document(Document.Format.PHONE, "{\"main\": {\"n\": 1.10}}")));
+            ProgressStatus.IN_PROGRESS, false, new Document(Document.Format.PHONE, "{\"main\": {\"n\": 1.10}}")));
         assertThat(revisions).extracting(Revision::kind).containsExactly(Kind.CREATE, Kind.UPDATE, Kind.DELETE);
-        assertThat(revisions.get(2).state().entered()).as("a server-side change carries the schema-1 state's")
-            .isEqualTo(r1);
-        assertThat(read(id).head().state().entered()).isEqualTo(r1);
+        assertThat(read(id).head().state().deleted()).isTrue();
     }
 
     @Test
@@ -334,10 +288,6 @@ class SubmissionJournalIT {
 
     private Submission read(String id) {
         return tx.execute(status -> journal.submission(id)).orElseThrow();
-    }
-
-    private List<Entered> entered(String id) {
-        return revisions(id).stream().map(revision -> revision.state().entered()).toList();
     }
 
     private <T> T stored(String id, String column, Class<T> type) {
