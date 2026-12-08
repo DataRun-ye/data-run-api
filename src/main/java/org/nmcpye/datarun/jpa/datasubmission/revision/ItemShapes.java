@@ -41,7 +41,7 @@ final class ItemShapes {
         StoredIdentity stored = head.identity();
         Identity identity = new Identity(stored.formId(), stored.created(), stored.creatorId());
         return new Submission(stored.submissionId(), identity, new Head(head.version(), changedAt(head),
-            command(head), attribution(head), state(head)));
+            attribution(head), state(head)));
     }
 
     /** A stream's accepted revisions, oldest first. */

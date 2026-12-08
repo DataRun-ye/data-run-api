@@ -75,7 +75,6 @@ class SubmissionJournalIT {
             .isEqualTo(OffsetDateTime.of(2026, 11, 21, 8, 0, 0, 123_456_000, ZoneOffset.UTC));
         assertThat(submission.identity().creatorId()).isEqualTo(fixture.id("uploader"));
         assertThat(submission.head().version()).isZero();
-        assertThat(submission.head().command()).isEqualTo(Command.UPLOAD);
         assertThat(submission.head().attribution()).isEqualTo(new Attribution(fixture.id("uploader"), null, null));
         assertThat(submission.head().changedAt()).isEqualTo(recordedAt(id, 0));
         assertThat(submission.head().state()).isEqualTo(new State(fixture.formVersionId,

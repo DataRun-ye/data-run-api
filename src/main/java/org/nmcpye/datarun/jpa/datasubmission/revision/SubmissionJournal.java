@@ -99,12 +99,10 @@ public class SubmissionJournal {
      */
     public record Document(Format format, String text) {
 
-        /** The values' format. */
+        /** The values' format. DataRun's own format joins it with step C, which writes it. */
         public enum Format {
             /** The document a phone sends: values nested by section and keyed by element name. */
-            PHONE,
-            /** DataRun's own format, from step C. */
-            CANONICAL
+            PHONE
         }
     }
 
@@ -153,13 +151,14 @@ public class SubmissionJournal {
     }
 
     /**
-     * A submission's head: its newest accepted revision.
+     * A submission's head: its newest accepted revision. The command that made it is not read here: no caller reads it
+     * yet, and the API returns it with its first reader ({@link Revision} carries each revision's).
      *
      * @param version   the head's version, which is the submission's version (its {@code ETag})
      * @param changedAt when the head's state was reached: the item's recorded time, or for a baseline the time the state
      *                  it recorded was reached, where known
      */
-    public record Head(long version, OffsetDateTime changedAt, Command command, Attribution attribution, State state) {
+    public record Head(long version, OffsetDateTime changedAt, Attribution attribution, State state) {
     }
 
     /** An accepted submission: its identity and its head. */

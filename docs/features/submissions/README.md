@@ -158,7 +158,8 @@ through its upcaster.
 - the journal's API, `SubmissionJournal`, reading both shapes, accepted revisions only, its legacy edge `ItemReader`
   turning stored uids into ids; `recordRowChange` for the write path, which still writes today's shape and the kind.
   Its types carry only what main code reads (the release's review, 2026-12-08); each member left out comes back with
-  its first reader: the capture times (`entered`), which R1's payload records (N49); a revision's derived kind;
+  its first reader: the capture times (`entered`), which R1's payload records (N49); a revision's derived kind; the
+  head's command (each `Revision` carries its own); and the canonical format's value of `Document.Format`, with step C;
 - every reader through it: conflict detection, the old analytics' adapter (`CurrentSubmissionReader`, which reads the
   serial number, the creator's login and the start time from the row, legacy reading legacy), the parked feed (its paging and entry times
   stay on the row) and the assignment guard (`assignmentUsed`; its held-upload query stays). No reader outside the
