@@ -419,8 +419,9 @@ a later schema-migration concern.
 **Its shape and API: [the journal's shape](../features/submissions/README.md#the-journals-shape).** The columns
 below are 6.5.10's. Release E (changeset `20261207-01`, not released) adds `item_type` (default `REVISION`),
 `payload_schema` (default 0, today's columns), and the schema-1 documents `payload` and `detail`, NULL on every item
-it writes; `kind` and `metadata` become nullable, and the version check lets an item without a kind through, keeping
-a version above the previous one; an index on `payload ->> 'assignmentId'` joins the one on the legacy key. 6.5.10's
+it writes; `kind` and `metadata` become nullable for schema 1 and later only (`ck_submission_revision_legacy_shape`:
+an item of schema 0 keeps both), and the version check lets an item without a kind through, keeping a version above
+the previous one; an index on `payload ->> 'assignmentId'` joins the one on the legacy key. 6.5.10's
 inserts name their columns, so they still succeed and the defaults mark them. The changeset's rollback refuses once an
 item of another schema or type exists.
 

@@ -25,6 +25,9 @@
       - payload, detail: the schema-1 documents, NULL on every legacy item.
       - kind and metadata lose NOT NULL: a schema-1 item stores neither (its kind is derived, its state is the
         payload). form_data was nullable already.
+      - ck_submission_revision_legacy_shape, the log's own rule in place of those NOT NULLs: an item of payload schema
+        0 keeps its kind and its metadata, which hold its state and which 6.5.10 reads. Only schema 1 and later may
+        leave them out.
       - ck_submission_revision_version is replaced, and only it: its CASE ends in ELSE false, so it refuses a NULL
         kind. The new one checks every stored kind exactly as before; an item without a kind keeps the log's own rule
         that each kind's branch implies, a version above the previous one. Which command takes which version is the
@@ -33,16 +36,17 @@
         beside the one on the legacy key (20261206-01). It holds only NULLs until R1 writes.
 
       The columns' defaults are constants, so adding them rewrites no row (PostgreSQL 11 and later); dropping NOT NULL
-      is catalog-only. The new check and the index read the table once each: 69,962 items on staging (2026-12-06).
-      It runs at startup, before the application serves and with the previous one stopped; lock_timeout makes the
-      deploy fail visibly instead of waiting behind a writer.
+      is catalog-only. The two new checks and the index read the table once each: 69,962 items on staging
+      (2026-12-06). It runs at startup, before the application serves and with the previous one stopped; lock_timeout
+      makes the deploy fail visibly instead of waiting behind a writer.
 
       Rollback to 6.5.10 needs no database change: its inserts name their columns
       (SubmissionRevisionWriter.java:25-32, gap-repair.xml:50-54), and the defaults mark them REVISION, schema 0.
 
       Liquibase rollback restores the table as it was, and refuses first once an item exists that today's shape cannot
       hold: one of payload schema 1 or later, or of another type than REVISION. Such an item is the only record of its
-      change, and dropping these columns would lose its state or turn it into a revision.
+      change, and dropping these columns would lose its state or turn it into a revision. Past the refusal, every item
+      is of schema 0 and so, by the shape check, has its kind and metadata: NOT NULL takes the check's place.
     -->
     <changeSet id="20261207-01-submission-revision-items" author="datarun">
         <sql>SET LOCAL lock_timeout = '${submissionRevisionItemsLockTimeout}'</sql>
@@ -68,6 +72,10 @@
                 END))
         </sql>
         <sql>
+            ALTER TABLE journal.submission_revision ADD CONSTRAINT ck_submission_revision_legacy_shape
+                CHECK (payload_schema >= 1 OR (kind IS NOT NULL AND metadata IS NOT NULL))
+        </sql>
+        <sql>
             CREATE INDEX idx_submission_revision_payload_assignment
                 ON journal.submission_revision ((payload ->> 'assignmentId'))
         </sql>
@@ -83,6 +91,7 @@
             ]]></sql>
             <sql>SET LOCAL lock_timeout = '${submissionRevisionItemsLockTimeout}'</sql>
             <sql>DROP INDEX IF EXISTS journal.idx_submission_revision_payload_assignment</sql>
+            <sql>ALTER TABLE journal.submission_revision DROP CONSTRAINT ck_submission_revision_legacy_shape</sql>
             <sql>ALTER TABLE journal.submission_revision DROP CONSTRAINT ck_submission_revision_version</sql>
             <sql>
                 ALTER TABLE journal.submission_revision ADD CONSTRAINT ck_submission_revision_version CHECK (

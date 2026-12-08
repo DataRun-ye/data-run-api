@@ -35,14 +35,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * The journal's items, expanded (changeset {@code 20261207-01}), against PostgreSQL migrated through the whole
  * changelog: the rollback image's inserts, as 6.5.10 released them, still succeed and are marked accepted revisions of
- * payload schema 0; a schema-1 item fits beside them in one version sequence; and the changeset's own rollback restores
- * today's table while every item is of schema 0, and refuses once one is not.
+ * payload schema 0; a schema-1 item fits beside them in one version sequence; an old-shape item keeps its kind and its
+ * metadata; and the changeset's own rollback restores today's table while every item is of schema 0, and refuses once
+ * one is not.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class SubmissionRevisionItemsMigrationIT {
 
     private static final String MASTER = "config/liquibase/master.xml";
     private static final String CHANGESET = "20261207-01-submission-revision-items";
+    private static final String LEGACY_SHAPE = "ck_submission_revision_legacy_shape";
 
     private static final PostgreSQLContainer<?> PG = new PostgreSQLContainer<>("postgres:16.2");
 
@@ -159,6 +161,7 @@ class SubmissionRevisionItemsMigrationIT {
         assertThat(nullable("metadata")).isFalse();
         assertThat(db.queryForObject("SELECT to_regclass('journal.idx_submission_revision_payload_assignment')",
             String.class)).isNull();
+        assertThat(hasConstraint(LEGACY_SHAPE)).as("NOT NULL in the shape check's place").isFalse();
         String id = submission(0, false);
         assertThatThrownBy(() -> db.update("""
                 INSERT INTO journal.submission_revision (submission_id, version, command, actor_user_id, metadata)
@@ -168,6 +171,7 @@ class SubmissionRevisionItemsMigrationIT {
 
         liquibase(0);
         assertThat(columns()).contains("item_type", "payload_schema", "payload", "detail");
+        assertThat(hasConstraint(LEGACY_SHAPE)).isTrue();
         assertThat(db.queryForObject("""
                 SELECT count(*) FROM journal.submission_revision
                 WHERE item_type <> 'REVISION' OR payload_schema <> 0""", Long.class))
@@ -190,6 +194,38 @@ class SubmissionRevisionItemsMigrationIT {
         assertThat(schemaOneItems()).contains(id);
         assertThat(db.queryForObject("SELECT count(*) FROM databasechangelog WHERE id = ?", Long.class, CHANGESET))
             .isEqualTo(1L);
+    }
+
+    /**
+     * The log's own rule in place of the NOT NULLs E drops: an item of payload schema 0 keeps its kind and its
+     * metadata, which hold its state and which 6.5.10 reads; only a later schema leaves them out. On the table the
+     * refused rollback left expanded.
+     */
+    @Test
+    @Order(6)
+    void anOldShapeItemKeepsItsKindAndItsMetadata() {
+        String id = submission(0, false);
+
+        assertThatThrownBy(() -> db.update("""
+                INSERT INTO journal.submission_revision (submission_id, version, command, actor_user_id, metadata)
+                VALUES (?, 0, 'UPLOAD', ?, '{}'::jsonb)""", id, actor))
+            .as("a schema-0 item without a kind").hasMessageContaining(LEGACY_SHAPE);
+        assertThatThrownBy(() -> db.update("""
+                INSERT INTO journal.submission_revision (submission_id, version, kind, command, actor_user_id)
+                VALUES (?, 0, 'CREATE', 'UPLOAD', ?)""", id, actor))
+            .as("a schema-0 item without its metadata").hasMessageContaining(LEGACY_SHAPE);
+        assertThatThrownBy(() -> db.update("""
+                INSERT INTO journal.submission_revision (submission_id, version, command, actor_user_id, payload_schema,
+                                                         payload)
+                VALUES (?, 0, 'UPLOAD', ?, 0, '{}'::jsonb)""", id, actor))
+            .as("a payload does not stand for them in schema 0").hasMessageContaining(LEGACY_SHAPE);
+        assertThat(releasedAppend(id, 0, null, "CREATE", "UPLOAD")).as("6.5.10's insert names both").isEqualTo(1);
+        raiseVersion(id, false);
+        schemaOneItem(id, 1, 0L, actor);
+        assertThat(db.queryForObject("""
+                SELECT kind IS NULL AND metadata IS NULL FROM journal.submission_revision
+                WHERE submission_id = ? AND version = 1""", Boolean.class, id))
+            .as("a schema-1 item stores neither").isTrue();
     }
 
     // ---------------------------------------------------------------- fixture
@@ -266,6 +302,13 @@ class SubmissionRevisionItemsMigrationIT {
         return db.queryForList("""
             SELECT column_name FROM information_schema.columns
             WHERE table_schema = 'journal' AND table_name = 'submission_revision'""", String.class);
+    }
+
+    private static boolean hasConstraint(String name) {
+        return Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM pg_constraint
+                           WHERE conrelid = 'journal.submission_revision'::regclass AND conname = ?)""",
+            Boolean.class, name));
     }
 
     private static boolean nullable(String column) {

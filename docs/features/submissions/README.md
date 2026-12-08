@@ -153,8 +153,8 @@ through its upcaster.
 
 **Built: release E** (code, branch `feat/journal-e`, not released):
 - the expand (changeset `20261207-01`): `item_type`, `payload_schema`, `payload`, `detail`; `kind` and `metadata`
-  nullable; only the version check replaced; an index on the schema-1 assignment. Its rollback refuses once an item of
-  another schema or type exists;
+  nullable from schema 1 only (a check keeps both on every schema-0 item); only the version check replaced; an index
+  on the schema-1 assignment. Its rollback refuses once an item of another schema or type exists;
 - the journal's API, `SubmissionJournal`, reading both shapes, accepted revisions only, its legacy edge `ItemReader`
   turning stored uids into ids; `recordRowChange` for the write path, which still writes today's shape and the kind.
   Its types carry only what main code reads (the release's review, 2026-12-08); each member left out comes back with
