@@ -202,7 +202,7 @@ class FeedAgreementIT {
                                              form_data, lock_version, created_by, created_date, last_modified_date,
                                              deleted)
                 VALUES (:id, :uid, :form, :version, 1, 'agAssign001', 'agActiv0001', 'agTeam00001', 'agOrgUn0001',
-                        'COMPLETED', CAST(:document AS jsonb), 0, 'ag-test', TIMESTAMP '2026-11-20 08:00:00',
+                        'DONE', CAST(:document AS jsonb), 0, 'ag-test', TIMESTAMP '2026-11-20 08:00:00',
                         TIMESTAMP '2026-11-20 08:00:00', :deleted)""",
             new MapSqlParameterSource().addValue("id", id).addValue("uid", "ag" + id.substring(17))
                 .addValue("form", formUid).addValue("version", versionUid).addValue("document", document)

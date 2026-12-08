@@ -111,8 +111,8 @@
     <include file="/config/liquibase/changelog/data_submission/20261124-submission-revision-baseline.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/data_submission/20261124-submission-revision-guards.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/etl/20261124-outbox-revision-key.xml" relativeToChangelogFile="false"/>
-    <!-- Runs on every start, after every other changeset wherever it is added (runOrder="last"). -->
-    <include file="/config/liquibase/changelog/data_submission/20261124-submission-revision-gap-repair.xml" relativeToChangelogFile="false"/>
+    <!-- Step C's gap repair ran here at every start until release E removed it: no image without the journal is a
+         rollback target. Its row stays in databasechangelog; 6.5.10 still runs it on a rollback to it. -->
 
     <include file="/config/liquibase/changelog/api/20261125-idempotency-key.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/feed/20261125-feed-schema.xml" relativeToChangelogFile="false"/>
@@ -126,6 +126,7 @@
     <include file="/config/liquibase/changelog/intake/20261201-held-submission-user-ids.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/feed/20261127-feed-contract-revision.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/data_submission/20261206-submission-revision-assignment-index.xml" relativeToChangelogFile="false"/>
+    <include file="/config/liquibase/changelog/data_submission/20261207-submission-revision-items.xml" relativeToChangelogFile="false"/>
 
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
 </databaseChangeLog>

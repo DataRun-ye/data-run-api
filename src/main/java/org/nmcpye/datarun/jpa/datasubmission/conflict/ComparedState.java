@@ -2,8 +2,8 @@ package org.nmcpye.datarun.jpa.datasubmission.conflict;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader;
-import org.nmcpye.datarun.submission.normalized.StoredJson;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
+import org.nmcpye.datarun.utils.StoredJson;
 
 /**
  * What the conflict comparison reads of a submission's state or of a phone copy (spec, Conflicts). A copy is unchanged
@@ -30,9 +30,13 @@ import org.nmcpye.datarun.submission.normalized.StoredJson;
  */
 public record ComparedState(JsonNode document, boolean deleted, String assignmentId, String status) {
 
-    /** A stored state, its document read exactly from the text the database printed ({@link StoredJson}). */
-    static ComparedState of(SubmissionRevisionReader.State stored) {
-        return new ComparedState(parse(stored.document()), stored.deleted(), stored.assignmentId(), stored.status());
+    /**
+     * An accepted state the journal recorded, its document read exactly from the text the database printed
+     * ({@link StoredJson}).
+     */
+    static ComparedState of(SubmissionJournal.State stored) {
+        return new ComparedState(parse(stored.document() == null ? null : stored.document().text()), stored.deleted(),
+            stored.assignmentId(), stored.progressStatus() == null ? null : stored.progressStatus().name());
     }
 
     /** Stored text parsed with every number exact; null text is no document. */

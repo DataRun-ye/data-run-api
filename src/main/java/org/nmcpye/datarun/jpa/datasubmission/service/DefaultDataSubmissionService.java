@@ -9,9 +9,8 @@ import org.nmcpye.datarun.jpa.accessfilter.UserAccessService;
 import org.nmcpye.datarun.jpa.common.DefaultJpaSoftDeleteService;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
-import org.nmcpye.datarun.jpa.datasubmission.revision.RevisionContext;
-import org.nmcpye.datarun.jpa.datasubmission.revision.RevisionKind;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionWriter;
+import org.nmcpye.datarun.jpa.datasubmission.command.RevisionContext;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.outbox.repository.OutboxWritePort;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Primary;
@@ -23,7 +22,8 @@ import java.util.*;
 
 /**
  * The submission persistence layer behind {@code SubmissionCommandService}: it stores submissions and, in the same
- * transaction, records each change as a revision ({@link SubmissionRevisionWriter}) and announces it in the outbox.
+ * transaction, records each change in the journal ({@link SubmissionJournal#recordRowChange}) and announces it in the
+ * outbox.
  *
  * <p>A revision is written if and only if the submission's version moves: creation stores version 0, and every
  * flushed change of a stored submission raises {@code lock_version} by one (JPA's {@code @Version}). The versions
@@ -39,18 +39,18 @@ public class DefaultDataSubmissionService
     implements DataSubmissionService {
     private final ObjectMapper objectMapper;
     private final OutboxWritePort outboxRepo;
-    private final SubmissionRevisionWriter revisions;
+    private final SubmissionJournal journal;
 
     public DefaultDataSubmissionService(
         DataSubmissionRepository repository,
         CacheManager cacheManager,
         UserAccessService userAccessService,
         ObjectMapper objectMapper, OutboxWritePort outboxRepo,
-        SubmissionRevisionWriter revisions) {
+        SubmissionJournal journal) {
         super(repository, cacheManager, userAccessService);
         this.objectMapper = objectMapper;
         this.outboxRepo = outboxRepo;
-        this.revisions = revisions;
+        this.journal = journal;
     }
 
     /** A stored submission's version and deleted state as loaded, before this write changed anything. */
@@ -143,10 +143,9 @@ public class DefaultDataSubmissionService
     private void record(DataSubmission submission, Stored before, RevisionContext revision) {
         long version = submission.getLockVersion();
         boolean deleted = Boolean.TRUE.equals(submission.getDeleted());
-        RevisionKind kind = before == null ? RevisionKind.CREATE
-            : !before.deleted() && deleted ? RevisionKind.DELETE : RevisionKind.UPDATE;
-        revisions.append(submission.getId(), version, before == null ? null : before.version(), kind, revision);
-        outboxRepo.insert(List.of(outboxRow(submission, version, eventType(kind, deleted))));
+        journal.recordRowChange(submission.getId(), version, before == null ? null : before.version(),
+            revision.command(), revision.attribution());
+        outboxRepo.insert(List.of(outboxRow(submission, version, eventType(before == null, deleted))));
     }
 
     /**
@@ -154,11 +153,11 @@ public class DefaultDataSubmissionService
      * submission sent already deleted, a re-send onto a deleted one), so the ETL never projects a deleted record's
      * values as live; otherwise SAVE for a creation and UPDATE for a change.
      */
-    private static String eventType(RevisionKind kind, boolean deletedAfter) {
+    private static String eventType(boolean created, boolean deletedAfter) {
         if (deletedAfter) {
             return "DELETE";
         }
-        return kind == RevisionKind.CREATE ? "SAVE" : "UPDATE";
+        return created ? "SAVE" : "UPDATE";
     }
 
     /**

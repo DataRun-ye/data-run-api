@@ -703,6 +703,12 @@ The conflict view never reads the cause and `base_version` as a pair.
 its route parsed it (the fidelity of an upload today, not the raw bytes); its first and last receipt times, a re-send
 count and the conflict's own version; and the decision. The held-upload table
 is not reused: it allows one row per uid and treats released rows as final.
+*Superseded for storage (the journal's design note, reviewed 2026-12-07; [the journal's
+shape](../submissions/README.md#the-journals-shape)):* a phone copy kept aside is a lifecycle fact like a hold, so at
+the lifecycle move each copy becomes a `PHONE_COPY` item in the submission's stream, a keep a `KEEP` item, and an
+accept the accepted revision itself, with `decides` naming the copy. Every copy is kept, its cause and base version on
+the copy; the conflict's state and its `ETag` version are derived from the items; the re-send count is dropped. Until
+then this table is the conflicts' store. Build step 4 writes keep and accept against items.
 
 **A re-send while the conflict is `OPEN`** (engineering, 2026-11-25): its handling runs first, before the decision's
 steps and before any save, so the open conflict always holds the uploader's newest copy: an uploader with an open

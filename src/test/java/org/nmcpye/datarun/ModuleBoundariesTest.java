@@ -56,9 +56,7 @@ import org.nmcpye.datarun.jpa.datasubmission.command.HeldDecisionResult;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionActor;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommandService;
 import org.nmcpye.datarun.jpa.datasubmission.repository.CurrentSubmissionReader;
-import org.nmcpye.datarun.jpa.datasubmission.repository.SubmissionRecord;
-import org.nmcpye.datarun.jpa.datasubmission.revision.AssignmentRevisionReader;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionHeadReader;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.jpa.datatemplate.CanonicalElement;
 import org.nmcpye.datarun.jpa.datatemplate.DataType;
 import org.nmcpye.datarun.jpa.datatemplate.SemanticType;
@@ -73,6 +71,7 @@ import org.nmcpye.datarun.security.SecurityUtils;
 import org.nmcpye.datarun.submission.feed.publisher.DictionaryPublisher;
 import org.nmcpye.datarun.submission.normalized.SubmissionNormalizer;
 import org.nmcpye.datarun.utils.FormSubmissionDataUtil;
+import org.nmcpye.datarun.utils.StoredJson;
 import org.nmcpye.datarun.utils.UuidUtils;
 import org.nmcpye.datarun.web.filter.LastSeenFilter;
 import org.nmcpye.datarun.web.rest.common.BaseReadResource;
@@ -113,6 +112,7 @@ import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ACTIVITIES;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.ASSIGNMENTS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.FORMS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.GENERIC_BASE;
+import static org.nmcpye.datarun.ModuleBoundariesTest.Module.JOURNAL;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.LISTS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.OLD_ANALYTICS;
 import static org.nmcpye.datarun.ModuleBoundariesTest.Module.PLACES;
@@ -160,7 +160,8 @@ class ModuleBoundariesTest {
     // =================================================================================================================
 
     enum Module {
-        SUBMISSIONS("submissions, with the journal"),
+        SUBMISSIONS("submissions"),
+        JOURNAL("the journal"),
         FORMS("forms"),
         LISTS("lists"),
         ASSIGNMENTS("assignments"),
@@ -195,12 +196,15 @@ class ModuleBoundariesTest {
      * so a new one there fails S3 until it is given its concept.
      */
     static final List<Row> MAP = List.of(
-        // Submissions, with the journal (revision); conflict detection is the write path's
+        // Submissions; conflict detection is the write path's
         row("jpa.datasubmission..", SUBMISSIONS),
         row("jpa.intake..", SUBMISSIONS),
         row("jpa.datasubmissionbatching..", SUBMISSIONS),
         row("submission.normalized..", SUBMISSIONS),
         row(FlowStatus.class, SUBMISSIONS),
+
+        // The journal: the only truth for submissions, its tables and stored keys behind its API (step 1)
+        row("jpa.datasubmission.revision..", JOURNAL),
 
         // Forms
         row("jpa.datatemplate..", FORMS),
@@ -291,6 +295,7 @@ class ModuleBoundariesTest {
         row(DatabaseFailures.class, SHARED_INFRASTRUCTURE),
         row(CodeGenerator.class, SHARED_INFRASTRUCTURE),
         row(UuidUtils.class, SHARED_INFRASTRUCTURE),
+        row(StoredJson.class, SHARED_INFRASTRUCTURE),
         row(LatinDigits.class, SHARED_INFRASTRUCTURE),
 
         // The generic base: the inherited object model
@@ -342,11 +347,9 @@ class ModuleBoundariesTest {
         api(SUBMISSIONS, SubmissionCommandService.class),
         api(SUBMISSIONS, SubmissionActor.class),
         api(SUBMISSIONS, HeldDecisionResult.class),
-        api(SUBMISSIONS, SubmissionHeadReader.class),
-        api(SUBMISSIONS, AssignmentRevisionReader.class),
         api(SUBMISSIONS, CurrentSubmissionReader.class),
-        api(SUBMISSIONS, SubmissionRecord.class),
         api(SUBMISSIONS, "submission.normalized"),
+        api(JOURNAL, SubmissionJournal.class),
         api(FORMS, ValueType.class),
         api(OLD_ANALYTICS, "outbox.processing.."));
 
@@ -775,6 +778,47 @@ class ModuleBoundariesTest {
         assertThat(problemsOf(new ExceptionEntry(Rule.S2, Leak.class, DataSubmission.class,
             designNote("docs/features/submissions/README.md"), "a reason",
             note("docs/agent-context/legacy-seams.md#exit-register")), classes)).as("a note for its exit").isEmpty();
+    }
+
+    /**
+     * The journal is its own module, reached only through its API (step 1's freeze): its statements and its shapes,
+     * which read and write its tables and stored keys, are internals that every rule reports when another module
+     * reaches them, legacy code (D1) and new code (S1) alike, while its API is open to both.
+     */
+    @Test
+    void theJournalIsReachedOnlyThroughItsApi() {
+        String journal = ROOT + ".jpa.datasubmission.revision.";
+        JavaClass api = MAIN.get(SubmissionJournal.class);
+        JavaClass statements = MAIN.get(journal + "ItemReader");
+        JavaClass shapes = MAIN.get(journal + "ItemShapes");
+        JavaClass writer = MAIN.get(journal + "RowChangeRecorder");
+        JavaClass writePath = MAIN.get(ROOT + ".jpa.datasubmission.service.DefaultDataSubmissionService");
+        JavaClass conflictDetection = MAIN.get(ROOT + ".jpa.datasubmission.conflict.ConflictDetection");
+
+        assertThat(Stream.of(api, statements, shapes, writer).map(ModuleBoundariesTest::moduleOf))
+            .containsOnly(Optional.of(JOURNAL));
+        assertThat(moduleOf(writePath)).contains(SUBMISSIONS);
+        assertThat(LEGACY_CONCEPT_CODE.test(writePath)).as("the write path is legacy code, D1's").isTrue();
+        assertThat(NEW_CODE.test(conflictDetection)).as("conflict detection is new code, S1's").isTrue();
+        for (JavaClass internal : List.of(statements, shapes, writer)) {
+            assertThat(violates(Rule.D1, writePath, internal)).as("D1 into " + internal.getSimpleName()).isTrue();
+            assertThat(violates(Rule.S1, conflictDetection, internal)).as("S1 into " + internal.getSimpleName())
+                .isTrue();
+        }
+        assertThat(violates(Rule.D1, writePath, api)).as("D1 into the API").isFalse();
+        assertThat(violates(Rule.S1, conflictDetection, api)).as("S1 into the API").isFalse();
+    }
+
+    /**
+     * The journal reaches shared code only (step 1's note), not even another module's API, so the modules that read
+     * it are never read by it in return.
+     */
+    @Test
+    void theJournalReachesSharedCodeOnly() {
+        ArchRule journalReachesNoModule = classes()
+            .that(DescribedPredicate.describe("the journal", c -> moduleOf(c).equals(Optional.of(JOURNAL))))
+            .should(pairs("reach no module", (origin, target) -> crossedInto(origin, target).isPresent()));
+        assertThat(details(journalReachesNoModule, MAIN)).isEmpty();
     }
 
     /**

@@ -610,6 +610,25 @@ class EtlOutboxProcessingIT {
         assertThat(watchdog.cancelled()).isEmpty();
     }
 
+    /**
+     * A row whose submission is stored but has no accepted revision is an integrity error, not a submission removed
+     * outside the application: it fails where the read failed, and is tried again until its last try makes it dead.
+     */
+    @Test
+    void aRowWhoseSubmissionHasNoAcceptedRevisionFailsLoudlyAndIsTriedAgain() {
+        fixture.submissionWithoutRevision("noRevSub001", TEMPLATE);
+        long unrecorded = fixture.outbox("noRevSub001", "SAVE");
+
+        orchestrator.runOnce("test", 10);
+
+        Map<String, Object> row = fixture.outboxRow(unrecorded);
+        assertThat(row).containsEntry("status", "failed").containsEntry("attempt", 1);
+        assertThat((String) row.get("last_error")).startsWith("IllegalStateException")
+            .contains("CurrentSubmissionReader.byUid");
+        assertThat(fixture.isLeased(unrecorded)).as("tried again later").isTrue();
+        assertThat(fixture.auditRows(unrecorded)).extracting(r -> r.get("status")).containsExactly("failure");
+    }
+
     /** A claim leases its rows without counting an attempt: a second claim skips them until the lease ends. */
     @Test
     void aClaimLeasesItsRowsUntilTheLeaseEnds() {

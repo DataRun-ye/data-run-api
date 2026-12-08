@@ -13,13 +13,13 @@ import org.nmcpye.datarun.config.activation.ActivationSwitch;
 import org.nmcpye.datarun.config.activation.ActivationSwitches;
 import org.nmcpye.datarun.datatemplateelement.FormSectionConf;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard;
 import org.nmcpye.datarun.jpa.datasubmissionbatching.job.MigrationRepeatIdGenerator;
 import org.nmcpye.datarun.jpa.datatemplate.TemplateVersionContext;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 import org.nmcpye.datarun.security.CurrentUserDetails;
-import org.nmcpye.datarun.submission.normalized.StoredJson;
+import org.nmcpye.datarun.utils.StoredJson;
 import org.nmcpye.datarun.submission.normalized.SubmissionNormalizer;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
@@ -189,7 +189,7 @@ public final class ConflictRehearsal implements AutoCloseable {
         this.readOnly.setReadOnly(true);
         this.readWrite = new TransactionTemplate(transactions);
         this.store = new CountingStore(jdbc);
-        this.detection = new ConflictDetection(switchedOn(), new SubmissionRevisionReader(jdbc), store, jdbc,
+        this.detection = new ConflictDetection(switchedOn(), new SubmissionJournal(jdbc), store, jdbc,
             new ObjectMapper());
     }
 
@@ -293,12 +293,12 @@ public final class ConflictRehearsal implements AutoCloseable {
         if (holder.isEmpty()) {
             return;
         }
-        Optional<SubmissionRevisionReader.State> state = state(head.get(), holder.get());
+        Optional<SubmissionJournal.State> state = state(head.get(), holder.get());
         if (state.isEmpty()) {
             unchanged.add("skipped: the holder's revision is unreadable");
             return;
         }
-        String asStored = state.get().document();
+        String asStored = text(state.get());
         if (onlyStatusDiffers(head.get().document(), asStored)) {
             status.add("heads whose re-sent copy differs from the stored document only in _status");
         }
@@ -380,8 +380,8 @@ public final class ConflictRehearsal implements AutoCloseable {
             return;
         }
         Holder holder = found.get();
-        Optional<SubmissionRevisionReader.State> state = state(head, holder);
-        if (state.isEmpty() || !(parse(state.get().document()) instanceof ObjectNode)) {
+        Optional<SubmissionJournal.State> state = state(head, holder);
+        if (state.isEmpty() || !(parse(text(state.get())) instanceof ObjectNode)) {
             changed.add(requested + ", skipped: no document to change");
             return;
         }
@@ -392,7 +392,7 @@ public final class ConflictRehearsal implements AutoCloseable {
         }
         boolean ownBase = holder.ownBase(state.get());
         for (Shape shape : Shape.values()) {
-            ObjectNode document = (ObjectNode) shape.of(parse(state.get().document()));
+            ObjectNode document = (ObjectNode) shape.of(parse(text(state.get())));
             document.put(PHONE_CHANGE, true);
             String label = kind + ", " + shape.label + ", " + holder.how() + (ownBase ? "" : ", " + NO_BASE);
             changed.add(label + ", " + outcome(head, holder, state.get(), document, null));
@@ -582,7 +582,7 @@ public final class ConflictRehearsal implements AutoCloseable {
      * What detection decides for one copy: before the checks, or once they pass, or, given a refusal, when the checks
      * refuse it.
      */
-    private String outcome(Head head, Holder holder, SubmissionRevisionReader.State state, JsonNode document,
+    private String outcome(Head head, Holder holder, SubmissionJournal.State state, JsonNode document,
                            AccessRefusal refusal) {
         store.clearLast();
         try {
@@ -616,7 +616,7 @@ public final class ConflictRehearsal implements AutoCloseable {
     }
 
     /** The copy as the upload builds it, tagged by the holder's form version before any id is minted. */
-    private PhoneCopy copy(Head head, Holder holder, SubmissionRevisionReader.State state, JsonNode document) {
+    private PhoneCopy copy(Head head, Holder holder, SubmissionJournal.State state, JsonNode document) {
         boolean deleted = false;
         Sent sent = sent(head.id(), holder.version());
         ObjectNode item = REQUEST.createObjectNode();
@@ -625,10 +625,10 @@ public final class ConflictRehearsal implements AutoCloseable {
         item.put("formVersion", sent.formVersion());
         item.put("assignment", sent.assignment());
         item.put("deleted", deleted);
-        item.put("status", state.status());
+        item.put("status", status(state));
         item.set("formData", document);
         return new PhoneCopy(UploadRoute.LEGACY, item,
-            new ComparedState(document, deleted, state.assignmentId(), state.status()),
+            new ComparedState(document, deleted, state.assignmentId(), status(state)),
             new MigrationRepeatIdGenerator(template(sent.formVersion())).hasRowsWithoutIds(document));
     }
 
@@ -683,7 +683,7 @@ public final class ConflictRehearsal implements AutoCloseable {
     private record Holder(String userId, String login, String how, long version) {
 
         /** Whether the revision they hold is their base: not for a last modifier, nor a creator's deleted baseline. */
-        boolean ownBase(SubmissionRevisionReader.State state) {
+        boolean ownBase(SubmissionJournal.State state) {
             return !how.equals("last modifier") && !(how.equals("creator") && state.deleted());
         }
     }
@@ -742,12 +742,24 @@ public final class ConflictRehearsal implements AutoCloseable {
         return Optional.of(new Holder(userId.get(), login, how, first));
     }
 
-    private Optional<SubmissionRevisionReader.State> state(Head head, Holder holder) {
+    private Optional<SubmissionJournal.State> state(Head head, Holder holder) {
         try {
-            return Optional.of(new SubmissionRevisionReader(jdbc).stateAt(head.id(), holder.version()));
+            return new SubmissionJournal(jdbc).revisions(head.id()).stream()
+                .filter(revision -> revision.version() == holder.version()).findFirst()
+                .map(SubmissionJournal.Revision::state);
         } catch (RuntimeException unreadable) {
             return Optional.empty();
         }
+    }
+
+    /** The state's document as the database printed it, or null. */
+    private static String text(SubmissionJournal.State state) {
+        return state.document() == null ? null : state.document().text();
+    }
+
+    /** The state's progress status as stored, or null. */
+    private static String status(SubmissionJournal.State state) {
+        return state.progressStatus() == null ? null : state.progressStatus().name();
     }
 
     private Optional<String> loginOf(String userId) {

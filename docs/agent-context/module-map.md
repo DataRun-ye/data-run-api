@@ -9,7 +9,8 @@ Every main class belongs to one module. The map refines the kinds in [legacy-sea
 and changes no class's kind: every retiring class is in the old analytics, every client contract in the web edge,
 and every neutral class in shared infrastructure. Names follow the feature glossaries: form, place, entry, access
 model. Package names are relative to `org.nmcpye.datarun`. The map is engineering's proposal, reviewed with the
-module boundaries' design (2026-12-07); class counts were read at `99a3df81`, after that design's dead-code removals.
+module boundaries' design (2026-12-07); class counts were read at `99a3df81`, after that design's dead-code removals,
+except submissions', the journal's, shared infrastructure's and the total, read at release E's freeze (step 1).
 
 ## The Modules
 
@@ -18,7 +19,8 @@ metamodel class. The most specific row wins: a class row first, then the longest
 
 | Module | Today's code | Classes | API today: only what exists |
 | --- | --- | --- | --- |
-| **Submissions**, with the journal | `jpa.datasubmission..` (`revision` is the journal; `conflict` is conflict detection, called by the write path), `jpa.intake..`, `jpa.datasubmissionbatching..`, `submission.normalized..`; `FlowStatus`, the progress status | 80 | `SubmissionCommandService`, `SubmissionActor`, `HeldDecisionResult`; `SubmissionHeadReader`, `AssignmentRevisionReader`; `CurrentSubmissionReader`, `SubmissionRecord`; the normalizer's package, `submission.normalized`, without its JDBC readers (`.jdbc`) |
+| **Submissions** | `jpa.datasubmission..` except the journal (`conflict` is conflict detection, called by the write path), `jpa.intake..`, `jpa.datasubmissionbatching..`, `submission.normalized..`; `FlowStatus`, the progress status | 73 | `SubmissionCommandService`, `SubmissionActor`, `HeldDecisionResult`; `CurrentSubmissionReader`, the old analytics' adapter; the normalizer's package, `submission.normalized`, without its JDBC readers (`.jdbc`) |
+| **The journal** (step 1) | `jpa.datasubmission.revision..`: the only truth for submissions; its tables and stored keys are read and written here alone | 4 | `SubmissionJournal`, with its nested types: the typed reads by id, the named query `assignmentUsed`, the transitional `recordRowChange` ([submissions](../features/submissions/README.md#the-journals-shape)) |
 | **Forms** | `jpa.datatemplate..` except the six old-analytics classes and the v1 `dto` and `mapper`; `datatemplateelement..`, `datatemplateprocessor..`, `jpa.dataelement..`, `jpa.option..`; `ValueTypeRendering` | 66 | `ValueType`. Read by SQL in `FormDefinitionJdbcReader` |
 | **Lists** (entries; Reference today) | `jpa.reference..` | 6 | none. Read by SQL in `ReferenceEntryJdbcResolver` |
 | **Assignments** | `jpa.assignment..` except the v1 `dto` and `mapper` | 7 | none (legacy-seams gap 4) |
@@ -30,10 +32,10 @@ metamodel class. The most specific row wins: a class row first, then the longest
 | **Old analytics** (retiring), with the outbox | `etl..`, `outbox..`, `jpa.datatemplategenerator..`; `CanonicalElement`, `CanonicalElementRepository`, `MetadataUpsertService`, `TemplateElement`, `SemanticType`, `DataType`; `PivotController` | 76 | `outbox.processing..` |
 | **Submission feed** (parked) | `submission.feed..` | 20 | none |
 | **Web edge**, v1 and v2 | `web.rest..` except `PivotController`; `web.v2..`; `clientrouteuse..`; `LastSeenFilter`. Client contracts that sit elsewhere: `apiquery..`, `common.feedback..`, `jpa.assignment.dto..` and `.mapper..`, `jpa.datatemplate.dto..` and `.mapper..`, `jpa.user.dto..`, `jpa.userrefreshtoken.dto..`, `service.dto..`, `EntitySaveSummaryVM`, `BaseMapper`, `BaseDto`, `ErrorCodeException`, `IllegalQueryException`, `FormSubmissionDataUtil` | 132 | none: nothing depends on the edge |
-| **Shared: infrastructure** | the application package, `config..` (the composition root), `aop..`, `management..`, `web.filter..` except `LastSeenFilter`; `FailureShape`, `DatabaseFailures`, `CodeGenerator`, `UuidUtils`, `LatinDigits` | 34 | everything |
+| **Shared: infrastructure** | the application package, `config..` (the composition root), `aop..`, `management..`, `web.filter..` except `LastSeenFilter`; `FailureShape`, `DatabaseFailures`, `CodeGenerator`, `UuidUtils`, `LatinDigits`, `StoredJson` | 35 | everything |
 | **Shared: generic base** (the inherited object model) | `common` (identifiable objects and their services), `common.repository..`, `common.translation..`, `jpa.common..`, `jpa.auditing..` | 30 | none. It is shared, so no rule counts a use of it; that is not approval: the classes building on it are debt (D4), its reach into the modules is debt (D3), and new code may not use it (`NewCodeSeamsTest`) |
 
-540 classes in all: top-level classes, with nested and JPA metamodel classes folded into theirs.
+538 classes in all: top-level classes, with nested and JPA metamodel classes folded into theirs.
 
 A concept's types are its module's wherever their package is, so every use of them from another module is recorded.
 The four enumerations in `common.enumeration` are concept types, not shared code (the step's review, 2026-12-07):
@@ -44,6 +46,13 @@ concept's module.
 
 Activities and assignments are separate modules (reviewed 2026-12-07): merging them would only move five of their
 pairs inside one module, with no coupling removed.
+
+The journal is its own module (step 1's design note; its freeze, release E). Every other module reaches it through
+`SubmissionJournal` only: D1 and D2 hold legacy code to that, and S1 new code, so the journal's statements and shapes,
+which read and write its tables and stored keys, stay its own. Its tables are named in SQL inside it alone
+(`SubmissionWriteOwnershipTest`). It reaches shared code only, as the design note designs, and a test holds it there:
+`StoredJson`, the exact-number reader of stored JSON that its shapes and the normalizer share, is shared infrastructure
+by its job, so no module the journal serves is read by it in return.
 
 ## The APIs
 
@@ -56,9 +65,9 @@ carry the v1 payload, the entity and uids: `NewCodeSeamsTest` refuses it too, an
 debt (D2). The normalizer's package is; its JDBC readers (`submission.normalized.jdbc`), which read forms, places,
 lists and accounts by SQL, are not, and the parked feed's ten pairs into them are [exceptions](#exceptions).
 
-Today's rows are the write path, the journal's readers and the normalizer for submissions, the value-type vocabulary
-for forms, and the outputs' seam for the old analytics: the seams [legacy-seams.md](legacy-seams.md#seams) already
-names, and the readers the old ETL uses. A module with no API is reached only through its internals today; each
+Today's rows are the write path, the old analytics' adapter and the normalizer for submissions, the journal's API
+(step 1), the value-type vocabulary for forms, and the outputs' seam for the old analytics: the seams
+[legacy-seams.md](legacy-seams.md#seams) already names, and the readers the old ETL uses. A module with no API is reached only through its internals today; each
 concept's step gives it one.
 
 ## The Generic Base
@@ -137,18 +146,35 @@ root's pairs, which no rule records.
 The readiness steps: **1** the journal API, **2** assignments, **3** teams, **4** access, **5** forms. A group of
 pairs goes with the step that builds its target module's API, whose callers then move to it. Pairs into the web edge
 are client contracts travelling inward, and the edge will offer no API: they go with the step of the module they
-travel into. A module's classes on the model go with its own step. Everything else is not yet planned. Each step's
-design note names the groups it retires. Counts at the baseline:
+travel into. A module's classes on the model go with its own step. The pairs into `FlowStatus`, the progress status,
+go with their source's step instead (engineering, at release E): assignments' to step 2, the old analytics' to their
+retirement. Everything else is not yet planned. Each step's design note names the groups it retires. Counts at the
+baseline:
 
 | Step | Groups: source → target (pairs); classes on the model | Pairs | Classes |
 | --- | --- | --- | --- |
-| **1** the journal API | D1 into submissions: access 1, assignments 2, lists 3, the old analytics 1; D1 submissions → web edge 22; D2 web edge → submissions 18; D4 submissions 4 | 47 | 4 |
-| **2** assignments | D1 into assignments: access 8, activities 1, forms 1, lists 1, places 2, submissions 5, teams 1; D1 assignments → web edge 8; D2 web edge → assignments 6; D4 assignments 4 | 33 | 4 |
+| **1** the journal API; release E retired none ([below](#step-1-at-release-e)) | D1 into submissions: access 1, assignments 1, lists 3; D1 submissions → web edge 22; D2 web edge → submissions 16; D4 submissions 4 | 43 | 4 |
+| **2** assignments | D1 into assignments: access 8, activities 1, forms 1, lists 1, places 2, submissions 5, teams 1; D1 assignments → web edge 8; D2 web edge → assignments 6; into `FlowStatus` from assignments' code: D1 `Assignment` 1, D2 its v1 payload and mapper (`AssignmentWithAccessDto`, `AssignmentWithAccessMapper`) 2; D4 assignments 4 | 36 | 4 |
 | **3** teams | D1 into teams: access 6, accounts 1, assignments 4, submissions 1; D1 teams → web edge 8; D2 web edge → teams 5; D4 teams 4 | 25 | 4 |
 | **4** access | D1 into access: accounts 9, activities 3, assignments 2, forms 6, places 5, submissions 9, teams 7; D1 access → web edge 20; D2 web edge → access 23; D3 generic base → access 9; D4 access 14 | 93 | 14 |
 | **5** forms | D1 into forms: access 10, assignments 2, lists 1, submissions 5, the old analytics 23 (unless the old analytics retire first); D1 forms → web edge 28; D2 web edge → forms 27; D4 forms 23 | 96 | 23 |
+| **The old analytics' retirement** (its exit event) | D1 the old analytics' `SubmissionContext` → `FlowStatus` 1 | 1 | 0 |
 | not yet planned | D1 into accounts: access 5, submissions 2, teams 3; into activities: access 5, assignments 4, lists 1, submissions 2, teams 3; into places: access 2, assignments 4, lists 2, submissions 3; into lists: submissions 1; into the old analytics: forms 1, submissions 1 (the `canonical_element` write and the outbox insert, in the exit register); to the web edge from accounts 9, activities 1, lists 5. D2 web edge → accounts 23, activities 7, lists 2, places 14. D3 generic base → web edge 26 (v1's query language and errors). D4 accounts 7, activities 8, lists 2, places 16, web edge 23 | 126 | 56 |
 | **All** | | **420** | **105** |
+
+#### Step 1 at Release E
+
+Release E built the journal's API and moved every reader of the journal to it, then made the journal its own module.
+It retired none of step 1's 43 pairs and 4 classes: the readers it moved were submissions' own classes or reached
+submissions' API already, and the assignment guard keeps its query on held uploads (the design note's review moved
+that pair from E to the lifecycle move). Its design note assigns the rest by release, measured in the store at E:
+
+| When | Pairs | Classes |
+| --- | --- | --- |
+| **R1**, the write appending first: D1 submissions → web edge 22; D1 lists → submissions 3; D2 the v1 upload mapper → the entity 1, and the v1 submission and hold routes → `SubmissionCommand` 2 | 28 | 0 |
+| **The v1 submission reads' retirement, and R2:** D2 `DataSubmissionResource` → the entity, its repository and its service 3; D1 `DataSubmissionFilter` → the entity 1; D4 the entity, its repository and its two services, once the row is no longer an entity | 4 | 4 |
+| **The lifecycle move**, or the room slice if first: D2 the v1 hold route and `HeldDecisionRequest` → the hold types 7; D1 the assignment guard → `HeldSubmissionRepository` 1 | 8 | 0 |
+| **No step 1 release:** D2 `GoLiveRuleResource` → `GoLiveRule`, `GoLiveRuleService` 2, configuration; D2 `DataSubmissionUploadV1Dto` → `FlowStatus` 1, recorded by step 0's review after the note was written: the DTO is the phones' versioned upload payload (`/bulk?referenceVersion=1`, `/bulk/practice`), which the v1 reads' retirement leaves in place. A wire payload tied to a domain type couples the phone contract to the domain; **step C retires it** by giving the v1 edge its own wire type for the status, translated at the edge (coordinator, 2026-12-08) | 3 | 0 |
 
 ### Exceptions
 

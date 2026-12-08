@@ -7,7 +7,7 @@ import org.nmcpye.datarun.submission.normalized.FieldValue;
 import org.nmcpye.datarun.submission.normalized.FormDefinition;
 import org.nmcpye.datarun.submission.normalized.NormalizedRow;
 import org.nmcpye.datarun.submission.normalized.NormalizedSubmission;
-import org.nmcpye.datarun.submission.normalized.StoredJson;
+import org.nmcpye.datarun.utils.StoredJson;
 import org.nmcpye.datarun.submission.normalized.StoredSubmission;
 import org.nmcpye.datarun.submission.normalized.SubmissionNormalizer;
 import org.nmcpye.datarun.submission.normalized.UnmappedValue;

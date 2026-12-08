@@ -25,7 +25,7 @@ import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommandService;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionUploads;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
 import org.nmcpye.datarun.jpa.datasubmission.revision.JournalReconciliation;
-import org.nmcpye.datarun.jpa.datasubmission.revision.RevisionCommand;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.jpa.datasubmission.service.DataSubmissionService;
 import org.nmcpye.datarun.jpa.intake.GoLiveRuleService;
 import org.nmcpye.datarun.jpa.intake.HeldState;
@@ -257,7 +257,7 @@ class SubmissionLockIT extends A2GoldenSupport {
         HeldSubmissionDecisions decisions = new HeldSubmissionDecisions(heldSubmissions, goLiveRuleService,
             submissionRepository, uploads, liveCopyLandsFirst, objectMapper);
         doAnswer(held.thenTheRealMethod()).when(submissionService).upsert(withUid(uid), any(), any(),
-            argThat(revision -> revision != null && revision.command() == RevisionCommand.HELD_RELEASE));
+            argThat(revision -> revision != null && revision.command() == SubmissionJournal.Command.HELD_RELEASE));
         SubmissionActor admin = SubmissionActor.of((CurrentUserDetails) users.loadUserByUsername(ADMIN));
 
         CompletableFuture<HeldDecisionResult> release = CompletableFuture.supplyAsync(() ->

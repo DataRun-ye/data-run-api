@@ -40,6 +40,7 @@ class SubmissionRevisionMigrationIT {
     private static final String MASTER = "config/liquibase/master.xml";
     /** Every changeset of step C starts with this id. */
     static final String STEP_C = "20261124-c";
+    /** Step C's gap repair, removed from the changelog by release E; its rows stay in the history of older databases. */
     static final String GAP_REPAIR = "20261124-c08-submission-revision-gap-repair";
     static final String REVIEW_COMMANDS = "20261125-s2-01-submission-revision-review-commands";
 
@@ -334,77 +335,30 @@ class SubmissionRevisionMigrationIT {
      * Production runs 6.5.5, the release before step C, again for a while after a rollback: its uploads raise versions without revisions and its new
      * submissions have none. The next start of step C records each as an explicit gap.
      */
+    /**
+     * The gap repair, which recorded at each start what a release without the journal left unrecorded, is gone (release
+     * E): no image without the journal is a rollback target any more. A version raised without a revision, by such a
+     * release or by SQL, is recorded by nothing, and check 11b's reconciliation reports the submission.
+     */
     @Test
-    void aWindowUnderTheReleaseBeforeIsRecordedAsGapsAtTheNextStart() throws Exception {
+    void aVersionRaisedWithoutARevisionIsNoLongerRecordedAtAStartAndCheck11bReportsIt() throws Exception {
         String gapped = submission(3, false);
         revision(gapped, 3, null, "BASELINE", "MIGRATION", null, "MIGRATION", null, null);
-        String untouched = submission(2, false);
-        revision(untouched, 2, null, "BASELINE", "MIGRATION", null, "MIGRATION", null, null);
-
-        // 6.5.5: two changed re-sends of one submission, and a new one; its outbox rows carry no version.
+        // what 6.5.5 would write: a changed re-send, its outbox row without a version
         db.update("""
             UPDATE data_submission SET lock_version = 5, form_data = CAST('{"main": {"name": "changed"}}' AS jsonb),
                                        last_modified_date = TIMESTAMP '2026-12-01 10:00:00'
             WHERE id = ?""", gapped);
         legacyOutboxRow(gapped, "UPDATE");
-        String createdInWindow = submission(0, false);
-        legacyOutboxRow(createdInWindow, "SAVE");
-
-        migrate(false);
-
-        assertThat(named.query("""
-                SELECT s.id = :gapped AS gapped, r.version || ' ' || coalesce(r.previous_version::text, '-') || ' '
-                       || r.kind || ' ' || r.command || ' ' || r.actor_system
-                FROM journal.submission_revision r JOIN data_submission s ON s.id = r.submission_id
-                WHERE s.id IN (:ids) AND r.command = 'GAP_REPAIR' ORDER BY 1""",
-            Map.of("gapped", gapped, "ids", List.of(gapped, untouched, createdInWindow)),
-            (rs, i) -> rs.getString(2)))
-            .containsExactly("0 - BASELINE GAP_REPAIR MIGRATION", "5 3 BASELINE GAP_REPAIR MIGRATION");
-        assertThat(headsDifferingFromTheRow(List.of(gapped, untouched, createdInWindow))).isEmpty();
-        assertThat(count("SELECT count(*) FROM journal.submission_revision WHERE submission_id = ?", untouched)).isEqualTo(1);
-
-        migrate(false);
-        assertThat(count("SELECT count(*) FROM journal.submission_revision WHERE submission_id IN (?, ?, ?)",
-            gapped, untouched, createdInWindow)).as("the next start finds no gap").isEqualTo(4);
-        assertThat(count("SELECT outbox_id FROM journal.outbox_watermark"))
-            .as("the watermark moved past 6.5.5's rows").isEqualTo(count("SELECT max(outbox_id) FROM outbox"));
-    }
-
-    /**
-     * The gap repair reads every submission only on a cue: an outbox row without a version above the watermark (a
-     * release without the journal wrote), or a changeset that ran since it last did. A version raised by SQL outside
-     * a deploy gives neither: the next start records nothing, check 11b's reconciliation reports the submission, and
-     * the next cue records it.
-     */
-    @Test
-    void withoutACueTheGapRepairReadsNothingAndCheck11bReportsTheGap() throws Exception {
-        migrate(false);
-        String raisedBySql = submission(1, false);
-        revision(raisedBySql, 1, null, "BASELINE", "MIGRATION", null, "MIGRATION", null, null);
-        db.update("UPDATE data_submission SET lock_version = 2 WHERE id = ?", raisedBySql);
 
         migrate(false);
 
         assertThat(count("SELECT count(*) FROM journal.submission_revision WHERE submission_id = ? AND command = 'GAP_REPAIR'",
-            raisedBySql)).as("no cue, no gap revision").isZero();
-        assertThat(JournalReconciliation.findings(named, "s.id = :id", Map.of("id", raisedBySql)))
-            .containsExactly(raisedBySql.substring(15) + ": head revision at 1, row at 2");
-
-        String writtenInWindow = submission(0, false);
-        legacyOutboxRow(writtenInWindow, "SAVE");
-        migrate(false);
-
-        assertThat(named.queryForList("""
-                SELECT r.version || ' ' || coalesce(r.previous_version::text, '-')
-                FROM journal.submission_revision r
-                WHERE r.submission_id IN (:raised, :written) AND r.command = 'GAP_REPAIR'
-                ORDER BY r.submission_id = :raised""",
-            Map.of("raised", raisedBySql, "written", writtenInWindow), String.class))
-            .as("a 6.5.5 row is the cue: the repair reads every submission and records both")
-            .containsExactly("0 -", "2 1");
-        assertThat(JournalReconciliation.findings(named, "s.id IN (:ids)", Map.of("ids", List.of(raisedBySql, writtenInWindow))))
-            .as("both heads are their rows; only 6.5.5's own outbox row, without a version, is reported")
-            .containsExactly(writtenInWindow.substring(15) + ": 1 outbox rows without a version");
+            gapped)).as("no gap revision").isZero();
+        assertThat(count("SELECT count(*) FROM databasechangelog WHERE id = ?", GAP_REPAIR))
+            .as("the gap repair is no longer in the changelog").isZero();
+        assertThat(JournalReconciliation.findings(named, "s.id = :id", Map.of("id", gapped)))
+            .contains(gapped.substring(15) + ": head revision at 3, row at 5");
     }
 
     /**
@@ -458,18 +412,16 @@ class SubmissionRevisionMigrationIT {
      * Once the application wrote a revision, a Liquibase rollback of step C refuses before it removes anything: the
      * journal, its triggers and the outbox's key all stay. Liquibase rolls back the newest changesets first, so the
      * rollback counts every changeset run since step C's first, those run after step C included; counting step C's
-     * alone would stop among the later ones and never reach step C. The gap repair, which runs at every start and so is
-     * always the latest changeset run, is rolled back first; it removes nothing, and the next start runs it again. The
-     * changesets run after step C (the feed's, submission review's, the actor ids') may be rolled back before the
-     * refusal too; the next start runs them again.
+     * alone would stop among the later ones and never reach step C. The changesets run after step C (the feed's,
+     * submission review's, the actor ids', release E's) may be rolled back before the refusal; the next start runs them
+     * again.
      */
     @Test
     void aRollbackOfStepCRefusesWithEveryGuardInPlace() throws Exception {
         String id = submission(0, false);
         revision(id, 0, null, "CREATE", "UPLOAD", user(), null, null, null);
         migrate(false);
-        assertThat(db.queryForObject("SELECT id FROM databasechangelog ORDER BY orderexecuted DESC LIMIT 1",
-            String.class)).as("the gap repair is the latest changeset run").isEqualTo(GAP_REPAIR);
+        long ran = count("SELECT count(*) FROM databasechangelog");
         long revisions = count("SELECT count(*) FROM journal.submission_revision");
         int stepC = (int) count("SELECT count(*) FROM databasechangelog WHERE id LIKE '" + STEP_C + "%'");
         int sinceStepC = (int) count("""
@@ -486,69 +438,11 @@ class SubmissionRevisionMigrationIT {
             .as("the outbox's key").isEqualTo(1);
         assertThat(count("SELECT count(*) FROM journal.submission_revision")).isEqualTo(revisions);
         assertThat(db.queryForList("SELECT id FROM databasechangelog WHERE id LIKE '" + STEP_C + "%' ORDER BY id",
-            String.class)).as("only the gap repair was rolled back").hasSize(stepC - 1).doesNotContain(GAP_REPAIR);
+            String.class)).as("none of step C was rolled back").hasSize(stepC);
 
         migrate(false);
-        assertThat(count("SELECT count(*) FROM databasechangelog WHERE id = ?", GAP_REPAIR))
-            .as("the next start runs the gap repair again").isEqualTo(1);
-    }
-
-    /**
-     * The gap repair runs after every other changeset, by construction: it is last in this changelog, and stays last
-     * in a changelog that adds a changeset after it. Such a later changeset, a data repair that raised a version
-     * without a revision, is recorded as a gap in the same Liquibase run.
-     */
-    @Test
-    void theGapRepairRunsLastEvenAfterChangesetsAddedLater() throws Exception {
-        try (Connection connection = DriverManager.getConnection(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword())) {
-            Database database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            List<ChangeSet> all = new Liquibase(MASTER, new ClassLoaderResourceAccessor(), database)
-                .getDatabaseChangeLog().getChangeSets();
-            assertThat(all.get(all.size() - 1).getId()).isEqualTo(GAP_REPAIR);
-        }
-
-        String repaired = submission(2, false);
-        revision(repaired, 2, null, "BASELINE", "MIGRATION", null, "MIGRATION", null, null);
-        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("changelog-later");
-        String laterChangeset = "later-data-repair-" + repaired;
-        try {
-            java.nio.file.Files.writeString(dir.resolve("later.xml"), """
-                <?xml version="1.0" encoding="UTF-8"?>
-                <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
-                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
-                                        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
-                    <include file="config/liquibase/master.xml" relativeToChangelogFile="false"/>
-                    <changeSet id="%s" author="test">
-                        <sql>UPDATE data_submission SET lock_version = lock_version + 1 WHERE id = '%s'</sql>
-                    </changeSet>
-                </databaseChangeLog>""".formatted(laterChangeset, repaired));
-            ChangeLogHistoryServiceFactory.getInstance().resetAll();
-            Scope.getCurrentScope().getSingleton(FastCheckService.class).clearCache();
-            try (Connection connection = DriverManager.getConnection(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword())) {
-                Database database = DatabaseFactory.getInstance()
-                    .findCorrectDatabaseImplementation(new JdbcConnection(connection));
-                Liquibase later = new Liquibase("later.xml", new liquibase.resource.CompositeResourceAccessor(
-                    new liquibase.resource.DirectoryResourceAccessor(dir), new ClassLoaderResourceAccessor()), database);
-                List<ChangeSet> order = later.getDatabaseChangeLog().getChangeSets();
-                assertThat(order.get(order.size() - 1).getId()).as("still last").isEqualTo(GAP_REPAIR);
-                assertThat(order.get(order.size() - 2).getId()).isEqualTo(laterChangeset);
-                later.update(new Contexts(), new LabelExpression());
-            }
-        } finally {
-            try (var files = java.nio.file.Files.list(dir)) {
-                for (java.nio.file.Path file : files.toList()) {
-                    java.nio.file.Files.delete(file);
-                }
-            }
-            java.nio.file.Files.delete(dir);
-        }
-
-        assertThat(db.queryForList("""
-                SELECT version || ' ' || coalesce(previous_version::text, '-') || ' ' || command
-                FROM journal.submission_revision WHERE submission_id = ? ORDER BY version""", String.class, repaired))
-            .as("the later changeset's raised version, recorded in the same run")
-            .containsExactly("2 - MIGRATION", "3 2 GAP_REPAIR");
+        assertThat(count("SELECT count(*) FROM databasechangelog")).as("the next start runs the rest again")
+            .isEqualTo(ran);
     }
 
     // ---------------------------------------------------------------- the table and its constraints
@@ -659,8 +553,8 @@ class SubmissionRevisionMigrationIT {
 
     /**
      * Once a revision records one of submission review's commands, a Liquibase rollback of that changeset refuses
-     * and both checks stay widened; the changesets run after it (the gap repair last) are rolled back first and run
-     * again at the next start.
+     * and both checks stay widened; the changesets run after it are rolled back first and run again at the next
+     * start.
      */
     @Test
     void aRollbackOfSubmissionReviewsCommandsRefusesOnceOneIsRecorded() throws Exception {
@@ -668,6 +562,7 @@ class SubmissionRevisionMigrationIT {
         revision(id, 0, null, "CREATE", "UPLOAD", user(), null, null, null);
         revision(id, 1, 0L, "UPDATE", "EDIT", user(), null, null, "typed 70 for 7");
         migrate(false);
+        long ran = count("SELECT count(*) FROM databasechangelog");
         int sinceReviewCommands = (int) count("""
             SELECT count(*) FROM databasechangelog
             WHERE orderexecuted >= (SELECT orderexecuted FROM databasechangelog WHERE id = ?)""", REVIEW_COMMANDS);
@@ -684,8 +579,8 @@ class SubmissionRevisionMigrationIT {
             String.class)).contains("'CONFLICT_ACCEPT'");
 
         migrate(false);
-        assertThat(count("SELECT count(*) FROM databasechangelog WHERE id = ?", GAP_REPAIR))
-            .as("the next start runs the gap repair again").isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM databasechangelog")).as("the next start runs the rest again")
+            .isEqualTo(ran);
     }
 
     /**

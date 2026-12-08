@@ -94,9 +94,12 @@ and `POST /return`, under `/api/v1` and `/api/custom`) goes through
 assignment any submission was ever made under (any revision in the journal:
 live or deleted, or moved away by a re-send since), or any upload held for it
 that can still be released (before a go-live, held or discarded; not a practice
-upload), keeps its team, org unit and activity (`E1124`, 400). The guard reads
+upload), keeps its team, org unit and activity (`E1124`, 400). The guard asks
+the journal's API (`SubmissionJournal.assignmentUsed`, release E), which reads
 one entry of the journal's index on the stored assignment
-(`idx_submission_revision_assignment_uid`, changeset `20261206-01`). A submission's
+(`idx_submission_revision_assignment_uid`, changeset `20261206-01`) and one of
+its index on the assignment a schema-1 item names (changeset `20261207-01`),
+and keeps its own query on held uploads until the lifecycle move. A submission's
 team is a copy taken at upload, and the published feed reads the assignment's
 team (Decision A3), so a used assignment keeps its team, org unit and activity;
 a handover takes a new assignment, as practice already does. The rule holds by
@@ -224,7 +227,7 @@ change and the `outbox` row that announces it (Change Record below), and
 `SubmissionWriteOwnershipTest` (ArchUnit) fails the build when any other class
 calls the write methods of the persistence layer (`DataSubmissionService`, the
 submission repository, `SubmissionIntake.hold`, `HeldSubmissionRepository`,
-`OutboxWriter`, `SubmissionRevisionWriter`); it accepts no violation. The rule cannot see writes through
+`OutboxWriter`, `SubmissionJournal.recordRowChange`); it accepts no violation. The rule cannot see writes through
 the generic `IdentifiableObjectService` types; `DataSubmissionResource`
 inherits none of the generic writes since 6.5.5 (it extends the read-only
 `BaseReadResource` and declares its own routes), so no route reaches one. Log
@@ -413,8 +416,14 @@ a later schema-migration concern.
 
 ### Change Record (journal.submission_revision)
 
-**Its shape and API are being designed: [the journal's shape](../features/submissions/README.md#the-journals-shape).**
-The columns below are 6.5.10's.
+**Its shape and API: [the journal's shape](../features/submissions/README.md#the-journals-shape).** The columns
+below are 6.5.10's. Release E (changeset `20261207-01`, not released) adds `item_type` (default `REVISION`),
+`payload_schema` (default 0, today's columns), and the schema-1 documents `payload` and `detail`, NULL on every item
+it writes; `kind` and `metadata` become nullable for schema 1 and later only (`ck_submission_revision_legacy_shape`:
+an item of schema 0 keeps both), and the version check lets an item without a kind through, keeping a version above
+the previous one; an index on `payload ->> 'assignmentId'` joins the one on the legacy key. 6.5.10's
+inserts name their columns, so they still succeed and the defaults mark them. The changeset's rollback refuses once an
+item of another schema or type exists.
 
 Every committed change of a submission is one row of
 `journal.submission_revision`, an append-only journal keyed by
@@ -434,7 +443,10 @@ re-send writes nothing. With `conflict-detection` on, a copy equal to its base
 version's state or to the current state writes nothing at all, so it no longer
 refreshes copied labels. `DefaultDataSubmissionService` reads the versions
 back after each flush and writes, in the same transaction, the revision and
-then one outbox row naming it (`SubmissionRevisionWriter`, the only writer).
+then one outbox row naming it (`SubmissionJournal.recordRowChange`, the only writer). From release E the kind it stores
+is derived in the journal from the accepted state before the change, and the command and who acted come from the
+command handler's `RevisionContext`, which keeps the rule of which command names whom; the item equals 6.5.10's for
+the same change (`JournalParityIT`).
 
 A revision holds `kind` (`BASELINE`, `CREATE`, `UPDATE`, `DELETE`),
 `command`, `previous_version`, exactly one of `actor_user_id` (an
@@ -459,7 +471,7 @@ changes after creation (form, entry times, creation time).
 | Held release | `CREATE` at 0, `HELD_RELEASE` | admin | uploader | release note | `SAVE` 0 |
 | Held or practice upload, discard, superseded or changed release | none | | | | none |
 | Baseline (Liquibase, once) | `BASELINE` at `lock_version`, `MIGRATION` | system `MIGRATION` | | | none |
-| Gap repair (Liquibase, each start) | `BASELINE` jumping to `lock_version`, `GAP_REPAIR` | system `MIGRATION` | | | none |
+| Gap repair (Liquibase, each start; removed in release E, still run by 6.5.10) | `BASELINE` jumping to `lock_version`, `GAP_REPAIR` | system `MIGRATION` | | | none |
 
 The outbox contract:
 - `submission_version`: the version after the change. `(submission_id,
@@ -514,6 +526,11 @@ Deploy, rollback and history:
   wrote 173 MB of WAL; the journal is 105 MB with its key; the outbox column,
   default and partial index about 0.1 s, the triggers about 20 ms each, the
   outbox key about 80 ms. Check 11 took 3.5 to 6 s on that dataset.
+- Release E removes the gap repair (changeset c08) from the changelog: no
+  image without the journal is a rollback target. A version raised without a
+  revision is then recorded by nothing; check 11b counts it. On a rollback to
+  6.5.10, that image runs its own copy at its start, on E's schema, and it
+  succeeds (`SubmissionRevisionItemsMigrationIT`). Until E:
 - The gap repair runs at every start, last. It reads every submission only on
   a cue: an outbox row without a version above `journal.outbox_watermark`
   (a release without the journal wrote; the newest such row is one probe of
@@ -552,21 +569,22 @@ Data repairs and operations SQL (a rule, not yet a guard):
   check 9a counts.
 - Why: a version raised without a revision makes every re-send of that
   submission fail at `submission_revision_no_gap`, and its change is recorded
-  without who or why. A changeset that breaks the rule is still recorded at
-  its own deploy, as a gap revision without its reason, because the gap
-  repair runs after every changeset (`runOrder="last"`) and a deploy is its
-  cue. Direct SQL outside a deploy leaves no cue: it is recorded by nothing
-  until the gap repair's `INSERT` (changeset c08) is run by hand without its
-  cue condition, and check 11b counts the submissions it left behind.
+  without who or why. From release E nothing records it (the gap repair is
+  gone): check 11b counts the submissions such a change left behind, and the
+  repair must write their revisions itself.
 
 ### Outbox Consumer (ETL)
 
 The ETL (`etl/`) is the only consumer of the current `outbox`. For each row it
 re-reads the submission and projects it into `analytics.tall_canonical` and
-`analytics.events`; a `DELETE` row marks the submission's events deleted. On
-`develop` (`1c700e17`, not released), it reads the submission's current state
-from its journal head through `CurrentSubmissionReader`, never the revision a
-row names; 6.5.10 still reads the row. *(The projector step once planned here
+`analytics.events`; a `DELETE` row marks the submission's events deleted. From
+release E (not released), it reads the submission's current state through the
+journal's API, by the uid the row names, in `CurrentSubmissionReader`, never the
+revision a row names: ids back to uids, the team from the assignment (A3), and
+from the row only the serial number, the creator's login and the start time;
+6.5.10 still reads the row. The output is unchanged where the stored uids name
+their rows (`OldAnalyticsOutputIT`); `scripts/ops/old-analytics-journal-reads.sql` counts
+the submissions where it is not. *(The projector step once planned here
 is not planned; the old analytics' exit is in the
 [exit register](legacy-seams.md#exit-register).)* While the submission
 feed is on, the same runtime also hands each row's submission id and
@@ -614,7 +632,10 @@ sequence (N63).
     to `datarun.etl.max-retry-delay`.
   - It becomes `dead` on attempt `datarun.etl.max-attempts`, when its
     submission is gone, or when it was started more often than it may be
-    tried (a row that kills its batch).
+    tried (a row that kills its batch). From release E, a submission still
+    stored whose journal holds no accepted revision is not gone: it is an
+    integrity error (check 11a), so the row fails and is retried on the usual
+    schedule, its `last_error` naming `CurrentSubmissionReader.byUid`.
 
   A lost connection, a database shutdown or an interrupt also stops the batch.
   The row that met it is recorded as failed with the usual retry wait, so

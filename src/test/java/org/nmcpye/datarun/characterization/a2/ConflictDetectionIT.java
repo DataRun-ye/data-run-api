@@ -13,7 +13,7 @@ import org.nmcpye.datarun.characterization.a2.A2Payloads.Group;
 import org.nmcpye.datarun.characterization.a2.A2Payloads.Item;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictRehearsal;
 import org.nmcpye.datarun.jpa.datasubmission.revision.JournalReconciliation;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionReader;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -80,7 +80,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class ConflictDetectionIT extends A2GoldenSupport {
 
     @MockitoSpyBean
-    private SubmissionRevisionReader journalReader;
+    private SubmissionJournal journalReader;
 
     @Autowired
     private DataSource dataSource;

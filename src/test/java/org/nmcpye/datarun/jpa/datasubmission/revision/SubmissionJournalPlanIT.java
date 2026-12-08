@@ -19,12 +19,12 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The head reader's versions statement ({@link SubmissionHeadReader#VERSIONS}), as the reader sends it, against a
- * journal on its own in PostgreSQL: each submission's head version is found by one backward probe of the journal's
- * primary key (submission, version), as its heads are, never by reading every revision of a submission and
- * aggregating them.
+ * The journal's head versions statement ({@link ItemReader#VERSIONS}), as the journal sends it, against a journal on
+ * its own in PostgreSQL: each submission's head version, its newest accepted revision, is found by one backward probe
+ * of the journal's primary key (submission, version), as its heads are, never by reading every revision of a
+ * submission and aggregating them. An item of another type at the top of a stream is read past.
  */
-class SubmissionHeadReaderPlanIT {
+class SubmissionJournalPlanIT {
 
     /** Submissions of the journal under test; submission {@code n} has the versions 0 to {@code n % 4}. */
     private static final int SUBMISSIONS = 20_000;
@@ -45,12 +45,17 @@ class SubmissionHeadReaderPlanIT {
               version bigint NOT NULL,
               form_data jsonb,
               metadata jsonb NOT NULL,
+              item_type varchar(16) NOT NULL DEFAULT 'REVISION',
               CONSTRAINT pk_submission_revision PRIMARY KEY (submission_id, version))""");
         db.update("""
             INSERT INTO journal.submission_revision (submission_id, version, form_data, metadata)
             SELECT 'S' || lpad(n::text, 25, '0'), v, '{}'::jsonb, jsonb_build_object('note', repeat('x', 400))
             FROM generate_series(1, ?) AS n
             CROSS JOIN LATERAL generate_series(0, n % 4) AS v""", SUBMISSIONS);
+        // a later image's hold on top of submission 5's stream
+        db.update("""
+            INSERT INTO journal.submission_revision (submission_id, version, form_data, metadata, item_type)
+            VALUES ('S' || lpad('5', 25, '0'), 2, '{}'::jsonb, '{}'::jsonb, 'HOLD')""");
     }
 
     @AfterAll
@@ -65,17 +70,17 @@ class SubmissionHeadReaderPlanIT {
     @Test
     void eachHeadVersionIsTheNewestFoundByOneProbeOfThePrimaryKey() throws Exception {
         NamedParameterJdbcTemplate jdbc = new NamedParameterJdbcTemplate(db);
-        SubmissionHeadReader reader = new SubmissionHeadReader(jdbc);
+        SubmissionJournal reader = new SubmissionJournal(jdbc);
         List<String> named = List.of(id(4), id(5), id(6), id(7), id(SUBMISSIONS + 1));
 
-        assertThat(reader.versions(named)).as("the newest version of each, none for a submission without revisions")
+        assertThat(reader.versions(named)).as("the newest accepted version of each, none for a submission without one")
             .containsExactlyInAnyOrderEntriesOf(Map.of(id(4), 0L, id(5), 1L, id(6), 2L, id(7), 3L));
 
         for (boolean analysed : List.of(false, true)) {
             if (analysed) {
                 db.execute("ANALYZE journal.submission_revision");
             }
-            String explained = jdbc.queryForObject("EXPLAIN (ANALYZE, FORMAT JSON) " + SubmissionHeadReader.VERSIONS,
+            String explained = jdbc.queryForObject("EXPLAIN (ANALYZE, FORMAT JSON) " + ItemReader.VERSIONS,
                 new MapSqlParameterSource("ids", Set.copyOf(named)), String.class);
             List<Node> nodes = new ArrayList<>();
             collect(new ObjectMapper().readTree(explained).get(0).get("Plan"), null, nodes);

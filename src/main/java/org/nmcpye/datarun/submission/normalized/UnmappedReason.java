@@ -1,5 +1,7 @@
 package org.nmcpye.datarun.submission.normalized;
 
+import org.nmcpye.datarun.utils.StoredJson;
+
 /**
  * Why a stored value has no field to be keyed by. Each reason is also a {@link NormalizationFlag} of the same name.
  */

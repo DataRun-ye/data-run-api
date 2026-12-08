@@ -1,4 +1,4 @@
-package org.nmcpye.datarun.submission.normalized;
+package org.nmcpye.datarun.utils;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -10,14 +10,12 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.nmcpye.datarun.submission.normalized.StoredForms.FORM_ID;
-import static org.nmcpye.datarun.submission.normalized.StoredForms.version;
 
 /**
  * Numbers survive from stored text to published text: read exactly, written with every digit. The stored texts are
  * written the way PostgreSQL prints {@code jsonb} (plain notation, {@code ", "} and {@code ": "}); invented values.
  */
-class StoredJsonTest {
+public class StoredJsonTest {
 
     private static final String DIGITS_401 = "1" + "0".repeat(400);
 
@@ -45,25 +43,6 @@ class StoredJsonTest {
         assertThat(canonical(published)).isEqualTo(canonical(stored));
         assertThat(numbers(published)).containsExactly("12345678901234567890.123", "2.50", "-0.000001", "0", "-7",
             DIGITS_401, "0.10");
-    }
-
-    @Test
-    void aNormalizedValueWrittenForTheFeedKeepsTheStoredNumbersText() {
-        String form = "01HZY8X3K2ABCDEFGHJKMNPQRS";
-        FormVersionDefinition v1 = version("01JV0000000000000000000001", 1)
-            .field("deUidAmount1", null, "amount", "Number")
-            .field("deUidBig0001", null, "big", "Integer")
-            .field("deUidScale01", null, "scaled", "Number")
-            .build(form);
-        String stored = "{\"big\": " + DIGITS_401 + ", \"amount\": 12345678901234567890.123, \"scaled\": 2.50}";
-
-        NormalizedSubmission normalized = SubmissionNormalizer.normalize(
-            new StoredSubmission("01J2Q7Y0V6M3N4P5R6S7T8V9WX", FORM_ID, "01JV0000000000000000000001", stored), FormDefinition.of(form,
-                List.of(v1)));
-
-        assertThat(normalized.values()).extracting(v -> StoredJson.write(v.value()))
-            .containsExactly("12345678901234567890.123", DIGITS_401, "2.50");
-        assertThat(normalized.values()).extracting(FieldValue::issue).containsOnlyNulls();
     }
 
     @Test
@@ -137,7 +116,7 @@ class StoredJsonTest {
     }
 
     /** Exponents Jackson reports as NumberFormatException, not as a JSON failure. */
-    static final List<String> OUT_OF_RANGE = List.of("1e9999999999", "1e-9999999999", "1E+2147483648", "0e99999999999");
+    public static final List<String> OUT_OF_RANGE = List.of("1e9999999999", "1e-9999999999", "1E+2147483648", "0e99999999999");
 
     /** The text without the whitespace outside strings: JSON's canonical spacing. */
     private static String canonical(String json) throws Exception {

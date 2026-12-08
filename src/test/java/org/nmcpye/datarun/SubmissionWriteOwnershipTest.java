@@ -14,7 +14,7 @@ import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommandService;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionLock;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionUploads;
 import org.nmcpye.datarun.jpa.datasubmission.repository.DataSubmissionRepository;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionRevisionWriter;
+import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal;
 import org.nmcpye.datarun.jpa.datasubmission.service.DataSubmissionService;
 import org.nmcpye.datarun.jpa.datasubmission.service.DefaultDataSubmissionService;
 import org.nmcpye.datarun.jpa.intake.HeldSubmissionRepository;
@@ -83,7 +83,7 @@ class SubmissionWriteOwnershipTest {
             .or(writeOn(HeldSubmissionRepository.class, "hold", "markDecided", "recordReleaseError"))
             .or(writeOn(SubmissionIntake.class, "hold"))
             .or(writeOn(OutboxWritePort.class, "insert"))
-            .or(writeOn(SubmissionRevisionWriter.class, "append"))
+            .or(writeOn(SubmissionJournal.class, "recordRowChange"))
             .or(modifyingQueryOn(DataSubmissionRepository.class));
 
     static final ArchRule ONLY_THE_COMMAND_SERVICE_WRITES_SUBMISSIONS = noClasses()
@@ -98,7 +98,7 @@ class SubmissionWriteOwnershipTest {
      */
     static final ArchRule ONLY_THE_PERSISTENCE_LAYER_RECORDS_CHANGES = noClasses()
         .that().doNotBelongToAnyOf(DefaultDataSubmissionService.class)
-        .should().callMethodWhere(writeOn(SubmissionRevisionWriter.class, "append")
+        .should().callMethodWhere(writeOn(SubmissionJournal.class, "recordRowChange")
             .or(writeOn(OutboxWritePort.class, "insert")))
         .because("each change gets one revision and one outbox row, written by DefaultDataSubmissionService after the "
             + "flush that gave the change its version, in the same transaction");
@@ -136,7 +136,7 @@ class SubmissionWriteOwnershipTest {
     private static final Map<String, List<String>> WRITTEN_IN = Map.of(
         "data_submission", List.of(),
         "held_submission", List.of("org/nmcpye/datarun/jpa/intake/"),
-        "submission_revision", List.of("org/nmcpye/datarun/jpa/datasubmission/revision/SubmissionRevisionWriter.java"),
+        "submission_revision", List.of("org/nmcpye/datarun/jpa/datasubmission/revision/RowChangeRecorder.java"),
         "outbox", List.of("org/nmcpye/datarun/outbox/repository/"));
     /** Resources may name the tables only in the schema's own changelogs. */
     private static final String RESOURCES_NAMED_IN = "config/liquibase/";
@@ -378,7 +378,7 @@ class SubmissionWriteOwnershipTest {
     @SuppressWarnings("unused")
     static class BackDoor {
         void writes(DataSubmissionService submissions, DataSubmissionRepository repository,
-                    HeldSubmissionRepository held, OutboxWritePort outbox, SubmissionRevisionWriter revisions,
+                    HeldSubmissionRepository held, OutboxWritePort outbox, SubmissionJournal revisions,
                     SubmissionLock lock, ModifyingSubmissions modifying) {
             submissions.upsert(null, null, new EntitySaveSummaryVM(), null);
             repository.deleteAllByUidIn(List.of("a"));
@@ -386,7 +386,7 @@ class SubmissionWriteOwnershipTest {
             lock.take("a");
             held.recordReleaseError("a", "b");
             outbox.insert(List.of());
-            revisions.append("a", 0, null, null, null);
+            revisions.recordRowChange("a", 0, null, null, null);
             modifying.tidy("a");
         }
     }
@@ -398,7 +398,7 @@ class SubmissionWriteOwnershipTest {
 
         assertThat(ONLY_THE_PERSISTENCE_LAYER_RECORDS_CHANGES.evaluate(withABackDoor).getFailureReport().getDetails())
             .hasSize(2)
-            .anySatisfy(line -> assertThat(line).contains("SubmissionRevisionWriter.append"))
+            .anySatisfy(line -> assertThat(line).contains("SubmissionJournal.recordRowChange"))
             .anySatisfy(line -> assertThat(line).contains("OutboxWritePort.insert"));
     }
 

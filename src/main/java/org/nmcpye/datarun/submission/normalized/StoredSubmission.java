@@ -1,5 +1,7 @@
 package org.nmcpye.datarun.submission.normalized;
 
+import org.nmcpye.datarun.utils.StoredJson;
+
 import java.util.Objects;
 
 /**

@@ -33,26 +33,31 @@ A submission's revision number: 0 at creation, plus one per revision; the `ETag`
 never a bare "version" beside a form version. API: `version`.
 
 **Head**:
-A submission's newest revision. Its version is the submission's version, and the full state it recorded is the
-submission's current state. Code reads heads only through the journal's head reader (`SubmissionHeadReader`), by
-submission id.
+A submission's newest accepted revision. Its version is the submission's version, and the full state it recorded is
+the submission's current state. Code reads heads only through the journal's API (`SubmissionJournal`), by submission
+id.
 
 **Current state**:
 A submission's state now: the full state its head recorded (the values, the form version, the placement, its
 progress status, whether it is deleted). What no write changes after creation (the form, the creation time, the
 creator, when it was entered) is not current state; where each is kept is in [What a revision
-records](README.md#what-a-revision-records). *Corrected 2026-12-08 (the design sweep's decision 3): from payload schema
-1 the journal records no progress status. Phones never send it (the mobile repository's
-`data_submission.extension.dart:10`, commented out from 5.2 to 6.1.2); only API callers can
-([`ComparedState.java:14-16`](../../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/ComparedState.java#L14-L16)).*
+records](README.md#what-a-revision-records). *Payload schema 1 keeps the progress status (the design sweep's decision
+3, corrected 2026-12-08, which had dropped it). Phones never send it (the mobile repository's
+`data_submission.extension.dart:10`, commented out from 5.2 to 6.1.2), but API callers on the legacy route can, the
+upload writes it, and conflict detection compares it
+([`ComparedState.java:14-16`](../../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/ComparedState.java#L14-L16),
+[`ConflictComparison.java:42`](../../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/ConflictComparison.java#L42)).*
 _Avoid_: the row, for `data_submission`'s state columns: a copy kept while the journal is not yet the only write target
 
 **Baseline**:
 The revision that recorded a submission's state when the journal started, or after a gap; history begins there.
 
 **Kind**:
-What a revision did: `CREATE`, `UPDATE`, `DELETE`, `BASELINE`; submission review adds `RESTORE`.
-_Avoid_: type
+What a revision did: `CREATE`, `UPDATE`, `DELETE`, `RESTORE`, `BASELINE`. An effect, derived from consecutive accepted
+states and never stored in the new shape: `CREATE` for the first accepted revision, `DELETE` or `RESTORE` when deleted
+flips, `BASELINE` for the commands `MIGRATION` and `GAP_REPAIR`, `UPDATE` otherwise ([the journal's
+shape](README.md#the-journals-shape)). Today's revisions still store it.
+_Avoid_: type (an item's family is its item type)
 
 **Command**:
 Which action made a revision: `UPLOAD`, `LEGACY_UPLOAD`, `HELD_RELEASE`, `ADMIN_DELETE`; submission review adds `EDIT`,
@@ -61,31 +66,73 @@ changing request.
 
 ### The journal's shape
 
-Proposed for the journal's design note, from engineering's direction (N64, N65; [the journal's
-shape](README.md#the-journals-shape)). Each is settled, renamed or dropped there.
+Proposed by the journal's design note and decided in its review (engineering, 2026-12-07; [the journal's
+shape](README.md#the-journals-shape)). Each is settled, renamed or dropped by the step that builds it.
+
+**Item** (proposed):
+One entry of the journal, of one item type, at one version of its submission's stream. An accepted revision is an
+item of type `REVISION`.
+_Avoid_: entry (a list's word), event, record
+
+**Item type** (proposed):
+An item's family: `REVISION` (accepted state); from the lifecycle move, `HOLD`, `DISCARD`, `PHONE_COPY` and `KEEP`.
+Every read of current state, history and revisions reads `REVISION` items only.
+_Avoid_: kind (a revision's effect), type (alone)
 
 **Stream** (proposed):
-A submission's revisions in version order. In N65's direction, a held upload's hold, release and discard are recorded
-in it too.
+A submission's items in version order. From the lifecycle move, its holds and the phone copies kept aside as its
+conflicts are items in it too.
 _Avoid_: event stream, log (alone)
 
 **Envelope** (proposed):
-What a revision carries for the journal's own job: the submission, the version and the previous version, the command,
-the time recorded, and the payload's schema.
+What an item carries for the journal's own job, as columns: the submission, the version and the previous version, the
+item type, the command, the time recorded, who acted (the actor, a system actor, the user acted for) and the payload's
+schema.
 _Avoid_: header, metadata
 
 **Payload** (proposed):
-A revision's one versioned document: the submission's state at that version. Not the outbox's `payload` column, a
-copy of `form_data` that no code reads.
+An item's one versioned document. A revision's payload is the submission's state at that version: the form version,
+the subject, the activity, the assignment, the progress status, whether it is deleted, when it was entered, and the
+values. Not the outbox's `payload` column, a copy of `form_data` that no code reads.
 _Avoid_: body, data (alone)
+
+**Payload schema** (proposed):
+Which shape an item's payload has, a small number on the item: 0 for today's columns, 1 for the payload above, 2 for
+the canonical format. Older schemas are upcast on read, inside the journal.
+_Avoid_: version (a submission's revision number), format (the values' format)
+
+**Detail** (proposed):
+An item's document of the command's own facts, kept apart from the state: the person's reason, a baseline's time its
+state was reached, and from the lifecycle move what a decision decides. Submission review's spec uses the same word
+for the same job.
+_Avoid_: attribution (who acted is in the envelope), metadata
+
+**Accepted revision**:
+A `REVISION` item: a state the server accepted. A submission whose stream holds none is not yet accepted.
+
+**Entered**:
+When the form was filled on the phone: the start and end times the upload that made an item carried, as received. A
+server-side change carries the previous state's; an item whose upload's own times were never recorded has none.
+
+**Progress status**:
+The progress of the work, `PLANNED` to `CANCELLED`, as an upload sends it: phones never send it, API callers on the
+legacy route can (see Current state). API: `progressStatus`. Today's revisions store the legacy value's name; the
+journal maps each value explicitly, never by name, and a test fails on a legacy value it does not map.
+_Avoid_: flow status (the code's old name, `FlowStatus`), status (alone)
+
+**The lifecycle move** (proposed):
+The steps, from R2 at the earliest, that turn holds and the phone copies kept aside as conflicts into items of their
+submission's stream, and retire `held_submission` and `submission_review.conflict`.
 
 ### Identity, subject and context
 
 **Identity record** (proposed):
-What `data_submission` shrinks to once the journal is the only truth: the facts fixed at creation. The approved design
-names the id, the client's uid, the form and the creation time; whether the activity belongs there too is the
-spike's question, and the creator's home is open for R1's design note, leaning here
-([README](README.md#what-a-revision-records)). The old readers read these facts today as `SubmissionRecord`.
+What `data_submission` shrinks to once the journal is the only truth: the facts fixed at creation. The id and the
+client's uid, made at first contact; the form, the creator and the created time, set exactly once when the first
+accepted revision is appended ([README](README.md#the-journals-shape)). Whether the activity belongs there too is the
+spike's question. API: `Identity`, which carries no uid: the client's uid is looked up only at the edge. Nor does it
+carry the serial number the database assigns: only the old analytics key by it, and their adapter reads it from the
+row (N63; corrected 2026-12-08, the design sweep's decision 3).
 _Avoid_: record alone (the lists feature's word, and the feed's), the row
 
 **Subject**:
