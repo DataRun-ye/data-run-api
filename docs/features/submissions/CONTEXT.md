@@ -41,10 +41,12 @@ id.
 A submission's state now: the full state its head recorded (the values, the form version, the placement, its
 progress status, whether it is deleted). What no write changes after creation (the form, the creation time, the
 creator, when it was entered) is not current state; where each is kept is in [What a revision
-records](README.md#what-a-revision-records). *Corrected 2026-12-08 (the design sweep's decision 3): from payload schema
-1 the journal records no progress status. Phones never send it (the mobile repository's
-`data_submission.extension.dart:10`, commented out from 5.2 to 6.1.2); only API callers can
-([`ComparedState.java:14-16`](../../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/ComparedState.java#L14-L16)).*
+records](README.md#what-a-revision-records). *Payload schema 1 keeps the progress status (the design sweep's decision
+3, corrected 2026-12-08, which had dropped it). Phones never send it (the mobile repository's
+`data_submission.extension.dart:10`, commented out from 5.2 to 6.1.2), but API callers on the legacy route can, the
+upload writes it, and conflict detection compares it
+([`ComparedState.java:14-16`](../../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/ComparedState.java#L14-L16),
+[`ConflictComparison.java:42`](../../../src/main/java/org/nmcpye/datarun/jpa/datasubmission/conflict/ConflictComparison.java#L42)).*
 _Avoid_: the row, for `data_submission`'s state columns: a copy kept while the journal is not yet the only write target
 
 **Baseline**:
@@ -113,7 +115,8 @@ When the form was filled on the phone: the start and end times the upload that m
 server-side change carries the previous state's; an item whose upload's own times were never recorded has none.
 
 **Progress status**:
-The phone's progress of the work, `PLANNED` to `CANCELLED`, as an upload sends it. API: `progressStatus`.
+The progress of the work, `PLANNED` to `CANCELLED`, as an upload sends it: phones never send it, API callers on the
+legacy route can (see Current state). API: `progressStatus`.
 _Avoid_: flow status (the code's old name, `FlowStatus`), status (alone)
 
 **The lifecycle move** (proposed):

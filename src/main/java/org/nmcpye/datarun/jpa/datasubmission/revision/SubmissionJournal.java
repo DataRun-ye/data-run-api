@@ -103,7 +103,7 @@ public class SubmissionJournal {
         BASELINE
     }
 
-    /** The phone's progress of the work, as an upload sends it. */
+    /** The progress of the work, as an upload sends it: phones never send it, API callers on the legacy route can. */
     public enum ProgressStatus {
         PLANNED, IN_PROGRESS, DONE, RESCHEDULED, MERGED, REASSIGNED, CANCELLED
     }
@@ -162,7 +162,7 @@ public class SubmissionJournal {
      * @param subject        what it is about, or null when the stored one names none
      * @param activityId     its activity, or null when the stored one names none
      * @param assignmentId   the assignment the work was done under, or null when there is none or it names none
-     * @param progressStatus the phone's progress, or null when there is none
+     * @param progressStatus the progress of the work, or null when there is none
      * @param deleted        whether the submission is deleted at this revision
      * @param entered        when it was entered
      * @param document       its values, or null when the state holds none
