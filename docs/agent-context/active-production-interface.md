@@ -123,7 +123,7 @@ item; the items before it are saved.
 
 Current behaviour. The target access model is [`docs/features/access-scope/`](../features/access-scope/CONTEXT.md)
 (decision B, owner, 2026-12-01, N51); its first slice, role lines, is designed in submission review's spec §8 and not
-built.
+built. *Role lines superseded 2026-12-08 (owner, N69; the design sweep's decision 2), pending the access design note.*
 
 - `User.authorities` supplies Spring authentication authorities and the
   administrator flag.

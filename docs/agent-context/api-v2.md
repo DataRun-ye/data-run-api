@@ -152,6 +152,11 @@ all of them.
   ([access scope](../features/access-scope/CONTEXT.md); designed with
   submission review's step 3, not built yet). A handler hands it the user id
   and whether the account is an admin, never `ApiCaller` itself.
+  *Superseded 2026-12-08 (owner, N69 and N70; the design sweep's decision 2),
+  pending the access design note: no role lines and no admin flag. A handler
+  asks the access API whether the user, by id, may do an action in a scope,
+  and for their scope in a list; any provisional rule behind it sits in one
+  class of the access module (N70).*
 - Records name the caller by user id, never by login.
 
 ## Methods And Actions

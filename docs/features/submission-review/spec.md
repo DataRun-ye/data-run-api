@@ -20,6 +20,12 @@ dictionary) comes after step C, beside search, not after R1. Built earlier, its 
 leftovers (§3.2) and key fields by data-element id before N4 is settled, and v2 never removes a member; gate A turns
 reading on only with the changes, which come after C anyway.
 
+**Superseded 2026-12-08** (owner, N69 and N70; the design sweep's decision 2), pending the access design note: role
+lines, the role `REVIEWER`, the `role-lines` routes and switch, `access.role_line`, and the access check's admin flag,
+wherever this spec names them (§2's requirement 7, §3, §8, §9, §12). Reading and changes ask the access API whether
+the caller may do an action in a scope, and for the caller's scope in a list; no role name reaches a route, a
+contract or a schema (N70).
+
 **Origins.** Each decision is labelled **owner** (the owner's answer or direction, dated: evidence of intent),
 **operations** (a fact of operations' work) or **engineering** (practice, measured debt, safety). Counts come from
 read-only measurements on a production clone holding 67,176 submissions (November 2026).
@@ -730,6 +736,12 @@ replaces it too, like any copy kept aside; a copy refused outright, a Reference 
 
 ## 8. Access: who may review
 
+*Superseded 2026-12-08, kept as history (owner, N69: "a reviewer is just an editor, with edits access rights for
+something already there"; the design sweep's decision 2): role lines and `REVIEWER` are not built as designed here.
+The code checks capabilities, users get grants of capabilities in a scope, and any role is a named bundle defined as
+data, designed in the access design note (N69). The check's admin flag (below) is a role in an interface, replaced
+there with capabilities (N70).*
+
 Who may search, view and, later, change an activity's submissions is access. Access belongs to DataRun's access
 model: on the server, authoritative, and apart from anything a phone shows (owner, 2026-11-30, N49); it derives from
 lines by ids (owner, 2026-12-01, decision B). Submission review builds the model's first slice, role lines.
@@ -770,9 +782,10 @@ objected to by the owner).
 
 **The access check** (engineering, 2026-12-03). One service decides, and every v2 route that touches an activity's
 submissions asks it; no route decides on its own.
-- It takes the caller's user id and whether they are an admin, the action, the activity and the place the request
-  concerns, and reads the caller's current role lines, those not ended. The web layer reads the first two from
-  `ApiCaller`; the check itself depends on no web type. The place is unused until area-limited lines exist.
+- It takes the caller's user id and whether they are an admin (*the admin flag superseded 2026-12-08, N70: the
+  interface takes the user id only*), the action, the activity and the place the request concerns, and reads the
+  caller's current role lines, those not ended. The web layer reads the first two from `ApiCaller`; the check itself
+  depends on no web type. The place is unused until area-limited lines exist.
 - It caches nothing, so a line ended takes effect at the next request, as v2 already reads the account's authority
   from the database on every request ([api-v2.md, Authentication](../../agent-context/api-v2.md#authentication)).
 - For one submission (view, history, notes), the activity is the submission's own, from its stored placement. An
@@ -894,7 +907,7 @@ from a study of operations' words, field data platforms and API design guides (e
 | --- | --- |
 | Search | `search-timeout`, `search-unavailable` (503) |
 | Notes | `note-by-another-user` (403); `note-withdrawn` (422) |
-| Role lines | `role-line-already-current` (409); `role-line-ended` (422) |
+| Role lines | `role-line-already-current` (409); `role-line-ended` (422). *Superseded 2026-12-08 with role lines (N69)* |
 | Validation (422) | `mandatory-field-empty`; `not-an-integer` and the other value-type codes; `not-an-option-code`; `field-not-in-form-version` |
 | Entries (422) | `entry-outside-placement` (`setEntry`); `entry-already-in-submission` (`setEntry`, `restoreRow`) |
 | Rows | `row-not-top-level`, `split-takes-all-rows`, `top-level-field-unstated` (422); `row-live-elsewhere` (409) |

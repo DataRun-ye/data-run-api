@@ -9,6 +9,10 @@ map, removal markers) join with the slices that build them, together with this f
   Access derives from lines by ids (owner, 2026-12-01, decision B). A role line needs no time: it is current from when
   it is written until it is ended (owner, 2026-12-03, N54), or until its optional end time passes (owner, 2026-12-07,
   N62: "access would certainly needs to expire by itself if configured to end by itself"). It has no start date.
+- **Superseded 2026-12-08** (owner, N69 and N70; the design sweep's decision 2), pending the access design note and
+  its vocabulary study: Line, Role line, Role, Reviewer, the admin flag in Access check, Admin, the entries on a
+  line's time and end, and the bans on "grant", "permission" and "assignment (for a role)" below. N69: the code checks
+  capabilities, users get grants of capabilities in a scope, and roles, if any, are named bundles defined as data.
 - **Arabic** in brackets is proposed; to confirm with operations before any Arabic document or screen uses it.
   **English** labels and codes appear verbatim in operations' Arabic documents.
 - **API** gives the v2 spelling where a term has one.
@@ -22,13 +26,14 @@ The server's record of who may do what, where, and since when, kept apart from t
 decided only on the server. It is built in slices; role lines are the first.
 _Avoid_: permissions system, security (Spring's configuration)
 
-**Line** (سطر):
+**Line** (سطر): *superseded 2026-12-08 with role lines (N69); the access design's vocabulary study names what is
+written.*
 One fact the admin writes in the access model, naming everything by id. Writing it and ending it are recorded, each
 with who, when and why. Access derives from the lines current at the time of a request. A line is never deleted, and
 its history is never rewritten.
 _Avoid_: record, row, entry (a list entry), rule
 
-**Role line** (سطر دور):
+**Role line** (سطر دور): *superseded 2026-12-08 (N69): not built as designed.*
 A line that gives one user one role in one activity, current from when it is written until it is ended or its end
 time, if it has one, passes. A user holds at most one current line of a role in an activity; giving the role again
 after an end writes a new line. Its writing and its end are history, not scheduling: a line has no start date and is
@@ -37,12 +42,13 @@ API: `role-lines`; members `user`, `role`, `activity`, `reason`, `current`; `end
 _Avoid_: grant, access grant (the 2026-11-25 design's word; grant also names team form grants), role binding, role
 assignment (an assignment is a team's work in a place), membership (a team's), permission (as a stored thing)
 
-**Role** (دور):
+**Role** (دور): *superseded 2026-12-08 (N69): no role is defined in code; a role, if any, is data.*
 What a role line lets its holder do, defined by DataRun in code, never configured. One role exists: reviewer.
 API: `role`, an enumeration in UPPER_SNAKE.
 _Avoid_: authority (Spring's `ROLE_ADMIN` and `ROLE_USER`), group, profile
 
-**Reviewer** (مُراجِع):
+**Reviewer** (مُراجِع): *superseded 2026-12-08 (N69): "a user granted those capabilities in an activity", not a
+role `REVIEWER`.*
 A user who holds a current role line with role `REVIEWER` in an activity: they search that activity's submissions,
 view them, read their history and the form dictionary, and write notes. What reviewers may change arrives with
 submission review's changes (its spec, §8). The holders of an activity's current reviewer lines are that activity's
@@ -73,14 +79,15 @@ user still holds at most one current line of a role in an activity (owner, 2026-
 a list shows an expired line as ended, by expiry.
 _Avoid_: lapsed, inactive
 
-**Access check** (التحقق من الصلاحية):
+**Access check** (التحقق من الصلاحية): *its admin flag superseded 2026-12-08 (N70): it takes the user id only; the one
+decision point stands.*
 The one server path that decides whether a user may do an action in an activity, from their current lines. It takes
 the user's id, whether they are an admin, the action, the activity and the place a request concerns; today's role
 lines do not limit the place. For a list, it gives the user's scope, which the list intersects with its filters.
 Every v2 route that touches an activity's submissions asks it, and nothing else decides.
 _Avoid_: guard (a database rule in DataRun), filter, policy engine, authorization (alone)
 
-**Admin**:
+**Admin**: *superseded 2026-12-08 with role lines (N69); `ROLE_ADMIN`'s place is the access design's.*
 An account with Spring's `ROLE_ADMIN` authority. The admin writes and ends role lines, and holds no role in any
 activity unless a role line of their own gives it.
 _Avoid_: superuser, administrator role (no such role exists in the access model)
@@ -90,6 +97,9 @@ Every role line names one activity, and a reviewer's work stays inside it. The w
 ([Activity](../submission-review/CONTEXT.md#what-is-reviewed)).
 
 ## Words to avoid
+
+*The rows on grant, permission and binding or assignment are superseded 2026-12-08 (N69; the design sweep's decision
+2), pending the access design note's vocabulary study.*
 
 | Avoid | Why | Say instead |
 | --- | --- | --- |

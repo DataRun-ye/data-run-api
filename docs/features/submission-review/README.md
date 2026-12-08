@@ -25,9 +25,9 @@ revision with who, when and why. The admin's tools use the v2 API first; a scree
 | [spec.md](spec.md) | The specification: review cases, constraints, requirements, capabilities, move and split, invariants, concurrency, conflicts, permissions, API conventions, and the use of the journal and the feed. |
 
 Related: [submissions](../submissions/README.md), the journal and the approved sequence; the [submission
-feed](../submission-feed/README.md), parked since 2026-12-07 (N63); [access scope](../access-scope/CONTEXT.md), whose
-role lines say who reviews an activity; and the revision journal in
-[active-production-interface.md](../../agent-context/active-production-interface.md).
+feed](../submission-feed/README.md), parked since 2026-12-07 (N63); [access scope](../access-scope/CONTEXT.md), which
+says who reviews an activity (its role lines superseded 2026-12-08, N69, pending the access design note); and the
+revision journal in [active-production-interface.md](../../agent-context/active-production-interface.md).
 
 There are no ADRs. An ADR records only what a spike settled (engineering rule), and this feature has no spike: its
 risks are tested as invariants (spec §5), and search is measured at scale in build step 6.

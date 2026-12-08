@@ -159,7 +159,7 @@ Proposals approved on 2026-12-07 (owner, N63). Each starts with its design note,
 | 1 | Spike, one throwaway pass on staging's data: what a revision records per A3, and the identity record; the write appending first, with upload latency; the canonical format and N2's rows; N4's field identity; legacy data that doesn't map (counts); search on real shapes | 0 | its results become the build plan |
 | 2 | The v1 submission reads retire (owner, 2026-12-06, N61): `/objects` answers an empty page to everyone; the other four reads are removed | — | goldens (the deliberate `/objects` change) |
 | 3 | **R1:** the write appends first; revisions record A3's placement; no team copy; the old row still filled for 6.5.10 | 1 | parity on the kept fields; uploads against 6.5.10 |
-| 4 | Submission review's reading: role lines (with N62's optional end), view, history, notes, from the journal. *Moved 2026-12-08 to step 7, after C (engineering, the design sweep's decision 1)* | 3 | its tests |
+| 4 | Submission review's reading: role lines (with N62's optional end), view, history, notes, from the journal. *Moved 2026-12-08 to step 7, after C (engineering, the design sweep's decision 1); role lines superseded (owner, N69; decision 2)* | 3 | its tests |
 | 5 | **R2:** the old row stops | 6.5.10 out of the rollback window | an R2-to-R1 drill |
 | 6 | **C:** the canonical format (N4 settled; legacy cleanup; edge translation; hold) | 5 | every head converted; the cleanup's counts |
 | 7 | Submission review's search, on canonical heads; with it, from 2026-12-08, its reading (view, history, notes, the form dictionary) in canonical terms (engineering, the design sweep's decision 1) | 6 | the measured shapes on real data |
