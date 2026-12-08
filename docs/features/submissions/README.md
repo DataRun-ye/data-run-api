@@ -134,7 +134,7 @@ Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that
   `submission_review.conflict` retire. Its own design note starts from the review's findings.
 - **One API, typed, ids only** (the journal's API): reads of a submission by id and in batches (`Submission`: its
   `Identity`, which carries no serial number, and its `Head`), the head versions, and a submission's accepted revisions
-  (`Revision`, with the derived kind); the state as `State`, its values as `Document` with their format. Every read
+  (`Revision`); the state as `State`, its values as `Document` with their format. Every read
   returns `REVISION` items only. The named query `assignmentUsed` answers the assignment guard from the journal only.
   Cut until a consumer exists: the hold API, a submission's items of every type, `versionsAfter`, and one revision by
   version (built with its route, `…/revisions/{version}`, in submission review's build step 3).
@@ -158,7 +158,7 @@ through its upcaster.
 - the journal's API, `SubmissionJournal`, reading both shapes, accepted revisions only, its legacy edge `ItemReader`
   turning stored uids into ids; `recordRowChange` for the write path, which still writes today's shape and the kind.
   Its types carry only what main code reads (the release's review, 2026-12-08); each member left out comes back with
-  its first reader: the capture times (`entered`), which R1's payload records (N49);
+  its first reader: the capture times (`entered`), which R1's payload records (N49); a revision's derived kind;
 - every reader through it: conflict detection, the old analytics' adapter (`CurrentSubmissionReader`, which reads the
   serial number, the creator's login and the start time from the row, legacy reading legacy), the parked feed (its paging and entry times
   stay on the row) and the assignment guard (`assignmentUsed`; its held-upload query stays). No reader outside the

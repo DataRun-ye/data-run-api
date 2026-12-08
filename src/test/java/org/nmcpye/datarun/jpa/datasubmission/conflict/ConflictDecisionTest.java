@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Attribution;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Kind;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.State;
 
@@ -418,8 +417,8 @@ class ConflictDecisionTest {
     /** A revision as the journal reads it: what the decision reads of it is its command, who, and deleted. */
     private static Revision revision(long version, String command, String actor, String onBehalfOf, boolean deleted) {
         Command recorded = Command.valueOf(command);
-        return new Revision(version, recorded, recorded.recordsABaseline() ? Kind.BASELINE : Kind.UPDATE, null,
-            new Attribution(actor, onBehalfOf, null), new State(null, null, null, null, null, deleted, null));
+        return new Revision(version, recorded, null, new Attribution(actor, onBehalfOf, null),
+            new State(null, null, null, null, null, deleted, null));
     }
 
     private static Revision upload(long version, String actor) {

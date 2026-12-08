@@ -9,7 +9,6 @@ import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Document;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Head;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Identity;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Kind;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.ProgressStatus;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.State;
@@ -22,17 +21,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Types the journal's items, whatever their payload schema: one reading of each shape, and the facts derived from
- * consecutive accepted states. Pure: it reads only the stored items it is given.
+ * Types the journal's items, whatever their payload schema: one reading of each shape. Pure: it reads only the stored
+ * items it is given.
  *
  * <ul>
  *   <li><b>Schema 0</b>, today's columns: the state from {@code form_data} and {@code metadata}, its uids already
  *       turned into ids by {@link ItemReader}; the reason from its column; for a baseline, the time its state was
  *       reached from the metadata's {@code last_modified_date}.</li>
  *   <li><b>Schema 1</b>, the payload and detail documents, by id (README, the journal's shape).</li>
- *   <li><b>The kind</b> is derived, never read: {@code BASELINE} for a system command, {@code CREATE} for the first
- *       accepted revision, {@code DELETE} or {@code RESTORE} when {@code deleted} flips, {@code UPDATE}
- *       otherwise.</li>
  * </ul>
  */
 final class ItemShapes {
@@ -48,32 +44,14 @@ final class ItemShapes {
             command(head), attribution(head), state(head)));
     }
 
-    /** A stream's accepted revisions, oldest first, each with its derived kind. */
+    /** A stream's accepted revisions, oldest first. */
     static List<Revision> revisions(List<StoredItem> stream) {
         List<Revision> revisions = new ArrayList<>(stream.size());
-        State previous = null;
         for (StoredItem item : stream) {
-            State state = state(item);
-            Command command = command(item);
-            revisions.add(new Revision(item.version(), command, kind(command, previous, state), item.recordedAt(),
-                attribution(item), state));
-            previous = state;
+            revisions.add(new Revision(item.version(), command(item), item.recordedAt(), attribution(item),
+                state(item)));
         }
         return revisions;
-    }
-
-    /** The kind, from the command and the accepted state before this one (null for the first). */
-    static Kind kind(Command command, State previous, State state) {
-        if (command.recordsABaseline()) {
-            return Kind.BASELINE;
-        }
-        if (previous == null) {
-            return Kind.CREATE;
-        }
-        if (state.deleted() != previous.deleted()) {
-            return state.deleted() ? Kind.DELETE : Kind.RESTORE;
-        }
-        return Kind.UPDATE;
     }
 
     private static State state(StoredItem item) {

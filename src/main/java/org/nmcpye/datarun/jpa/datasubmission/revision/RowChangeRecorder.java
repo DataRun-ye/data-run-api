@@ -16,8 +16,9 @@ import java.sql.Types;
  *
  * <p>The state is copied by the database: {@code form_data} as it is, and the other columns through
  * {@code journal.submission_revision_metadata()}, the definition the baseline and the reconciliation check use too.
- * The kind it still stores is derived as the journal's API derives it: {@code CREATE} without a previous version,
- * {@code DELETE} when the row is deleted and the accepted state before it was not, {@code UPDATE} otherwise.</p>
+ * The kind it still stores is derived from consecutive accepted states, as the journal's shape defines it (README):
+ * {@code CREATE} without a previous version, {@code DELETE} when the row is deleted and the accepted state before it
+ * was not, {@code UPDATE} otherwise.</p>
  */
 @RequiredArgsConstructor
 class RowChangeRecorder {

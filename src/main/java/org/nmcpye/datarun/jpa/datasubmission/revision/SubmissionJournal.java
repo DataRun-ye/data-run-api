@@ -77,20 +77,6 @@ public class SubmissionJournal {
         }
     }
 
-    /** What a revision did: derived from consecutive accepted states, never read from a stored column. */
-    public enum Kind {
-        /** The first accepted revision of the submission. */
-        CREATE,
-        /** A later revision that left {@code deleted} as it was. */
-        UPDATE,
-        /** A revision that deleted a live submission. */
-        DELETE,
-        /** A revision that made a deleted submission live again. */
-        RESTORE,
-        /** A state recorded by a system command ({@link Command#recordsABaseline()}). */
-        BASELINE
-    }
-
     /** The progress of the work, as an upload sends it: phones never send it, API callers on the legacy route can. */
     public enum ProgressStatus {
         PLANNED, IN_PROGRESS, DONE, RESCHEDULED, MERGED, REASSIGNED, CANCELLED
@@ -181,14 +167,14 @@ public class SubmissionJournal {
     }
 
     /**
-     * One accepted revision.
+     * One accepted revision. What it did, its kind, is not read here: no caller reads it yet; it is derived from
+     * consecutive accepted states, never read from the stored column, and the API returns it with its first reader.
      *
      * @param recordedAt the database's transaction time when it was recorded
      */
     public record Revision(
         long version,
         Command command,
-        Kind kind,
         OffsetDateTime recordedAt,
         Attribution attribution,
         State state) {

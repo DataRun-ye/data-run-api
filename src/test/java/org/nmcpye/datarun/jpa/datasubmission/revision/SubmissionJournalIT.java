@@ -7,7 +7,6 @@ import org.nmcpye.datarun.IntegrationTest;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Attribution;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Command;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Document;
-import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Kind;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.ProgressStatus;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.Revision;
 import org.nmcpye.datarun.jpa.datasubmission.revision.SubmissionJournal.State;
@@ -29,9 +28,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The journal's API reads both shapes, item by item, and accepted revisions only: a schema-0 item's stored uids come
- * back as the ids of the rows they name, its kind derived from consecutive states; a schema-1 item, as R1 appends
- * it, reads from its payload and detail; an item of another type, as the lifecycle move will append it, is invisible
- * to every read.
+ * back as the ids of the rows they name; a schema-1 item, as R1 appends it, reads from its payload and detail; an
+ * item of another type, as the lifecycle move will append it, is invisible to every read.
  */
 @IntegrationTest
 class SubmissionJournalIT {
@@ -105,7 +103,7 @@ class SubmissionJournalIT {
     }
 
     @Test
-    void theKindIsDerivedFromConsecutiveAcceptedStatesAndEqualsTheStoredOne() {
+    void aSubmissionsRevisionsReadOldestFirstWithTheirCommandsWhoActedAndWhetherDeleted() {
         String id = fixture.row("kinds", "{\"v\": 0}");
         fixture.legacyItem(id, "CREATE", "UPLOAD", "uploader", null, null);
         fixture.change(id, "form_data = '{\"v\": 1}'::jsonb", Map.of(), true);
@@ -122,16 +120,14 @@ class SubmissionJournalIT {
 
         List<Revision> revisions = revisions(id);
 
-        assertThat(revisions).extracting(Revision::version, Revision::command, Revision::kind).containsExactly(
-            tuple(0L, Command.UPLOAD, Kind.CREATE),
-            tuple(1L, Command.UPLOAD, Kind.UPDATE),
-            tuple(2L, Command.ADMIN_DELETE, Kind.DELETE),
-            tuple(3L, Command.UPLOAD, Kind.UPDATE),
-            tuple(5L, Command.GAP_REPAIR, Kind.BASELINE),
-            tuple(6L, Command.UPLOAD, Kind.RESTORE));
-        assertThat(storedKinds(id)).as("every kind the write path stored is the derived one; a restore it stores "
-                + "as UPDATE, which its check allows")
-            .containsExactly("CREATE", "UPDATE", "DELETE", "UPDATE", "BASELINE", "UPDATE");
+        assertThat(revisions).extracting(Revision::version, Revision::command, r -> r.state().deleted())
+            .containsExactly(
+                tuple(0L, Command.UPLOAD, false),
+                tuple(1L, Command.UPLOAD, false),
+                tuple(2L, Command.ADMIN_DELETE, true),
+                tuple(3L, Command.UPLOAD, true),
+                tuple(5L, Command.GAP_REPAIR, true),
+                tuple(6L, Command.UPLOAD, false));
         assertThat(revisions.get(2).attribution()).isEqualTo(new Attribution(fixture.id("admin"), null, null));
         assertThat(revisions.get(4).attribution()).as("a system command names no user")
             .isEqualTo(new Attribution(null, null, null));
@@ -159,7 +155,7 @@ class SubmissionJournalIT {
 
     /**
      * After a rollback from R1, this release reads the schema-1 items R1 appended, and appends schema-0 ones after
-     * them: each reads by its own shape, the kind across both.
+     * them: each reads by its own shape.
      */
     @Test
     void schemaOneItemsReadByTheirPayloadAndDetailBesideSchemaZeroOnes() {
@@ -180,7 +176,8 @@ class SubmissionJournalIT {
         assertThat(revisions.get(1).state()).isEqualTo(new State(fixture.formVersionId,
             new Subject(Subject.Type.ORG_UNIT, fixture.otherOrgUnitId), fixture.activityId, fixture.otherAssignmentId,
             ProgressStatus.IN_PROGRESS, false, new Document(Document.Format.PHONE, "{\"main\": {\"n\": 1.10}}")));
-        assertThat(revisions).extracting(Revision::kind).containsExactly(Kind.CREATE, Kind.UPDATE, Kind.DELETE);
+        assertThat(revisions).extracting(Revision::version, r -> r.state().deleted())
+            .containsExactly(tuple(0L, false), tuple(1L, false), tuple(2L, true));
         assertThat(read(id).head().state().deleted()).isTrue();
     }
 
@@ -200,8 +197,8 @@ class SubmissionJournalIT {
         assertThat(submission.head().changedAt()).isEqualTo(OffsetDateTime.of(2026, 10, 1, 12, 0, 0, 0, ZoneOffset.UTC));
         assertThat(submission.head().state().document()).as("a JSON null document is kept as stored")
             .isEqualTo(new Document(Document.Format.PHONE, "null"));
-        assertThat(revisions(id)).extracting(Revision::kind)
-            .containsExactly(Kind.BASELINE);
+        assertThat(revisions(id)).extracting(Revision::version, Revision::command)
+            .containsExactly(tuple(4L, Command.MIGRATION));
     }
 
     /** The lifecycle move appends holds and kept copies to the stream; this release reads past them. */
@@ -219,8 +216,7 @@ class SubmissionJournalIT {
 
         assertThat(read(id).head().version()).as("the newest accepted revision").isEqualTo(2);
         assertThat(versions(Set.of(id, onlyHeld))).isEqualTo(Map.of(id, 2L));
-        assertThat(revisions(id)).extracting(Revision::version, Revision::kind)
-            .containsExactly(tuple(0L, Kind.CREATE), tuple(2L, Kind.UPDATE));
+        assertThat(revisions(id)).extracting(Revision::version).containsExactly(0L, 2L);
         assertThat(submission(onlyHeld)).as("no accepted revision, not a submission yet")
             .isEmpty();
         assertThat(revisions(onlyHeld)).isEmpty();
@@ -298,12 +294,6 @@ class SubmissionJournalIT {
         return jdbc.queryForObject("""
                 SELECT recorded_at FROM journal.submission_revision WHERE submission_id = :id AND version = :version""",
             Map.of("id", id, "version", version), OffsetDateTime.class);
-    }
-
-    private List<String> storedKinds(String id) {
-        return jdbc.queryForList("""
-                SELECT kind FROM journal.submission_revision WHERE submission_id = :id ORDER BY version""",
-            Map.of("id", id), String.class);
     }
 
     private static org.assertj.core.groups.Tuple tuple(Object... values) {
