@@ -15,7 +15,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-/** In the running application a declared switch nobody set is off, and its v2 operation answers 422. */
+/**
+ * In the running application a declared switch nobody set is off: its v2 method answers 404, an operation it guards
+ * within a request 422.
+ */
 @IntegrationTest
 @AutoConfigureMockMvc
 @WithMockUser(authorities = AuthoritiesConstants.USER)
@@ -33,7 +36,7 @@ class ActivationSwitchesIT {
 
         MockHttpServletResponse response = mvc.perform(post("/api/v2/fixtures/switched:run")).andReturn().getResponse();
 
-        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getStatus()).isEqualTo(404);
         JsonNode problem = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(problem.get("code").asText()).isEqualTo("method-not-enabled");
         assertThat(problem.get("detail").asText()).contains("fixture-action");

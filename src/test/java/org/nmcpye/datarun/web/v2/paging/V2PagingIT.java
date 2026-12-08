@@ -13,6 +13,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -79,19 +80,29 @@ class V2PagingIT {
         assertThat(body.get("next").isNull()).isTrue();
     }
 
+    /**
+     * A cursor continues its list with the filters sent with each page, as every request applies them: the page size
+     * may change, and other filters start that query's pages at the cursor's position. A cursor of another list, or
+     * one that does not parse, is 400 invalid-cursor, and the cursor is not repeated.
+     */
     @Test
-    void aCursorOnlyContinuesItsOwnQuery() throws Exception {
+    void aCursorContinuesItsListWithTheFiltersSentWithEachPage() throws Exception {
         JsonNode odd = json.readTree(get(ITEMS + "?group=odd&limit=1").getContentAsByteArray());
         String cursor = odd.get("next").asText();
 
-        assertThat(get(ITEMS + "?group=odd&limit=3&cursor=" + cursor).getStatus())
-            .as("the page size may change between pages").isEqualTo(200);
+        JsonNode sameFilters = json.readTree(get(ITEMS + "?group=odd&limit=3&cursor=" + cursor)
+            .getContentAsByteArray());
+        assertThat(sameFilters.get("items").findValuesAsText("serial")).as("the page size may change")
+            .containsExactly("3", "5");
+        JsonNode otherFilters = json.readTree(get(ITEMS + "?group=even&cursor=" + cursor).getContentAsByteArray());
+        assertThat(otherFilters.get("items").findValuesAsText("serial")).as("the even items after the position")
+            .containsExactly("2", "4");
 
-        MockHttpServletResponse otherQuery = get(ITEMS + "?group=even&cursor=" + cursor);
-        assertThat(otherQuery.getStatus()).isEqualTo(400);
-        JsonNode problem = json.readTree(otherQuery.getContentAsByteArray());
-        assertThat(problem.get("code").asText()).isEqualTo("invalid-cursor");
-        assertThat(otherQuery.getContentAsString()).doesNotContain(cursor);
+        String anotherList = CursorCodec.encode("another-list", List.of(1L));
+        MockHttpServletResponse refused = get(ITEMS + "?group=odd&cursor=" + anotherList);
+        assertThat(refused.getStatus()).isEqualTo(400);
+        assertThat(json.readTree(refused.getContentAsByteArray()).get("code").asText()).isEqualTo("invalid-cursor");
+        assertThat(refused.getContentAsString()).doesNotContain(anotherList);
 
         assertThat(json.readTree(get(ITEMS + "?cursor=garbage").getContentAsByteArray()).get("code").asText())
             .isEqualTo("invalid-cursor");

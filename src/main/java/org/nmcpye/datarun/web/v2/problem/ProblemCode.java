@@ -29,6 +29,8 @@ public enum ProblemCode {
     UNAUTHENTICATED("unauthenticated", 401, "Authentication is required"),
     FORBIDDEN("forbidden", 403, "The request is not allowed for this account"),
     NOT_FOUND("not-found", 404, "The resource does not exist"),
+    // A method switched off on this server: 404 says nothing on whether the absence is temporary (RFC 9110 §15.5.5).
+    METHOD_NOT_ENABLED("method-not-enabled", 404, "The method is not enabled on this server"),
     METHOD_NOT_ALLOWED("method-not-allowed", 405, "The method is not allowed on this resource"),
     NOT_ACCEPTABLE("not-acceptable", 406, "No acceptable representation is available"),
 
@@ -45,7 +47,6 @@ public enum ProblemCode {
     IDEMPOTENCY_KEY_REUSED("idempotency-key-reused", 422,
         "The Idempotency-Key was already used for a different request"),
     VALIDATION_FAILED("validation-failed", 422, "The request is not valid"),
-    METHOD_NOT_ENABLED("method-not-enabled", 422, "The method is not enabled on this server"),
     OPERATION_NOT_ENABLED("operation-not-enabled", 422, "The operation is not enabled on this server"),
 
     PRECONDITION_REQUIRED("precondition-required", 428,

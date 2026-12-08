@@ -147,7 +147,7 @@ public class ActivationSwitches {
     /**
      * For a whole method behind the switch.
      *
-     * @throws NotEnabledException when the switch is off; a v2 request answers it 422 {@code method-not-enabled}
+     * @throws NotEnabledException when the switch is off; a v2 request answers it 404 {@code method-not-enabled}
      */
     public void requireMethod(ActivationSwitch candidate) {
         require(candidate, NotEnabledException.Scope.METHOD);
