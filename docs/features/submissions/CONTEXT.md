@@ -121,10 +121,11 @@ submission's stream, and retire `held_submission` and `submission_review.conflic
 
 **Identity record** (proposed):
 What `data_submission` shrinks to once the journal is the only truth: the facts fixed at creation. The id and the
-client's uid, made at first contact, with the serial number the database assigns; the form, the creator and the
-created time, set exactly once when the first accepted revision is appended ([README](README.md#the-journals-shape)).
-Whether the activity belongs there too is the spike's question. API: `Identity`, which carries no uid: the client's
-uid is looked up only at the edge.
+client's uid, made at first contact; the form, the creator and the created time, set exactly once when the first
+accepted revision is appended ([README](README.md#the-journals-shape)). Whether the activity belongs there too is the
+spike's question. API: `Identity`, which carries no uid: the client's uid is looked up only at the edge. Nor does it
+carry the serial number the database assigns: only the old analytics key by it, and their adapter reads it from the
+row (N63; corrected 2026-12-08, the design sweep's decision 3).
 _Avoid_: record alone (the lists feature's word, and the feed's), the row
 
 **Subject**:

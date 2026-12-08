@@ -119,10 +119,13 @@ Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that
 - **Entered, one meaning:** the capture times the upload that made the item carried. A server-side change carries the
   previous state's. An item whose upload's times were never recorded has none: the row's times belong to the creating
   upload only, since an update never changes them (code).
-- **The identity record** (what `data_submission` shrinks to): the id and the client's uid, made at first contact;
-  the database assigns the serial number in the same insert. The form, the creator and the created time are set
-  exactly once, when the first accepted revision is appended, and never edited. Pre-journal submissions already have
-  them on the row; a split-off sets them in its split command.
+- **The identity record** (what `data_submission` shrinks to): the id and the client's uid, made at first contact.
+  The form, the creator and the created time are set exactly once, when the first accepted revision is appended, and
+  never edited. Pre-journal submissions already have them on the row; a split-off sets them in its split command.
+  The serial number the database assigns in the first insert is not part of it: only the old analytics key by it, and
+  they never shape the core (N63), so it stays on the row and their adapter reads it there (`CurrentSubmissionReader`,
+  through `LegacyRowFields`). *Corrected 2026-12-08 (the design sweep's decision 3): the identity record and
+  `Identity` carried the serial number.*
 - **Lifecycle items**, built at *the lifecycle move* (three releases from R2 at the earliest), not before: a hold
   (`HOLD`), a discard (`DISCARD`), a phone copy kept aside as a conflict (`PHONE_COPY`) and a resolver's keep (`KEEP`)
   are items in the submission's stream. A release and an accept are the accepted revisions themselves. Refused
@@ -130,7 +133,7 @@ Words marked *proposed* in [CONTEXT.md](CONTEXT.md) are settled by the step that
   command handler holds the append rules, under the submission lock; `held_submission` and
   `submission_review.conflict` retire. Its own design note starts from the review's findings.
 - **One API, typed, ids only** (the journal's API): reads of a submission by id and in batches (`Submission`: its
-  `Identity`, with its serial number, and its `Head`), the head versions, and a submission's accepted revisions
+  `Identity`, which carries no serial number, and its `Head`), the head versions, and a submission's accepted revisions
   (`Revision`, with the derived kind); the state as `State`, its values as `Document` with their format. Every read
   returns `REVISION` items only. The named query `assignmentUsed` answers the assignment guard from the journal only.
   Cut until a consumer exists: the hold API, a submission's items of every type, `versionsAfter`, and one revision by
@@ -155,7 +158,7 @@ through its upcaster.
 - the journal's API, `SubmissionJournal`, reading both shapes, accepted revisions only, its legacy edge `ItemReader`
   turning stored uids into ids; `recordRowChange` for the write path, which still writes today's shape and the kind;
 - every reader through it: conflict detection, the old analytics' adapter (`CurrentSubmissionReader`, which reads the
-  creator's login and the start time from the row, legacy reading legacy), the parked feed (its paging and entry times
+  serial number, the creator's login and the start time from the row, legacy reading legacy), the parked feed (its paging and entry times
   stay on the row) and the assignment guard (`assignmentUsed`; its held-upload query stays). No reader outside the
   journal reads a stored key;
 - the gap repair removed;

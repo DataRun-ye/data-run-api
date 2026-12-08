@@ -43,7 +43,8 @@ public interface DataSubmissionRepository
      * the journal's API.
      */
     @Query("""
-        SELECT new org.nmcpye.datarun.jpa.datasubmission.repository.LegacyRowFields(s.createdBy, s.startEntryTime)
+        SELECT new org.nmcpye.datarun.jpa.datasubmission.repository.LegacyRowFields(s.serialNumber, s.createdBy,
+            s.startEntryTime)
         FROM DataSubmission s WHERE s.id = :id""")
     Optional<LegacyRowFields> findLegacyRowFields(@Param("id") String id);
 

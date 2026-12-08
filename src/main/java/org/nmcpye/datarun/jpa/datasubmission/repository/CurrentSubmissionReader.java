@@ -28,11 +28,12 @@ import java.util.Optional;
  *
  * <ul>
  *   <li><b>From the journal's API:</b> the head's state (form version, placement, progress status, deleted, version,
- *       values) and the identity record's serial number, form and creation time.</li>
+ *       values) and the identity record's form and creation time.</li>
  *   <li><b>The team</b> is the assignment's team, by decision A3: a used assignment keeps its team (E1124), and the
  *       state stores none.</li>
- *   <li><b>From the old row</b>, the two fields the journal does not carry for older submissions: the creator's login
- *       and the start of filling the form ({@link LegacyRowFields}), legacy reading legacy until R3.</li>
+ *   <li><b>From the old row</b> ({@link LegacyRowFields}), legacy reading legacy until R3: the serial number, which
+ *       only the old analytics key by, so the core does not carry it (N63); and the two fields the journal does not
+ *       carry for older submissions, the creator's login and the start of filling the form.</li>
  *   <li><b>The last modifier's login</b> is that of the user the head's change is credited to, read by id from the
  *       accounts when it is read.</li>
  * </ul>
@@ -102,7 +103,7 @@ public class CurrentSubmissionReader {
                 .orElseThrow(() -> new IllegalStateException("Submission " + submission.id() + " has no row"));
             State state = submission.head().state();
             Uids uids = uids(submission);
-            return new CurrentSubmission(submission.id(), uid, submission.identity().serialNumber(), uids.form(),
+            return new CurrentSubmission(submission.id(), uid, legacy.serialNumber(), uids.form(),
                 uids.formVersion(), uids.assignment(), uids.activity(), uids.team(), uids.orgUnit(),
                 state.progressStatus() == null ? null : FlowStatus.valueOf(state.progressStatus().name()),
                 state.deleted(), submission.head().version(), document(submission), legacy.createdBy(),

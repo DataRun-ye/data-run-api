@@ -580,9 +580,9 @@ re-reads the submission and projects it into `analytics.tall_canonical` and
 release E (not released), it reads the submission's current state through the
 journal's API, by the uid the row names, in `CurrentSubmissionReader`, never the
 revision a row names: ids back to uids, the team from the assignment (A3), and
-from the row only the creator's login and the start time; 6.5.10 still reads
-the row. The output is unchanged where the stored uids name their rows
-(`OldAnalyticsOutputIT`); `scripts/ops/old-analytics-journal-reads.sql` counts
+from the row only the serial number, the creator's login and the start time;
+6.5.10 still reads the row. The output is unchanged where the stored uids name
+their rows (`OldAnalyticsOutputIT`); `scripts/ops/old-analytics-journal-reads.sql` counts
 the submissions where it is not. *(The projector step once planned here
 is not planned; the old analytics' exit is in the
 [exit register](legacy-seams.md#exit-register).)* While the submission

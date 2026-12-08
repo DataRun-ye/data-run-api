@@ -33,7 +33,7 @@ class ItemReader {
 
     /** The identity record's columns, of {@code data_submission s} and its form {@code data_template t}. */
     private static final String IDENTITY = """
-        s.id AS submission_id, s.serial_number, t.id AS form_id, s.created_date AT TIME ZONE 'UTC' AS created,
+        s.id AS submission_id, t.id AS form_id, s.created_date AT TIME ZONE 'UTC' AS created,
         s.created_by_user_id, s.start_entry_time AT TIME ZONE 'UTC' AS row_entered_start,
         s.finished_entry_time AT TIME ZONE 'UTC' AS row_entered_end""";
 
@@ -130,7 +130,7 @@ class ItemReader {
      * @param rowEnteredStart the creating upload's start of filling the form, or null
      * @param rowEnteredEnd   the creating upload's end of filling the form, or null
      */
-    record StoredIdentity(String submissionId, Long serialNumber, String formId, OffsetDateTime created,
+    record StoredIdentity(String submissionId, String formId, OffsetDateTime created,
                           String creatorId, OffsetDateTime rowEnteredStart, OffsetDateTime rowEnteredEnd) {
     }
 
@@ -205,8 +205,7 @@ class ItemReader {
     }
 
     private static StoredItem item(ResultSet rs, EnteredSource source) throws SQLException {
-        StoredIdentity identity = new StoredIdentity(rs.getString("submission_id"),
-            rs.getObject("serial_number", Long.class), rs.getString("form_id"),
+        StoredIdentity identity = new StoredIdentity(rs.getString("submission_id"), rs.getString("form_id"),
             rs.getObject("created", OffsetDateTime.class), rs.getString("created_by_user_id"),
             rs.getObject("row_entered_start", OffsetDateTime.class),
             rs.getObject("row_entered_end", OffsetDateTime.class));

@@ -179,14 +179,14 @@ public class SubmissionJournal {
     }
 
     /**
-     * The facts fixed when a submission was created, from its identity record.
+     * The facts fixed when a submission was created, from its identity record. The serial number the database assigns
+     * is not one of them: only the old analytics key by it, and they read it from the row (N63).
      *
-     * @param serialNumber the serial number the database assigned it
-     * @param formId       its form, or null when the stored one names none
-     * @param created      when it was stored
-     * @param creatorId    the user who first sent it, or null when none is stored
+     * @param formId    its form, or null when the stored one names none
+     * @param created   when it was stored
+     * @param creatorId the user who first sent it, or null when none is stored
      */
-    public record Identity(Long serialNumber, String formId, OffsetDateTime created, String creatorId) {
+    public record Identity(String formId, OffsetDateTime created, String creatorId) {
     }
 
     /**

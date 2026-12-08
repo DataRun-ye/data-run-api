@@ -55,7 +55,7 @@ final class ItemShapes {
     /** A submission at its head, read with the item its entered times come from. */
     static Submission submission(StoredItem head) {
         StoredIdentity stored = head.identity();
-        Identity identity = new Identity(stored.serialNumber(), stored.formId(), stored.created(), stored.creatorId());
+        Identity identity = new Identity(stored.formId(), stored.created(), stored.creatorId());
         Entered entered = enteredOf(head.enteredSource(), stored);
         return new Submission(stored.submissionId(), identity, new Head(head.version(), changedAt(head),
             command(head), attribution(head), state(head, entered)));

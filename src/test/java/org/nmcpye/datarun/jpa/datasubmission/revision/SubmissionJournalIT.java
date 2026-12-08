@@ -76,7 +76,6 @@ class SubmissionJournalIT {
         Submission submission = read(id);
 
         assertThat(submission.id()).isEqualTo(id);
-        assertThat(submission.identity().serialNumber()).isEqualTo(stored(id, "serial_number", Long.class));
         assertThat(submission.identity().formId()).isEqualTo(fixture.formId);
         assertThat(submission.identity().created())
             .isEqualTo(OffsetDateTime.of(2026, 11, 21, 8, 0, 0, 123_456_000, ZoneOffset.UTC));
