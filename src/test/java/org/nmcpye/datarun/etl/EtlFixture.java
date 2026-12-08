@@ -142,26 +142,39 @@ final class EtlFixture {
      */
     long submissionWithFormData(String uid, String templateUid, String formData) {
         return tx.execute(status -> {
-            Long serial = jdbc.queryForObject("""
-                    INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
-                                                 assignment_uid, activity_uid, team_uid, org_unit_uid, status,
-                                                 form_data, lock_version, created_by, created_date,
-                                                 last_modified_by, last_modified_date, deleted)
-                    VALUES (:id, :uid, :template, :version, 1, 'etlAssign01', 'etlActiv001', 'etlTeam0001',
-                            'etlOrgUn001', NULL, CAST(:formData AS jsonb), 0, 'etl-test', now(),
-                            'etl-test', now(), false)
-                    RETURNING serial_number
-                    """,
-                new MapSqlParameterSource()
-                    .addValue("id", submissionId(uid))
-                    .addValue("uid", uid)
-                    .addValue("template", templateUid)
-                    .addValue("version", TEMPLATE_VERSION)
-                    .addValue("formData", formData),
-                Long.class);
+            Long serial = row(uid, templateUid, formData);
             baseline(jdbc, "s.id = :id", Map.of("id", submissionId(uid)));
             return serial;
         });
+    }
+
+    /**
+     * A submission stored without any revision in the journal, as only SQL outside the application can leave one: an
+     * integrity error (integrity check 11a).
+     */
+    void submissionWithoutRevision(String uid, String templateUid) {
+        tx.executeWithoutResult(status -> row(uid, templateUid, formData(uid, 1)));
+    }
+
+    /** The submission's row alone; returns its serial number. */
+    private Long row(String uid, String templateUid, String formData) {
+        return jdbc.queryForObject("""
+                INSERT INTO data_submission (id, uid, template_uid, template_version_uid, template_version_no,
+                                             assignment_uid, activity_uid, team_uid, org_unit_uid, status,
+                                             form_data, lock_version, created_by, created_date,
+                                             last_modified_by, last_modified_date, deleted)
+                VALUES (:id, :uid, :template, :version, 1, 'etlAssign01', 'etlActiv001', 'etlTeam0001',
+                        'etlOrgUn001', NULL, CAST(:formData AS jsonb), 0, 'etl-test', now(),
+                        'etl-test', now(), false)
+                RETURNING serial_number
+                """,
+            new MapSqlParameterSource()
+                .addValue("id", submissionId(uid))
+                .addValue("uid", uid)
+                .addValue("template", templateUid)
+                .addValue("version", TEMPLATE_VERSION)
+                .addValue("formData", formData),
+            Long.class);
     }
 
     /**

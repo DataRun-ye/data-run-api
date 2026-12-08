@@ -631,7 +631,10 @@ sequence (N63).
     to `datarun.etl.max-retry-delay`.
   - It becomes `dead` on attempt `datarun.etl.max-attempts`, when its
     submission is gone, or when it was started more often than it may be
-    tried (a row that kills its batch).
+    tried (a row that kills its batch). From release E, a submission still
+    stored whose journal holds no accepted revision is not gone: it is an
+    integrity error (check 11a), so the row fails and is retried on the usual
+    schedule, its `last_error` naming `CurrentSubmissionReader.byUid`.
 
   A lost connection, a database shutdown or an interrupt also stops the batch.
   The row that met it is recorded as failed with the usual retry wait, so

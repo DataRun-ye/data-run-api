@@ -39,6 +39,11 @@ import java.util.Optional;
  * </ul>
  *
  * <p>An id that names no row gives no uid, as a stored uid that named nothing gave the API no id.</p>
+ *
+ * <p>A stored submission whose journal holds no accepted revision is an integrity error (integrity check 11a): every
+ * stored submission has a baseline or a revision, written in the transaction of its change. The read fails, so the
+ * old ETL retries the outbox row and ends it dead with the failure recorded, never dead at once as a submission
+ * removed outside the application.</p>
  */
 @Component
 @RequiredArgsConstructor
@@ -96,9 +101,19 @@ public class CurrentSubmissionReader {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
-    /** The current state of the submission an installed phone names by this uid, or empty when it has none. */
+    /**
+     * The current state of the submission an installed phone names by this uid, or empty when no submission is stored
+     * by it.
+     *
+     * @throws IllegalStateException when a submission is stored by it but its journal holds no accepted revision
+     */
     public Optional<CurrentSubmission> byUid(String uid) {
-        return journal.submissionByClientUid(uid).map(submission -> {
+        Optional<Submission> accepted = journal.submissionByClientUid(uid);
+        if (accepted.isEmpty() && Boolean.TRUE.equals(submissions.existsByUid(uid))) {
+            throw new IllegalStateException("Submission " + uid + " is stored, but its journal holds no accepted "
+                + "revision: an integrity error, not a submission removed outside the application");
+        }
+        return accepted.map(submission -> {
             LegacyRowFields legacy = submissions.findLegacyRowFields(submission.id())
                 .orElseThrow(() -> new IllegalStateException("Submission " + submission.id() + " has no row"));
             State state = submission.head().state();

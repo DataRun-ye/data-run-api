@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * What the old analytics read of a submission through their adapter ({@link CurrentSubmissionReader}), which reads
@@ -175,17 +176,28 @@ class CurrentSubmissionReaderIT {
         assertThat(current.orgUnit()).isEqualTo(fixture.uid("ou"));
     }
 
+    /** A uid no submission is stored by reads nothing: the old ETL records such a row as removed. */
+    @Test
+    void aUidNoSubmissionIsStoredByReadsNothing() {
+        assertThat(read("curNoSuch01")).isEmpty();
+    }
+
     /**
-     * A uid no submission has reads nothing; so does a submission the journal holds no accepted revision of, which only
-     * SQL outside the application can leave: every stored submission has a baseline or a revision, and the journal
-     * refuses deletes.
+     * A stored submission the journal holds no accepted revision of fails the read, an integrity error: only SQL
+     * outside the application can leave one, since every stored submission has a baseline or a revision and the journal
+     * refuses deletes. An item of another type, as the lifecycle move will append, is not an accepted revision.
      */
     @Test
-    void aUidWithoutAnAcceptedSubmissionReadsNothing() {
-        assertThat(read("curNoSuch01")).isEmpty();
-
+    void aStoredSubmissionWithoutAnAcceptedRevisionFailsTheRead() {
         fixture.row("noItem", "{}");
-        assertThat(read(fixture.clientUid("noItem"))).isEmpty();
+        String held = fixture.row("onlyHeld", "{}");
+        fixture.item(held, "HOLD", 1, "UPLOAD", "submitter", "{\"input\": {}}", "{}");
+
+        for (String name : List.of("noItem", "onlyHeld")) {
+            assertThatThrownBy(() -> read(fixture.clientUid(name))).as(name)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("is stored, but its journal holds no accepted revision");
+        }
     }
 
     /**
