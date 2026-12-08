@@ -16,12 +16,13 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Encodes and decodes v2 cursors: an opaque token, base64url without padding, holding a format version, the query
- * binding ({@link QueryBinding}) and the keyset position ({@link Cursor}).
+ * Encodes and decodes v2 cursors: an opaque token, base64url without padding, holding a format version, the list's
+ * name and the keyset position ({@link Cursor}).
  * <p>
- * Clients pass a cursor back unchanged. A cursor is bound to its query: one decoded with another query's binding
- * is refused, as is anything that is not a cursor this codec wrote. Refusals are 400 {@code invalid-cursor} and
- * never repeat the token. The token is not signed: it holds only sort keys, which grant nothing.
+ * Clients pass a cursor back unchanged, with the same filters. A cursor holds no filter: the request that continues
+ * after it applies the caller's scope and the filters it sends, as every request does, so a cursor grants nothing. A
+ * cursor of another list, or anything that is not a cursor this codec wrote, is 400 {@code invalid-cursor} and the
+ * token is never repeated. A cursor sent with other filters is not detected: that query's pages start at its position.
  */
 public final class CursorCodec {
 
@@ -36,17 +37,16 @@ public final class CursorCodec {
     }
 
     /**
-     * @param binding the query's binding
-     * @param keys    the last item's sort key parts: {@link Long}, {@link Integer}, {@link String} or
-     *                {@link Instant}
+     * @param list the list's stable name, for example {@code "things"}, so a cursor of one list fails on another
+     * @param keys the last item's sort key parts: {@link Long}, {@link Integer}, {@link String} or {@link Instant}
      */
-    public static String encode(String binding, List<?> keys) {
+    public static String encode(String list, List<?> keys) {
         if (keys.isEmpty() || keys.size() > MAX_KEYS) {
             throw new IllegalArgumentException("A cursor holds 1 to " + MAX_KEYS + " sort key parts");
         }
         ObjectNode root = JSON.createObjectNode();
         root.put("v", FORMAT);
-        root.put("b", binding);
+        root.put("l", list);
         ArrayNode parts = root.putArray("k");
         for (Object key : keys) {
             if (key instanceof Long || key instanceof Integer) {
@@ -67,9 +67,9 @@ public final class CursorCodec {
     }
 
     /**
-     * @throws ApiProblemException 400 {@code invalid-cursor} when the token is not a cursor of this query
+     * @throws ApiProblemException 400 {@code invalid-cursor} when the token is not a cursor of this list
      */
-    public static Cursor decode(String token, String binding) {
+    public static Cursor decode(String token, String list) {
         if (token == null || token.isEmpty() || token.length() > MAX_LENGTH) {
             throw invalid();
         }
@@ -80,7 +80,7 @@ public final class CursorCodec {
             throw invalid();
         }
         if (root == null || !root.isObject() || root.path("v").asInt(-1) != FORMAT
-            || !root.path("b").isTextual() || !root.path("b").asText().equals(binding)
+            || !root.path("l").isTextual() || !root.path("l").asText().equals(list)
             || !root.path("k").isArray() || root.path("k").isEmpty() || root.path("k").size() > MAX_KEYS) {
             throw invalid();
         }
@@ -99,8 +99,8 @@ public final class CursorCodec {
 
     static ApiProblemException invalid() {
         return ApiProblemException.of(ProblemCode.INVALID_CURSOR)
-            .detail("The cursor is not one this list returned for this query; start again without a cursor, or "
-                + "send the next value exactly as received with the same filters.")
+            .detail("The cursor is not one this list returned; start again without a cursor, or send the next value "
+                + "exactly as received with the same filters.")
             .error(ProblemError.atParameter(PageQuery.CURSOR, "invalid", null));
     }
 }

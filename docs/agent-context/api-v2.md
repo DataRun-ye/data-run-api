@@ -157,12 +157,16 @@ all of them.
   the same request with the cursor replaced; characters a URI cannot hold
   literally (a raw `[`, `|`, space or non-ASCII character) are percent-encoded,
   so the link is always valid. There are no totals.
-- A cursor is base64url text holding the sort key of the last item shown and
-  a binding to its query (`QueryBinding`: the list's name and its filters,
-  order-insensitive; the limit may change between pages). A cursor of another
-  query, or anything else, is 400 `invalid-cursor`, never repeated back. It is
-  not signed: it holds sort keys only, and the query after it still applies
-  the caller's filters and access.
+- A cursor is opaque base64url text holding a format version, the list's
+  name and the keyset position: the sort key of the last item shown. It holds
+  no filter and no caller, and is not signed: it grants nothing.
+- The client sends the same filters with each page (the limit may change).
+  Every request applies the caller's scope and the filters it sends, a page
+  after a cursor included. A cursor sent with other filters is not detected:
+  that query's pages start at its position.
+- A cursor that does not parse, or names another list, is 400
+  `invalid-cursor`, never repeated back; the client starts again without a
+  cursor. Cursors need no server key and survive a restart.
 - A query reads `limit + 1` rows after the position, ordered by a unique key;
   `Keyset.page` turns them into the page and its next cursor.
 
