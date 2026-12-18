@@ -17,6 +17,7 @@ import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V5;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T5_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.DELETER;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_1;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_3;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_A;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_R;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.VILLAGE_2;
@@ -40,7 +41,7 @@ class A2PhoneReadsTier1IT extends A2GoldenSupport {
                 item(G3, mine, FORM_A, version("FORM_A.v1"), ASSIGN_T1_V1, ordinary(G3, mine, "a", "r1", "s1", 1)))
             .upload("the deleter creates", G3, DELETER,
                 item(G3, deleters, FORM_A, version("FORM_A.v1"), ASSIGN_T5_V1, ordinary(G3, deleters, "b", "r1", "s1", 1)))
-            .read("field1 pulls (no EDIT grant)", g0SubmissionPull(), G0_PULL, FIELD_1)
+            .read("field3 pulls (no EDIT grant)", g0SubmissionPull(), G0_PULL, FIELD_3)
             .read("the deleter pulls (EDIT grant)", g0SubmissionPull(), G0_PULL, DELETER)
             .verify();
     }

@@ -11,6 +11,7 @@ import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
 import org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService;
 import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard;
+import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard.Verdict;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
@@ -489,7 +490,7 @@ class SubmissionUploadsTest {
         when(formAccessService.canSubmitData(user, assignment, "formUid0001")).thenReturn(true);
         legacyLookups();
 
-        EntitySaveSummaryVM summary = service.saveLegacy(List.of(incoming), SubmissionActor.of(user));
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(incoming), SubmissionActor.of(user), null);
 
         var ordered = inOrder(submissionLock, assignmentLock, templateVersionResolver, storedSubmissionGuard,
             submissionService);
@@ -820,7 +821,7 @@ class SubmissionUploadsTest {
         DataSubmission second = submission("secondSub1");
         legacyLookups();
 
-        EntitySaveSummaryVM summary = service.saveLegacy(List.of(first, second), SubmissionActor.of(user));
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(first, second), SubmissionActor.of(user), null);
 
         assertEquals(Set.of("firstSub01"), summary.getFailed().keySet());
         assertEquals(List.of("secondSub1"), summary.getCreated());
@@ -846,7 +847,7 @@ class SubmissionUploadsTest {
         legacyLookups();
 
         EntitySaveSummaryVM summary = service.saveLegacy(
-            List.of(unknownVersion, otherTeam, unknownAssignment), SubmissionActor.of(user));
+            List.of(unknownVersion, otherTeam, unknownAssignment), SubmissionActor.of(user), null);
 
         assertEquals("Form version unknownVer1 of form formUid0001 is not on the server",
             summary.getFailed().get("firstSub01"));
@@ -863,10 +864,151 @@ class SubmissionUploadsTest {
         unknownAssignment.setAssignment("noSuchAsgn1");
         legacyLookups();
 
-        EntitySaveSummaryVM summary = service.saveLegacy(List.of(unknownAssignment), SubmissionActor.of(user));
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(unknownAssignment), SubmissionActor.of(user), null);
 
         assertEquals("E4110: Submission validation Error: Assignment not found: noSuchAsgn1",
             summary.getFailed().get("firstSub01"));
+    }
+
+    /** What the phone shows for a changed copy its creator may not make. */
+    private static final String CHANGE_REFUSED = "E4127: This record was already received. Your change was not saved. "
+        + "Ask your supervisor to correct it.";
+
+    /**
+     * A creator without edit ({@link Verdict#UNCHANGED_ONLY}) may only repeat the record: a copy identical to the
+     * stored state as the conflict comparison reads it (numbers by value) is answered updated and writes nothing; a
+     * changed one is refused for that item alone (E4127), and nothing of it is saved or held. The refusal's log line
+     * names the submission, its form, the user's id and the app version, never a value.
+     */
+    @Test
+    void aCreatorWithoutEditIsAnsweredForAnIdenticalCopyAndRefusedForAChangedOne() {
+        withoutEdit();
+        DataSubmissionUploadV1Dto same = stubbedRequest("firstSub01");
+        DataSubmissionUploadV1Dto changed = stubbedRequest("secondSub1");
+        changed.setForm("formUid0001");
+        stored("firstSub01", "{\"a2_name\": \"first\", \"count\": 2.0}");
+        stored("secondSub1", "{\"a2_name\": \"first\", \"count\": 2}");
+        entity("firstSub01").setFormData(document("{\"a2_name\": \"first\", \"count\": 2}"));
+        entity("secondSub1").setFormData(document("{\"a2_name\": \"Household of Amina Saleh\", \"count\": 2}"));
+
+        try (LogCapture logs = new LogCapture(SubmissionUploads.class)) {
+            EntitySaveSummaryVM summary = upload(List.of(same, changed));
+
+            assertEquals(List.of("firstSub01"), summary.getUpdated());
+            assertEquals(Map.of("secondSub1", CHANGE_REFUSED), summary.getFailed());
+            verify(submissionService, never()).upsert(any(DataSubmission.class), any(), any(EntitySaveSummaryVM.class),
+                any(RevisionContext.class));
+            verify(heldSubmissions, never()).hold(any(), any(), any(), any(), any());
+            verify(resolver, never()).resolve(any(), any(), any(), any());
+            logs.assertNothingLeaks("Household of Amina Saleh");
+            assertEquals(List.of("Submission secondSub1 (form formUid0001) from user " + USER_ID
+                + " on app 6.1.2+57 refused: E4127"), logs.lines());
+        }
+    }
+
+    /**
+     * A copy the upload will not save keeps its Reference refusals, as today, identical or changed: only a copy that
+     * would have been saved is refused for its change (E4127). No entry is created.
+     */
+    @Test
+    void aReferenceRefusalStandsBeforeTheChangeIsRefused() {
+        withoutEdit();
+        DataSubmissionUploadV1Dto same = stubbedRequest("firstSub01");
+        DataSubmissionUploadV1Dto changed = stubbedRequest("secondSub1");
+        stored("firstSub01", "{\"a2_name\": \"first\"}");
+        stored("secondSub1", "{\"a2_name\": \"first\"}");
+        entity("firstSub01").setFormData(document("{\"a2_name\": \"first\"}"));
+        entity("secondSub1").setFormData(document("{\"a2_name\": \"second\"}"));
+        doThrow(new DomainValidationException(ErrorCode.E4118, "secondSub1", "houseUid001", "main.a2_house"))
+            .when(resolver).check(any(), any(), any(), any());
+
+        EntitySaveSummaryVM summary = upload(List.of(same, changed));
+
+        assertTrue(summary.getFailed().get("firstSub01").startsWith("E4118: "), summary.getFailed()::toString);
+        assertTrue(summary.getFailed().get("secondSub1").startsWith("E4118: "), summary.getFailed()::toString);
+        verify(resolver, never()).resolve(any(), any(), any(), any());
+        verify(submissionService, never()).upsert(any(DataSubmission.class), any(), any(EntitySaveSummaryVM.class),
+            any(RevisionContext.class));
+    }
+
+    /** A practice upload runs the live checks: a changed copy is refused there too; an identical one is practice. */
+    @Test
+    void aPracticeCopyWithoutEditIsRefusedWhenChangedAndKeptAsPracticeWhenIdentical() {
+        withoutEdit();
+        DataSubmissionUploadV1Dto same = stubbedRequest("firstSub01");
+        DataSubmissionUploadV1Dto changed = stubbedRequest("secondSub1");
+        stored("firstSub01", "{\"a2_name\": \"first\"}");
+        stored("secondSub1", "{\"a2_name\": \"first\"}");
+        entity("firstSub01").setFormData(document("{\"a2_name\": \"first\"}"));
+        entity("secondSub1").setFormData(document("{\"a2_name\": \"second\"}"));
+
+        EntitySaveSummaryVM summary = upload(List.of(same, changed), true);
+
+        assertEquals(List.of("firstSub01"), summary.getUpdated());
+        assertEquals(Map.of("secondSub1", CHANGE_REFUSED), summary.getFailed());
+        verify(heldSubmissions).hold(eq("firstSub01"), eq(HoldReason.PRACTICE), eq(null), any(), any());
+        verify(heldSubmissions, never()).hold(eq("secondSub1"), any(), any(), any(), any());
+    }
+
+    /** A release only ever creates its submission: a stored uid supersedes it, as before, whoever may edit. */
+    @Test
+    void aReleaseKeepsItsOwnRuleForACreatorWithoutEdit() {
+        withoutEdit();
+        DataSubmissionUploadV1Dto request = stubbedRequest("firstSub01");
+        stored("firstSub01", "{\"a2_name\": \"first\"}");
+        entity("firstSub01").setFormData(document("{\"a2_name\": \"second\"}"));
+
+        SubmissionUploads.Released result =
+            service.saveReleased(request, SubmissionActor.of(user), RELEASE, () -> true);
+
+        assertEquals(new SubmissionUploads.Released(SubmissionUploads.ReleaseOutcome.SUPERSEDED, null), result);
+    }
+
+    @Test
+    void theLegacyRouteAnswersAnIdenticalCopyAndRefusesAChangedOne() {
+        withoutEdit();
+        legacyLookups();
+        DataSubmission same = submission("firstSub01");
+        DataSubmission changed = submission("secondSub1");
+        stored("firstSub01", "{\"a2_name\": \"first\"}");
+        stored("secondSub1", "{\"a2_name\": \"first\"}");
+        same.setFormData(document("{\"a2_name\": \"first\"}"));
+        changed.setFormData(document("{\"a2_name\": \"second\"}"));
+
+        try (LogCapture logs = new LogCapture(SubmissionUploads.class)) {
+            EntitySaveSummaryVM summary = service.saveLegacy(List.of(same, changed), SubmissionActor.of(user), null);
+
+            assertEquals(List.of("firstSub01"), summary.getUpdated());
+            assertEquals(Map.of("secondSub1", CHANGE_REFUSED), summary.getFailed());
+            verify(submissionService, never()).upsert(any(DataSubmission.class), any(), any(EntitySaveSummaryVM.class),
+                any(RevisionContext.class));
+            assertEquals(List.of("Submission secondSub1 (form formUid0001) from user " + USER_ID
+                + " on app none refused: E4127"), logs.lines());
+        }
+    }
+
+    /** A non-admin in the assignment's team who may submit its form, and may only repeat their stored records. */
+    private void withoutEdit() {
+        when(user.isSuper()).thenReturn(false);
+        when(user.getUserTeamsUIDs()).thenReturn(Set.of("team0000001"));
+        when(formAccessService.canSubmitData(user, assignment, "formUid0001")).thenReturn(true);
+        when(storedSubmissionGuard.check(any(), any(), any())).thenReturn(Verdict.UNCHANGED_ONLY);
+    }
+
+    /** The stored submission with that uid, under the submission lock, its document as the database prints it. */
+    private void stored(String uid, String documentText) {
+        DataSubmission stored = submission(uid);
+        stored.setId("stored-" + uid);
+        when(submissionLock.take(uid)).thenReturn(stored);
+        when(submissionLock.documentText("stored-" + uid)).thenReturn(documentText);
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode document(String text) {
+        try {
+            return new ObjectMapper().readTree(text);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalArgumentException(e);
+        }
     }
 
     private void legacyLookups() {
@@ -884,7 +1026,8 @@ class SubmissionUploadsTest {
     private EntitySaveSummaryVM upload(
         List<DataSubmissionUploadV1Dto> requests,
         boolean practice) {
-        return service.save(requests, SubmissionActor.of(user), practice ? IntakeMode.PRACTICE : IntakeMode.LIVE);
+        return service.save(requests, SubmissionActor.of(user), practice ? IntakeMode.PRACTICE : IntakeMode.LIVE,
+            "6.1.2+57");
     }
 
     private DataSubmissionUploadV1Dto stubbedRequest(String uid) {

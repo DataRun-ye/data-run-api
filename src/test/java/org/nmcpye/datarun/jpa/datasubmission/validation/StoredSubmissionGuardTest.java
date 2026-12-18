@@ -8,6 +8,7 @@ import org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentRepository;
 import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
+import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard.Verdict;
 import org.nmcpye.datarun.jpa.team.Team;
 import org.nmcpye.datarun.security.CurrentUserDetails;
 import org.nmcpye.datarun.userdetail.UserFormAccess;
@@ -42,8 +43,8 @@ class StoredSubmissionGuardTest {
 
     @Test
     void aNewSubmissionIsNotChecked() {
-        assertThatCode(() -> guard.check(incoming(FORM, false), null, user(FormPermission.ADD_SUBMISSIONS)))
-            .doesNotThrowAnyException();
+        assertThat(guard.check(incoming(FORM, false), null, user(FormPermission.ADD_SUBMISSIONS)))
+            .isEqualTo(Verdict.APPLY);
         verifyNoInteractions(assignments);
     }
 
@@ -53,6 +54,33 @@ class StoredSubmissionGuardTest {
 
         assertThatCode(() -> guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
             .doesNotThrowAnyException();
+    }
+
+    /**
+     * The creator may change their own record only with edit there: with add alone the upload may only repeat it,
+     * which the caller enforces (E4127 for a changed copy). Edit "from users" counts as edit here, as deleting one's
+     * own record takes either delete permission; the phone's flag reads edit only, and no team holds "from users"
+     * alone.
+     */
+    @Test
+    void theCreatorWithoutEditMayOnlyRepeatTheRecord() {
+        stored(FORM, assignment("assignOwn01", OWN_TEAM));
+
+        assertThat(guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
+            .isEqualTo(Verdict.UNCHANGED_ONLY);
+        assertThat(guard.check(incoming(FORM, false), stored,
+            user(FormPermission.ADD_SUBMISSIONS, FormPermission.EDIT_SUBMISSIONS))).isEqualTo(Verdict.APPLY);
+        assertThat(guard.check(incoming(FORM, false), stored,
+            user(FormPermission.ADD_SUBMISSIONS, FormPermission.EDIT_SUBMISSIONS_FROM_USERS))).isEqualTo(Verdict.APPLY);
+    }
+
+    /** A delete keeps its own rule, the delete permission, with or without edit. */
+    @Test
+    void theCreatorsDeleteNeedsNoEdit() {
+        stored(FORM, assignment("assignOwn01", OWN_TEAM));
+
+        assertThat(guard.check(incoming(FORM, true), stored,
+            user(FormPermission.ADD_SUBMISSIONS, FormPermission.DELETE_SUBMISSIONS))).isEqualTo(Verdict.APPLY);
     }
 
     @Test
@@ -104,9 +132,9 @@ class StoredSubmissionGuardTest {
         assertThatThrownBy(() -> guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
             .isInstanceOf(IllegalQueryException.class)
             .extracting("errorCode").isEqualTo(ErrorCode.E4126);
-        assertThatCode(() -> guard.check(incoming(FORM, false), stored,
+        assertThat(guard.check(incoming(FORM, false), stored,
             user(FormPermission.ADD_SUBMISSIONS, FormPermission.EDIT_SUBMISSIONS_FROM_USERS)))
-            .doesNotThrowAnyException();
+            .isEqualTo(Verdict.APPLY);
     }
 
     @Test
@@ -135,8 +163,8 @@ class StoredSubmissionGuardTest {
     void theCreatorMatchesTheLoginWhateverItsCase() {
         stored(FORM, assignment("assignOwn01", OWN_TEAM), "WORKER");
 
-        assertThatCode(() -> guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
-            .doesNotThrowAnyException();
+        assertThat(guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
+            .as("their own record: no E4126").isEqualTo(Verdict.UNCHANGED_ONLY);
     }
 
     /**
@@ -177,8 +205,8 @@ class StoredSubmissionGuardTest {
         stored(FORM, assignment("assignOwn01", OWN_TEAM), "worker-before-the-rename");
         stored.setCreatedByUserId(WORKER_ID);
 
-        assertThatCode(() -> guard.check(incoming(FORM, false), stored, user(FormPermission.ADD_SUBMISSIONS)))
-            .doesNotThrowAnyException();
+        assertThat(guard.check(incoming(FORM, false), stored,
+            user(FormPermission.ADD_SUBMISSIONS, FormPermission.EDIT_SUBMISSIONS))).isEqualTo(Verdict.APPLY);
     }
 
     @Test
@@ -197,7 +225,8 @@ class StoredSubmissionGuardTest {
         when(administrator.isSuper()).thenReturn(true);
         stored(FORM, assignment("assignOth01", OTHER_TEAM));
 
-        assertThatCode(() -> guard.check(incoming(FORM, true), stored, administrator)).doesNotThrowAnyException();
+        assertThat(guard.check(incoming(FORM, true), stored, administrator)).isEqualTo(Verdict.APPLY);
+        assertThat(guard.check(incoming(FORM, false), stored, administrator)).isEqualTo(Verdict.APPLY);
         verifyNoInteractions(assignments);
     }
 

@@ -18,7 +18,7 @@ public record StoredState(String submissionId, long version, String documentText
                           String assignmentId, String status, boolean uploaderIsCreator) {
 
     /** What the conflict comparison reads of it, its document parsed exactly. */
-    ComparedState compared() {
+    public ComparedState compared() {
         return new ComparedState(ComparedState.parse(documentText), deleted, assignmentId, status);
     }
 }

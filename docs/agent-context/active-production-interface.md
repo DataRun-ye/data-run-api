@@ -329,6 +329,54 @@ permission there (E4125). A record another user made (its creator is the
 login that first sent it) needs `EDIT_SUBMISSIONS_FROM_USERS` to change
 (E4126) or `DELETE_SUBMISSIONS_FROM_USERS` to delete; no active team holds
 either (2026-11-20). Administrators are not checked.
+
+A record the user made needs `EDIT_SUBMISSIONS` there to change (not
+released: until then `ADD_SUBMISSIONS` let its creator replace it, and
+production saw 4 such changes, from old app versions). The guard also counts
+`EDIT_SUBMISSIONS_FROM_USERS`, as deleting one's own record takes either delete
+permission, while the phone's `canEditSubmissions` flag reads
+`EDIT_SUBMISSIONS` only; no team holds "from users" alone. Without edit, on
+both routes, live and practice, the upload may only repeat the record:
+- on the app's route, a copy's Reference refusals (E4117 to E4121) come
+  first, as today, so only a copy that would have been saved is refused for
+  its change; no entry is created;
+- a copy identical to the stored state (`ConflictComparison.sameState`: rows'
+  structure keys left out, numbers by value, with the deleted flag, the
+  assignment and the status; not the form version) is answered `updated` and,
+  live, writes nothing: no revision, no outbox row, no label refresh. A
+  practice copy goes on to be kept as practice;
+- a changed copy is refused for that item alone with E4127, "This record was
+  already received. Your change was not saved. Ask your supervisor to
+  correct it." (no uid). Nothing of it is stored: not the record, the journal,
+  `held_submission` or a conflict. A live copy onto a deleted record is a
+  change. The other items of the upload are answered by their own rules.
+
+So, for a creator without edit, a stale copy after a server correction no
+longer overwrites it, and a re-send onto a deleted record, onto another
+assignment or with a value the stored record lacks is refused; an unchanged
+re-send after a rename no longer refreshes the labels, and an app 5.x re-send
+no longer mints its rows' ids again. The A2 goldens' re-sends are made by team
+one, which holds edit on FORM_A, so they show what an applied change does;
+`ChangeWithoutEditIT` reruns those sequences (W1-06, W1-07, W1-16, W1-17,
+W3-03, W3-11, J-08, J-09, S5) by a user who may only add.
+
+A held release keeps its rule: a stored uid supersedes it. With conflict
+detection on (off in production), its answers before the checks, and its
+keep-aside of an access refusal after a move, come first, as for E4126; a
+changed copy it would keep aside after the checks is refused instead, so
+nothing of it is stored. Submission review's invariant I2
+(`docs/features/submission-review/spec.md`), written before this rule, keeps
+such a copy aside: the two are to be reconciled before detection is switched
+on. App 6.1.2 shows a
+failed item's text as the server sends it, code first ("E4127: This record
+..."), under "Sync Errors"; it translates codes only in a whole-request error
+body. App 6.2 adds its Arabic text. Every refused item is logged at WARN:
+`Submission <uid> (form <form uid>) from user <user id> on app <version>
+refused: <code>`, the version as the phone reported it in `X-App-Version`
+(`none` for apps before 6.1.0, API callers and releases). Rollback to 6.5.11
+needs no step: no schema or stored value changes, and while rolled back a
+creator's change applies again (`ChangeWithoutEditIT`).
+
 `DataSubmissionService` receives canonical submissions and a result summary,
 not a security principal; authorization must complete before persistence.
 

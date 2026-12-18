@@ -92,6 +92,9 @@ public enum ErrorCode {
     E4124("You may not change submission `{0}`: it is not in an assignment and form you may submit"),
     E4125("You may not delete submission `{0}`"),
     E4126("You may not change submission `{0}`: another user made it"),
+    // Installed apps show it as the server sends it (6.1.2 has no text of its own for it), so it is plain words for
+    // the person holding the phone, with no uid.
+    E4127("This record was already received. Your change was not saved. Ask your supervisor to correct it."),
 
     /* Users */
     E6201("User account not found"),

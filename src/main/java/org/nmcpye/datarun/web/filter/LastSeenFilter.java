@@ -118,8 +118,11 @@ public class LastSeenFilter extends OncePerRequestFilter {
         }
     }
 
-    /** The app version a phone reports (app 6.1.0+), if well formed. */
-    static String appVersion(HttpServletRequest request) {
+    /**
+     * The app version a phone reports (app 6.1.0+), if well formed: a shape that goes into a log line as it is, and
+     * that no login takes.
+     */
+    public static String appVersion(HttpServletRequest request) {
         String value = request.getHeader(APP_VERSION_HEADER);
         if (value == null) {
             return null;

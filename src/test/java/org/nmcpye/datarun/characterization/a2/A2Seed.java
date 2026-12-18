@@ -40,11 +40,18 @@ final class A2Seed {
     static final String FORM_R = "a2FormRefR1";
     static final String FORM_X = "a2FormXXXX1";
 
-    /** Team one: field1 and field2, add on FORM_A and FORM_R; FORM_X sits on its assignment without a grant. */
+    /**
+     * Team one: field1 and field2, add and edit on FORM_A, add on FORM_R; FORM_X sits on its assignment without a
+     * grant. Edit lets its users change their own FORM_A records, as the goldens' re-sends do: without it a changed
+     * copy is refused (E4127; team three's user, add only, in {@code ChangeWithoutEditIT}).
+     */
     static final String TEAM_ONE = "a2TeamOne01";
+    static final String TEAM_ONE_GRANTS = """
+        [{"form":"a2FormAAAA1","permissions":["ADD_SUBMISSIONS","EDIT_SUBMISSIONS"]},
+         {"form":"a2FormRefR1","permissions":["ADD_SUBMISSIONS"]}]""";
     /** Team two manages team one: add and edit-from-users on FORM_A. */
     static final String TEAM_TWO = "a2TeamTwo01";
-    /** Team three: field3, add on FORM_A and FORM_X. */
+    /** Team three: field3, add on FORM_A and FORM_X, and no edit. */
     static final String TEAM_THREE = "a2TeamThr01";
     /** Team four: field4, add on FORM_A. Its grant is revoked by one scenario, which restores it. */
     static final String TEAM_FOUR = "a2TeamFou01";
@@ -151,9 +158,7 @@ final class A2Seed {
         orgUnit(jdbc, "a2-ou-v4", VILLAGE_4, "A2V4", "a2 village 4", "a2-ou-district", districtPath + VILLAGE_4);
         orgUnit(jdbc, "a2-ou-v5", VILLAGE_5, "A2V5", VILLAGE_5_NAME, "a2-ou-district", districtPath + VILLAGE_5);
 
-        team(jdbc, "a2-team-one", TEAM_ONE, "A2T1", """
-            [{"form":"a2FormAAAA1","permissions":["ADD_SUBMISSIONS"]},
-             {"form":"a2FormRefR1","permissions":["ADD_SUBMISSIONS"]}]""");
+        team(jdbc, "a2-team-one", TEAM_ONE, "A2T1", TEAM_ONE_GRANTS);
         team(jdbc, "a2-team-two", TEAM_TWO, "A2T2", """
             [{"form":"a2FormAAAA1","permissions":["ADD_SUBMISSIONS","EDIT_SUBMISSIONS_FROM_USERS"]}]""");
         team(jdbc, "a2-team-three", TEAM_THREE, "A2T3", """

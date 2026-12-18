@@ -51,6 +51,8 @@ import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_2;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_A;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_R;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.TEAM_ONE;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.TEAM_ONE_GRANTS;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.HOUSE_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.HOUSE_V2;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.VILLAGE_5;
@@ -447,7 +449,8 @@ class ConflictDetectionIT extends A2GoldenSupport {
      * After an admin delete a changed copy would be kept aside, but the Reference checks come first, against the copy's
      * own assignment, so their refusals stand as today: an entry twice in a field (E4118) and an entry of another org
      * unit (E4119), for field1, whose base it is, and for an admin, who has none. A copy that passes them is kept aside
-     * and creates no entry.
+     * and creates no entry. Only a copy its uploader may make is kept aside: without edit, a creator's changed copy is
+     * refused (E4127), so team one holds edit on FORM_R for this test.
      */
     @Test
     void referenceRefusalsStandBeforeACopyIsKeptAside() throws Exception {
@@ -456,7 +459,17 @@ class ConflictDetectionIT extends A2GoldenSupport {
         assertThat(answer(upload(G3, FIELD_1, item(G3, uid, FORM_R, reference, ASSIGN_T1_V1,
             households(G3, uid, HOUSE_V1))))).isEqualTo(created(uid));
         assertThat(adminDelete(uid).getStatus()).isEqualTo(204);
+        teamOneGrants("""
+            [{"form":"a2FormAAAA1","permissions":["ADD_SUBMISSIONS","EDIT_SUBMISSIONS"]},
+             {"form":"a2FormRefR1","permissions":["ADD_SUBMISSIONS","EDIT_SUBMISSIONS"]}]""");
+        try {
+            referenceRefusalsStandForAKeptCopy(uid, reference);
+        } finally {
+            teamOneGrants(TEAM_ONE_GRANTS);
+        }
+    }
 
+    private void referenceRefusalsStandForAKeptCopy(String uid, String reference) throws Exception {
         for (String uploader : List.of(FIELD_1, ADMIN)) {
             assertThat(answer(upload(G3, uploader, item(G3, uid, FORM_R, reference, ASSIGN_T1_V1,
                 households(G3, uid, HOUSE_V1, HOUSE_V1)))))
@@ -478,6 +491,12 @@ class ConflictDetectionIT extends A2GoldenSupport {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM reference_entry WHERE uid = :uid",
             Map.of("uid", newHouse), Integer.class)).as("no entry until the copy is accepted").isZero();
         assertThat(revisions(uid)).containsExactly("0 CREATE UPLOAD", "1 DELETE ADMIN_DELETE");
+    }
+
+    private void teamOneGrants(String grants) {
+        inTransaction(() -> assertThat(jdbc.update(
+            "UPDATE team SET form_permissions = CAST(:grants AS jsonb) WHERE uid = :team",
+            Map.of("grants", grants, "team", TEAM_ONE))).isEqualTo(1));
     }
 
     // ---------------------------------------------------------------- after a move

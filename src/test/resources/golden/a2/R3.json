@@ -41,7 +41,7 @@
                   "assignment" : "a2AssignRen",
                   "canAddSubmissions" : true,
                   "canDeleteSubmissions" : false,
-                  "canEditSubmissions" : false,
+                  "canEditSubmissions" : true,
                   "form" : "a2FormAAAA1"
                 },
                 {
@@ -64,7 +64,7 @@
                   "assignment" : "a2AssignT1a",
                   "canAddSubmissions" : true,
                   "canDeleteSubmissions" : false,
-                  "canEditSubmissions" : false,
+                  "canEditSubmissions" : true,
                   "form" : "a2FormAAAA1"
                 },
                 {
@@ -87,7 +87,7 @@
                   "assignment" : "a2AssignT1b",
                   "canAddSubmissions" : true,
                   "canDeleteSubmissions" : false,
-                  "canEditSubmissions" : false,
+                  "canEditSubmissions" : true,
                   "form" : "a2FormAAAA1"
                 },
                 {
@@ -150,7 +150,7 @@
                   "assignment" : "a2AssignRen",
                   "canAddSubmissions" : true,
                   "canDeleteSubmissions" : false,
-                  "canEditSubmissions" : false,
+                  "canEditSubmissions" : true,
                   "form" : "a2FormAAAA1"
                 }
               ],
@@ -166,7 +166,7 @@
                   "assignment" : "a2AssignT1a",
                   "canAddSubmissions" : true,
                   "canDeleteSubmissions" : false,
-                  "canEditSubmissions" : false,
+                  "canEditSubmissions" : true,
                   "form" : "a2FormAAAA1"
                 }
               ],
@@ -182,7 +182,7 @@
                   "assignment" : "a2AssignT1b",
                   "canAddSubmissions" : true,
                   "canDeleteSubmissions" : false,
-                  "canEditSubmissions" : false,
+                  "canEditSubmissions" : true,
                   "form" : "a2FormAAAA1"
                 }
               ],

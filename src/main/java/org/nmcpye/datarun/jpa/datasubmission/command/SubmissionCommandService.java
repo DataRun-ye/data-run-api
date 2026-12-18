@@ -35,7 +35,7 @@ public class SubmissionCommandService {
      * when it comes before its campaign's go-live; either way the phone is told it was saved.
      */
     public EntitySaveSummaryVM upload(SubmissionCommand.Upload command) {
-        return uploads.save(command.items(), command.actor(), IntakeMode.LIVE);
+        return uploads.save(command.items(), command.actor(), IntakeMode.LIVE, command.appVersion());
     }
 
     /**
@@ -43,7 +43,7 @@ public class SubmissionCommandService {
      * back and the upload held as practice. The phone is told it was saved.
      */
     public EntitySaveSummaryVM uploadPractice(SubmissionCommand.PracticeUpload command) {
-        return uploads.save(command.items(), command.actor(), IntakeMode.PRACTICE);
+        return uploads.save(command.items(), command.actor(), IntakeMode.PRACTICE, command.appVersion());
     }
 
     /**
@@ -51,7 +51,7 @@ public class SubmissionCommandService {
      * (see {@link SubmissionUploads#saveLegacy}). Never held, and no Reference values are resolved.
      */
     public EntitySaveSummaryVM uploadLegacy(SubmissionCommand.LegacyUpload command) {
-        return uploads.saveLegacy(command.items(), command.actor());
+        return uploads.saveLegacy(command.items(), command.actor(), command.appVersion());
     }
 
     /** What an admin delete found. */
