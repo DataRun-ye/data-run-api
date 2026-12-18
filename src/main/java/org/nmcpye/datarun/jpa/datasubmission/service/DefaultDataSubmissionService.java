@@ -93,7 +93,7 @@ public class DefaultDataSubmissionService
         }
 
         Stored before = new Stored(stored.getLockVersion());
-        if (SubmissionChange.changes(stored, incoming)) {
+        if (SubmissionChange.saveWrites(stored, incoming)) {
             SubmissionChange.apply(stored, incoming, Instant.now());
             jpaAuditableObjectRepository.updateAllAndFlush(List.of(stored));
         }

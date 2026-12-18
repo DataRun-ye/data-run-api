@@ -277,7 +277,7 @@ public class SubmissionUploads {
                 if (checked.verdict() == Verdict.UNCHANGED_ONLY) {
                     // The legacy route checks no Reference value, and its checks minted the missing row ids: a copy
                     // whose save would change the record is refused for its change.
-                    if (SubmissionChange.changes(stored, submission)) {
+                    if (SubmissionChange.saveWrites(stored, submission)) {
                         throw new IllegalQueryException(ErrorCode.E4127);
                     }
                     return answeredUpdated(submission, summary);
@@ -338,7 +338,7 @@ public class SubmissionUploads {
         if (verdict == Verdict.UNCHANGED_ONLY && mode != IntakeMode.RELEASE) {
             // Asked of the copy as the save would receive it: its missing row ids minted first, in the save's order.
             generateMissingRepeatIds(submission, template);
-            boolean changes = SubmissionChange.changes(stored, submission);
+            boolean changes = SubmissionChange.saveWrites(stored, submission);
             if (changes || mode == IntakeMode.LIVE) {
                 // A copy the upload will not save: its Reference refusals stand, as today, and no entry is created,
                 // so only a copy that would have been saved is refused for its change.

@@ -12,7 +12,7 @@ import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The write side's answer to "would this copy change the stored record", which the save follows field by field
+ * The write side's answer to "would the save write?", which the save follows field by field
  * ({@link DefaultDataSubmissionServiceTest} pins the save itself). Here the answers a caller can rely on.
  */
 class SubmissionChangeTest {
@@ -21,7 +21,7 @@ class SubmissionChangeTest {
 
     @Test
     void anIdenticalCopyChangesNothing() {
-        assertThat(SubmissionChange.changes(stored(), copy())).isFalse();
+        assertThat(SubmissionChange.saveWrites(stored(), copy())).isFalse();
     }
 
     @Test
@@ -29,10 +29,10 @@ class SubmissionChangeTest {
         DataSubmission deleted = stored();
         deleted.setDeleted(true);
 
-        assertThat(SubmissionChange.changes(deleted, copy())).as("the same fields").isFalse();
+        assertThat(SubmissionChange.saveWrites(deleted, copy())).as("the same fields").isFalse();
         DataSubmission changed = copy();
         changed.setFormData(document("{\"main\": {\"name\": \"other\"}}"));
-        assertThat(SubmissionChange.changes(deleted, changed)).as("another document").isTrue();
+        assertThat(SubmissionChange.saveWrites(deleted, changed)).as("another document").isTrue();
     }
 
     @Test
@@ -41,10 +41,10 @@ class SubmissionChangeTest {
         delete.setDeleted(true);
         delete.setFormData(document("{\"main\": {\"name\": \"other\"}}"));
 
-        assertThat(SubmissionChange.changes(stored(), delete)).isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), delete)).isTrue();
         DataSubmission deleted = stored();
         deleted.setDeleted(true);
-        assertThat(SubmissionChange.changes(deleted, delete)).as("its values are ignored").isFalse();
+        assertThat(SubmissionChange.saveWrites(deleted, delete)).as("its values are ignored").isFalse();
     }
 
     @Test
@@ -58,10 +58,10 @@ class SubmissionChangeTest {
         DataSubmission otherTeamCode = copy();
         otherTeamCode.setTeamCode("TEAM-2");
 
-        assertThat(SubmissionChange.changes(stored(), moved)).as("the assignment").isTrue();
-        assertThat(SubmissionChange.changes(stored(), done)).as("the status").isTrue();
-        assertThat(SubmissionChange.changes(stored(), renamed)).as("the org unit's name").isTrue();
-        assertThat(SubmissionChange.changes(stored(), otherTeamCode)).as("the team's code").isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), moved)).as("the assignment").isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), done)).as("the status").isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), renamed)).as("the org unit's name").isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), otherTeamCode)).as("the team's code").isTrue();
     }
 
     /** The document is compared as stored: rows' ids and indexes, and a number's spelling, are what the save writes. */
@@ -77,9 +77,9 @@ class SubmissionChangeTest {
         otherKeyOrder.setFormData(document(
             "{\"main\": {\"rows\": [{\"item\": 3, \"_index\": 1, \"_id\": \"row1\"}], \"name\": \"first\"}}"));
 
-        assertThat(SubmissionChange.changes(stored(), reindexed)).as("a row's index").isTrue();
-        assertThat(SubmissionChange.changes(stored(), otherSpelling)).as("3.0 for 3").isTrue();
-        assertThat(SubmissionChange.changes(stored(), otherKeyOrder)).as("key order").isFalse();
+        assertThat(SubmissionChange.saveWrites(stored(), reindexed)).as("a row's index").isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), otherSpelling)).as("3.0 for 3").isTrue();
+        assertThat(SubmissionChange.saveWrites(stored(), otherKeyOrder)).as("key order").isFalse();
     }
 
     @Test
@@ -90,7 +90,7 @@ class SubmissionChangeTest {
         newerVersion.setCreatedByUserId("01JOTHER000000000000000001");
         newerVersion.setFinishedEntryTime(Instant.parse("2026-12-19T10:00:00Z"));
 
-        assertThat(SubmissionChange.changes(stored(), newerVersion)).isFalse();
+        assertThat(SubmissionChange.saveWrites(stored(), newerVersion)).isFalse();
     }
 
     @Test
@@ -103,7 +103,7 @@ class SubmissionChangeTest {
 
         SubmissionChange.apply(stored, changed, Instant.EPOCH);
 
-        assertThat(SubmissionChange.changes(stored, changed)).isFalse();
+        assertThat(SubmissionChange.saveWrites(stored, changed)).isFalse();
         assertThat(stored.getDeleted()).isFalse();
         assertThat(stored.getFormData()).isNotSameAs(changed.getFormData());
     }

@@ -6,10 +6,9 @@ import java.time.Instant;
 import java.util.Objects;
 
 /**
- * What saving a copy onto its stored submission changes: the write side's one answer to "would this copy change the
- * stored record". The save ({@link DefaultDataSubmissionService#upsert}) writes a stored submission only when
- * {@link #changes} says so, and then exactly what {@link #apply} sets, so the question and the write read the same
- * fields.
+ * What saving a copy onto its stored submission changes: the write side's answer to "would the save write?". The save
+ * ({@link DefaultDataSubmissionService#upsert}) writes a stored submission only when {@link #saveWrites} says so, and
+ * then exactly what {@link #apply} sets, so the question and the write read the same fields.
  * <ul>
  *   <li>A copy that deletes ({@code deleted=true}) changes a stored submission that is not deleted yet: it marks it
  *       deleted, with the time, and keeps its values. Onto a deleted submission it changes nothing.</li>
@@ -27,20 +26,20 @@ public final class SubmissionChange {
     }
 
     /**
-     * Whether saving the copy onto the stored submission changes it.
+     * Would the save write? Whether saving the copy onto the stored submission writes it.
      *
      * @param stored the stored submission with the copy's uid, as the save would write it
      * @param copy   the copy as the save would receive it: checked, its context copied from its assignment, and its
      *               missing row ids minted
      */
-    public static boolean changes(DataSubmission stored, DataSubmission copy) {
+    public static boolean saveWrites(DataSubmission stored, DataSubmission copy) {
         if (deletes(copy)) {
             return !Boolean.TRUE.equals(stored.getDeleted());
         }
         return !sameFields(stored, copy);
     }
 
-    /** Sets on the stored submission what saving the copy changes; call it only when {@link #changes} is true. */
+    /** Sets on the stored submission what saving the copy changes; call it only when {@link #saveWrites} is true. */
     static void apply(DataSubmission stored, DataSubmission copy, Instant now) {
         if (deletes(copy)) {
             stored.setDeleted(true);
