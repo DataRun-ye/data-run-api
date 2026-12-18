@@ -135,6 +135,8 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         + "Ask your supervisor to correct it.";
     private static final String HELD_ROUTE = "/api/v1/admin/heldSubmissions";
     private static final String FUTURE = "2099-01-01T00:00:00Z";
+    /** A second assignment of team three, in village 1, with FORM_A: the target of a move. */
+    private static final String MOVE_TARGET = "a2AssignT3m";
 
     @Test
     void aNewRecordIsCreatedAsBefore() throws Exception {
@@ -424,6 +426,42 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         assertThat(name(uid)).isEqualTo("first");
         assertThat(lockVersion(uid)).isEqualTo(1);
         assertThat(revisions(uid)).isEqualTo(2);
+    }
+
+    /**
+     * W1-08 by a creator without edit: the same data sent onto another assignment of the creator's own team, where they
+     * may add, would move the record: refused on both routes, and the record stays where it was. The second team-three
+     * assignment exists for this test only.
+     */
+    @Test
+    void aResendThatMovesTheRecordToAnotherAssignmentIsRefused() throws Exception {
+        String versioned = uid("cwe23");
+        String legacy = uid("cwe24");
+        upload(G3, FIELD_3, first(G3, versioned));
+        upload(G1, FIELD_3, first(G1, legacy));
+        inTransaction(() -> jdbc.update("""
+            INSERT INTO assignment (id, uid, team_id, activity_id, org_unit_id, forms, deleted, created_by)
+            VALUES ('a2-asg-move', :uid, 'a2-team-three', 'a2-activity', 'a2-ou-v1', CAST(:forms AS jsonb), false,
+                    'a2-seed')""", Map.of("uid", MOVE_TARGET, "forms", "[\"" + FORM_A + "\"]")));
+        try {
+            JsonNode versionedAnswer = upload(G3, FIELD_3, item(G3, versioned, FORM_A, version("FORM_A.v1"),
+                MOVE_TARGET, ordinary(G3, versioned, "first", "r1", "s1", 1)));
+            JsonNode legacyAnswer = upload(G1, FIELD_3, item(G1, legacy, FORM_A, version("FORM_A.v1"),
+                MOVE_TARGET, ordinary(G1, legacy, "first", "r1", "s1", 1)));
+
+            for (Map.Entry<String, JsonNode> sent : Map.of(versioned, versionedAnswer, legacy, legacyAnswer)
+                .entrySet()) {
+                String uid = sent.getKey();
+                assertThat(sent.getValue().path("failed").path(uid).asText()).as(uid).isEqualTo(REFUSAL);
+                assertThat(sent.getValue().path("updated").size()).as(uid).isZero();
+                assertThat(jdbc.queryForObject("SELECT assignment_uid FROM data_submission WHERE uid = :uid",
+                    Map.of("uid", uid), String.class)).as(uid).isEqualTo(ASSIGN_T3_V3);
+                assertThat(lockVersion(uid)).as(uid).isZero();
+                assertThat(revisions(uid)).as(uid).isEqualTo(1);
+            }
+        } finally {
+            inTransaction(() -> jdbc.update("DELETE FROM assignment WHERE uid = :uid", Map.of("uid", MOVE_TARGET)));
+        }
     }
 
     /**
