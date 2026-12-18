@@ -17,12 +17,12 @@ import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.AccessRefusal;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ComparedState;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictCheck;
-import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictComparison;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictDetection;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.PhoneCopy;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.StoredState;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.UploadRoute;
 import org.nmcpye.datarun.jpa.datasubmission.service.DataSubmissionService;
+import org.nmcpye.datarun.jpa.datasubmission.service.SubmissionChange;
 import org.nmcpye.datarun.jpa.datasubmission.validation.DomainValidationException;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard.Verdict;
@@ -77,9 +77,11 @@ import java.util.function.Function;
  *
  * <p>An upload of a stored record by its creator, who lacks the edit permission on it ({@link Verdict#UNCHANGED_ONLY}),
  * may only repeat the record, on either route, live or practice: once its checks pass, and on this route its Reference
- * checks too, a copy identical to the stored state ({@link ConflictComparison#sameState}) is answered {@code updated}
- * and, live, writes nothing; a changed copy is refused for that item alone (E4127), and nothing of it is stored. A held
- * release only ever creates its submission, so it keeps its own rule.</p>
+ * checks too, a copy whose save would change nothing ({@link SubmissionChange}, the save's own question, asked of the
+ * copy as the save would receive it) is answered {@code updated} and, live, writes nothing; a copy whose save would
+ * change the record is refused for that item alone (E4127), and nothing of it is stored. So such a creator is refused
+ * exactly where a holder of edit's same copy would make a revision. A held release only ever creates its submission, so
+ * it keeps its own rule.</p>
  *
  * <p>Conflict detection ({@link ConflictDetection}, behind its switch) reads each live upload item of a stored
  * submission right after the lock, before the upload checks and before any row id is minted: a copy that changes
@@ -282,8 +284,9 @@ public class SubmissionUploads {
                     return answeredUpdated(submission, summary);
                 }
                 if (checked.verdict() == Verdict.UNCHANGED_ONLY) {
-                    // The legacy route checks no Reference value: a changed copy is refused for its change.
-                    if (!repeatsStoredState(submission, checked.assignment(), stored, actor)) {
+                    // The legacy route checks no Reference value, and its checks minted the missing row ids: a copy
+                    // whose save would change the record is refused for its change.
+                    if (SubmissionChange.changes(stored, submission)) {
                         throw new IllegalQueryException(ErrorCode.E4127);
                     }
                     return answeredUpdated(submission, summary);
@@ -342,17 +345,19 @@ public class SubmissionUploads {
             return answeredUpdated(submission, summary);
         }
         if (verdict == Verdict.UNCHANGED_ONLY && mode != IntakeMode.RELEASE) {
-            boolean repeated = repeatsStoredState(submission, assignment, stored, actor);
-            if (!repeated || mode == IntakeMode.LIVE) {
+            // Asked of the copy as the save would receive it: its missing row ids minted first, in the save's order.
+            generateMissingRepeatIds(submission, template);
+            boolean changes = SubmissionChange.changes(stored, submission);
+            if (changes || mode == IntakeMode.LIVE) {
                 // A copy the upload will not save: its Reference refusals stand, as today, and no entry is created,
                 // so only a copy that would have been saved is refused for its change.
                 checkReferences(submission, assignment, template, request);
-                if (!repeated) {
+                if (changes) {
                     throw new IllegalQueryException(ErrorCode.E4127);
                 }
                 return answeredUpdated(submission, summary);
             }
-            // A practice copy that repeats the record goes on to be kept as practice, as any practice upload is.
+            // A practice copy that changes nothing goes on to be kept as practice, as any practice upload is.
         }
         ConflictCheck.Outcome outcome = conflict.afterChecks();
         if (outcome != ConflictCheck.Outcome.APPLY) {
@@ -431,21 +436,6 @@ public class SubmissionUploads {
             storedAssignmentId,
             stored.getStatus() == null ? null : stored.getStatus().name(),
             StoredSubmissionGuard.madeBy(stored, actor.access()));
-    }
-
-    /**
-     * Whether a copy of a stored record from its creator, who lacks the edit permission on it
-     * ({@link Verdict#UNCHANGED_ONLY}), repeats the stored state as the conflict comparison reads it
-     * ({@link ConflictComparison#sameState}: rows' structure keys left out, numbers by value, with the deleted flag,
-     * the assignment and the status). A copy that does not is refused for that item alone (E4127), and nothing of it
-     * is stored.
-     *
-     * @param assignment the assignment the copy names, as the upload resolved it
-     */
-    private boolean repeatsStoredState(DataSubmission copy, Assignment assignment, DataSubmission stored,
-                                       SubmissionActor actor) {
-        return ConflictComparison.sameState(copyState(copy, assignment.getId()),
-            storedState(stored, copy, assignment.getId(), actor).compared());
     }
 
     /** The id of the assignment a phone's uid names, or null when it names none. */

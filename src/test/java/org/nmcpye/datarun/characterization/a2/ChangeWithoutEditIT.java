@@ -75,9 +75,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * An upload of a stored record by its creator, who lacks {@code edit} on it, through the production filter chain with
- * real tokens: a copy identical to the stored state is answered {@code updated} and writes nothing; a changed copy is
- * refused for that item (E4127), and nothing of it is stored: not the record, not the journal, not the held-upload
- * store. A new record, a holder of {@code edit}, an administrator and another user's record (E4126) keep their rules.
+ * real tokens: a copy whose save would change nothing ({@code SubmissionChange}) is answered {@code updated} and writes
+ * nothing; a copy whose save would change the record is refused for that item (E4127), and nothing of it is stored: not
+ * the record, not the journal, not the held-upload store. So the creator is refused exactly where a holder of edit's
+ * same copy would make a revision. A new record, a holder of {@code edit}, an administrator and another user's record (E4126) keep their rules.
  * Both upload routes behave the same. Team three (field3) holds only {@code ADD_SUBMISSIONS}; team five (the deleter)
  * holds add, edit and delete. Not a golden: it reuses the A2 seed, and reruns the goldens' re-sends, which team one
  * makes with edit, by a creator who may only add.
@@ -164,12 +165,9 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         assertThat(heldRows(uid)).isZero();
     }
 
-    /**
-     * Identical is the conflict comparison's: rows' structure keys are left out, so a copy that differs only in its
-     * rows' metadata changes nothing and writes nothing, where the save would have rewritten the rows.
-     */
+    /** A copy that differs only in its rows' metadata would rewrite the stored rows, as the save does: refused. */
     @Test
-    void aCopyThatDiffersOnlyInItsRowsMetadataIsIdentical() throws Exception {
+    void aCopyThatDiffersOnlyInItsRowsMetadataIsAChange() throws Exception {
         String uid = uid("cwe03");
         upload(G3, FIELD_3, first(G3, uid));
         String document = document(uid);
@@ -178,7 +176,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
 
         JsonNode answer = upload(G3, FIELD_3, renumbered);
 
-        assertThat(answer.path("updated")).extracting(JsonNode::asText).containsExactly(uid);
+        assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
         assertThat(lockVersion(uid)).isZero();
         assertThat(document(uid)).isEqualTo(document);
     }
@@ -390,20 +388,40 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         assertThat(revisions(uid)).isEqualTo(2);
     }
 
-    /** W1-16, W3-12, J-08: a live copy of a record an admin deleted differs from its state: refused, still deleted. */
+    /**
+     * W1-16's last step, J-08: the save never undeletes, so the same copy sent onto a record an admin deleted changes
+     * nothing. It is answered as 6.5.11 answered it, {@code updated}, and nothing is written: still deleted.
+     */
     @Test
-    void aResendOntoADeletedRecordIsRefused() throws Exception {
+    void aResendOntoADeletedRecordIsAnsweredUpdatedAndWritesNothing() throws Exception {
         String uid = uid("cwe17");
         upload(G3, FIELD_3, first(G3, uid));
-        MockHttpServletResponse deleted = mvc.perform(delete("/api/v1/dataSubmission/" + uid)
-            .header("Authorization", "Bearer " + A2Tokens.token(jwtKey, ADMIN))).andReturn().getResponse();
-        assertThat(deleted.getStatus()).isEqualTo(204);
+        deleteAsAdmin(uid);
+        String document = document(uid);
 
         JsonNode answer = upload(G3, FIELD_3, first(G3, uid));
 
+        assertThat(answer.path("updated")).extracting(JsonNode::asText).containsExactly(uid);
+        assertThat(answer.path("failed").size()).isZero();
+        assertThat(deleted(uid)).isTrue();
+        assertThat(document(uid)).isEqualTo(document);
+        assertThat(lockVersion(uid)).as("the delete's version").isEqualTo(1);
+        assertThat(revisions(uid)).isEqualTo(2);
+        assertThat(outboxRows(uid)).isEqualTo(2);
+    }
+
+    /** W1-16, W3-12: a changed copy onto a deleted record would replace its values, as the save does: refused. */
+    @Test
+    void aChangedCopyOntoADeletedRecordIsRefused() throws Exception {
+        String uid = uid("cwe22");
+        upload(G3, FIELD_3, first(G3, uid));
+        deleteAsAdmin(uid);
+
+        JsonNode answer = upload(G3, FIELD_3, changed(G3, uid, "second"));
+
         assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
-        assertThat(jdbc.queryForObject("SELECT deleted FROM data_submission WHERE uid = :uid", Map.of("uid", uid),
-            Boolean.class)).isTrue();
+        assertThat(deleted(uid)).isTrue();
+        assertThat(name(uid)).isEqualTo("first");
         assertThat(lockVersion(uid)).isEqualTo(1);
         assertThat(revisions(uid)).isEqualTo(2);
     }
@@ -432,9 +450,12 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
             Map.of("uid", uid), String.class)).isEqualTo(version("FORM_A.v1"));
     }
 
-    /** W1-06, J-09: an unchanged re-send after the village was renamed writes nothing: the labels stay as stored. */
+    /**
+     * W1-06, J-09: after the village was renamed, the save of an unchanged re-send would refresh the stored labels, as it
+     * does for a holder of edit: that is a change, refused, and the labels stay as stored.
+     */
     @Test
-    void anUnchangedResendAfterARenameWritesNothing() throws Exception {
+    void anUnchangedResendAfterARenameIsRefusedAndTheLabelsStay() throws Exception {
         String uid = uid("cwe19");
         upload(G3, FIELD_3, first(G3, uid));
         try {
@@ -443,7 +464,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
 
             JsonNode answer = upload(G3, FIELD_3, first(G3, uid));
 
-            assertThat(answer.path("updated")).extracting(JsonNode::asText).containsExactly(uid);
+            assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
             assertThat(lockVersion(uid)).isZero();
             assertThat(jdbc.queryForObject("SELECT org_unit_name FROM data_submission WHERE uid = :uid",
                 Map.of("uid", uid), String.class)).isEqualTo("a2 village 3");
@@ -453,9 +474,12 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         }
     }
 
-    /** W3-03: an app 5.x re-send, its rows without ids, is identical: the stored row ids stay, none minted again. */
+    /**
+     * W3-03: an app 5.x re-send sends its rows without ids, so its save would mint new ones and rewrite the rows, as it
+     * does for a holder of edit: a change, refused; the row ids minted at creation stay.
+     */
     @Test
-    void anAppFiveResendWithoutRowIdsIsIdenticalAndKeepsTheStoredRowIds() throws Exception {
+    void anAppFiveResendWithoutRowIdsIsRefusedAndTheStoredRowIdsStay() throws Exception {
         String uid = uid("cwe20");
         Item g0 = item(G0, uid, FORM_A, version("FORM_A.v1"), ASSIGN_T3_V3, ordinary(G0, uid, "first", "r1", "s1", 1));
         upload(G0, FIELD_3, g0);
@@ -463,7 +487,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
 
         JsonNode answer = upload(G0, FIELD_3, g0);
 
-        assertThat(answer.path("updated")).extracting(JsonNode::asText).containsExactly(uid);
+        assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
         assertThat(document(uid)).as("the row ids minted at creation").isEqualTo(document);
         assertThat(lockVersion(uid)).isZero();
     }
@@ -543,6 +567,17 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         return json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private void deleteAsAdmin(String uid) throws Exception {
+        MockHttpServletResponse deleted = mvc.perform(delete("/api/v1/dataSubmission/" + uid)
+            .header("Authorization", "Bearer " + A2Tokens.token(jwtKey, ADMIN))).andReturn().getResponse();
+        assertThat(deleted.getStatus()).isEqualTo(204);
+    }
+
+    private Boolean deleted(String uid) {
+        return jdbc.queryForObject("SELECT deleted FROM data_submission WHERE uid = :uid", Map.of("uid", uid),
+            Boolean.class);
     }
 
     private Long lockVersion(String uid) {

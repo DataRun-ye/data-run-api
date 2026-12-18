@@ -875,18 +875,18 @@ class SubmissionUploadsTest {
         + "Ask your supervisor to correct it.";
 
     /**
-     * A creator without edit ({@link Verdict#UNCHANGED_ONLY}) may only repeat the record: a copy identical to the
-     * stored state as the conflict comparison reads it (numbers by value) is answered updated and writes nothing; a
-     * changed one is refused for that item alone (E4127), and nothing of it is saved or held. The refusal's log line
-     * names the submission, its form, the user's id and the app version, never a value.
+     * A creator without edit ({@link Verdict#UNCHANGED_ONLY}) may only repeat the record: a copy whose save would
+     * change nothing (the save's own question) is answered updated and writes nothing; one whose save would change the
+     * record is refused for that item alone (E4127), and nothing of it is saved or held. The refusal's log line names
+     * the submission, its form, the user's id and the app version, never a value.
      */
     @Test
-    void aCreatorWithoutEditIsAnsweredForAnIdenticalCopyAndRefusedForAChangedOne() {
+    void aCreatorWithoutEditIsAnsweredForAnUnchangedCopyAndRefusedForAChangedOne() {
         withoutEdit();
         DataSubmissionUploadV1Dto same = stubbedRequest("firstSub01");
         DataSubmissionUploadV1Dto changed = stubbedRequest("secondSub1");
         changed.setForm("formUid0001");
-        stored("firstSub01", "{\"a2_name\": \"first\", \"count\": 2.0}");
+        stored("firstSub01", "{\"a2_name\": \"first\", \"count\": 2}");
         stored("secondSub1", "{\"a2_name\": \"first\", \"count\": 2}");
         entity("firstSub01").setFormData(document("{\"a2_name\": \"first\", \"count\": 2}"));
         entity("secondSub1").setFormData(document("{\"a2_name\": \"Household of Amina Saleh\", \"count\": 2}"));
@@ -995,12 +995,22 @@ class SubmissionUploadsTest {
         when(storedSubmissionGuard.check(any(), any(), any())).thenReturn(Verdict.UNCHANGED_ONLY);
     }
 
-    /** The stored submission with that uid, under the submission lock, its document as the database prints it. */
-    private void stored(String uid, String documentText) {
+    /**
+     * The stored submission with that uid, under the submission lock, as an earlier save of a copy on the test
+     * assignment left it: the assignment's context copied, and that document.
+     */
+    private void stored(String uid, String document) {
         DataSubmission stored = submission(uid);
         stored.setId("stored-" + uid);
+        stored.setVersion(1);
+        stored.setTeam("team0000001");
+        stored.setTeamCode("TEAM-1");
+        stored.setOrgUnit("orgUnit0001");
+        stored.setOrgUnitCode("OU-1");
+        stored.setOrgUnitName("Org unit 1");
+        stored.setActivity("activity001");
+        stored.setFormData(document(document));
         when(submissionLock.take(uid)).thenReturn(stored);
-        when(submissionLock.documentText("stored-" + uid)).thenReturn(documentText);
     }
 
     private static com.fasterxml.jackson.databind.JsonNode document(String text) {

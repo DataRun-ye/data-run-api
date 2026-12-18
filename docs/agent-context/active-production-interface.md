@@ -351,22 +351,27 @@ both routes, live and practice, the upload may only repeat the record:
 - on the app's route, a copy's Reference refusals (E4117 to E4121) come
   first, as today, so only a copy that would have been saved is refused for
   its change; no entry is created;
-- a copy identical to the stored state (`ConflictComparison.sameState`: rows'
-  structure keys left out, numbers by value, with the deleted flag, the
-  assignment and the status; not the form version) is answered `updated` and,
-  live, writes nothing: no revision, no outbox row, no label refresh. A
-  practice copy goes on to be kept as practice;
-- a changed copy is refused for that item alone with E4127, "This record was
-  already received. Your change was not saved. Ask your supervisor to
-  correct it." (no uid). Nothing of it is stored: not the record, the journal,
-  `held_submission` or a conflict. A live copy onto a deleted record is a
-  change. The other items of the upload are answered by their own rules.
+- a copy whose save would change nothing is answered `updated` and, live,
+  writes nothing: no revision, no outbox row. The question is the save's own
+  (`SubmissionChange`), asked of the copy as the save would receive it, its
+  context copied from its assignment and its missing row ids minted: the
+  document as stored (every key, rows' ids and indexes, a number's spelling),
+  the assignment, the status and the labels; not the form version. A practice
+  copy goes on to be kept as practice;
+- a copy whose save would change the record is refused for that item alone
+  with E4127, "This record was already received. Your change was not saved.
+  Ask your supervisor to correct it." (no uid). Nothing of it is stored: not
+  the record, the journal, `held_submission` or a conflict. The other items of
+  the upload are answered by their own rules.
 
-So, for a creator without edit, a stale copy after a server correction no
-longer overwrites it, and a re-send onto a deleted record, onto another
-assignment or with a value the stored record lacks is refused; an unchanged
-re-send after a rename no longer refreshes the labels, and an app 5.x re-send
-no longer mints its rows' ids again. The A2 goldens' re-sends are made by team
+So a creator without edit is refused exactly where a holder of edit's same
+copy makes a revision. The save never undeletes: the same copy sent onto a
+record deleted on the server changes nothing, and is answered `updated`, as
+6.5.11 answered it. A stale copy after a server correction no longer
+overwrites it, and a re-send onto another assignment, with a value the stored
+record lacks, after a rename (the save would refresh the labels), with its
+rows' metadata changed, or from app 5.x (its rows carry no ids, so the save
+would mint new ones) is refused. The A2 goldens' re-sends are made by team
 one, which holds edit on FORM_A, so they show what an applied change does;
 `ChangeWithoutEditIT` reruns those sequences (W1-06, W1-07, W1-16, W1-17,
 W3-03, W3-11, J-08, J-09, S5) by a user who may only add.
