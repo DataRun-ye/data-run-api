@@ -53,42 +53,17 @@ public class DefaultDataSubmissionService
         this.journal = journal;
     }
 
-    /** A stored submission's version and deleted state as loaded, before this write changed anything. */
-    private record Stored(Long version, boolean deleted) {
-    }
-
-    private boolean mutableFieldsMatch(DataSubmission existingEntity, DataSubmission incomingEntity) {
-        return Objects.equals(existingEntity.getFormData(), incomingEntity.getFormData())
-            && Objects.equals(existingEntity.getActivity(), incomingEntity.getActivity())
-            && Objects.equals(existingEntity.getAssignment(), incomingEntity.getAssignment())
-            && Objects.equals(existingEntity.getTeam(), incomingEntity.getTeam())
-            && Objects.equals(existingEntity.getOrgUnit(), incomingEntity.getOrgUnit())
-            && Objects.equals(existingEntity.getStatus(), incomingEntity.getStatus())
-            && Objects.equals(existingEntity.getOrgUnitCode(), incomingEntity.getOrgUnitCode())
-            && Objects.equals(existingEntity.getOrgUnitName(), incomingEntity.getOrgUnitName())
-            && Objects.equals(existingEntity.getTeamCode(), incomingEntity.getTeamCode());
-    }
-
-    private void updateMutableFields(DataSubmission existingEntity, DataSubmission incomingEntity) {
-        existingEntity.setFormData(incomingEntity.getFormData() == null
-            ? null
-            : incomingEntity.getFormData().deepCopy());
-        existingEntity.setActivity(incomingEntity.getActivity());
-        existingEntity.setAssignment(incomingEntity.getAssignment());
-        existingEntity.setTeam(incomingEntity.getTeam());
-        existingEntity.setOrgUnit(incomingEntity.getOrgUnit());
-        existingEntity.setStatus(incomingEntity.getStatus());
-        existingEntity.setOrgUnitCode(incomingEntity.getOrgUnitCode());
-        existingEntity.setOrgUnitName(incomingEntity.getOrgUnitName());
-        existingEntity.setTeamCode(incomingEntity.getTeamCode());
+    /** A stored submission's version as loaded, before this write changed anything. */
+    private record Stored(Long version) {
     }
 
     /**
      * A new submission is persisted at version 0, credited to the uploader its revision names
      * ({@link RevisionContext#uploaderUserId()}): the phone's user, or for a held release the original uploader. A
-     * stored one, which the caller holds under the submission lock, is updated in place: a first {@code deleted=true}
-     * marks it deleted and keeps its values; any other copy whose persisted fields differ replaces them; anything else
-     * writes nothing. The flush raises the version of a change, and that change is recorded.
+     * stored one, which the caller holds under the submission lock, is updated in place when the copy changes it
+     * ({@link SubmissionChange}): a first {@code deleted=true} marks it deleted and keeps its values; any other copy
+     * whose persisted fields differ replaces them; anything else writes nothing. The flush raises the version of a
+     * change, and that change is recorded.
      */
     @Transactional
     @Override
@@ -117,15 +92,9 @@ public class DefaultDataSubmissionService
             return;
         }
 
-        Stored before = new Stored(stored.getLockVersion(), Boolean.TRUE.equals(stored.getDeleted()));
-        if (Boolean.TRUE.equals(incoming.getDeleted())) {
-            if (!before.deleted()) {
-                stored.setDeleted(true);
-                stored.setDeletedAt(Instant.now());
-                jpaAuditableObjectRepository.updateAllAndFlush(List.of(stored));
-            }
-        } else if (!mutableFieldsMatch(stored, incoming)) {
-            updateMutableFields(stored, incoming);
+        Stored before = new Stored(stored.getLockVersion());
+        if (SubmissionChange.changes(stored, incoming)) {
+            SubmissionChange.apply(stored, incoming, Instant.now());
             jpaAuditableObjectRepository.updateAllAndFlush(List.of(stored));
         }
         if (!Objects.equals(before.version(), stored.getLockVersion())) {
@@ -168,7 +137,7 @@ public class DefaultDataSubmissionService
     @Override
     public void softDelete(DataSubmission submission, RevisionContext revision) {
         Objects.requireNonNull(revision, "revision");
-        Stored before = new Stored(submission.getLockVersion(), Boolean.TRUE.equals(submission.getDeleted()));
+        Stored before = new Stored(submission.getLockVersion());
         submission.setDeleted(Boolean.TRUE);
         submission.setDeletedAt(Instant.now());
         jpaAuditableObjectRepository.flush();
