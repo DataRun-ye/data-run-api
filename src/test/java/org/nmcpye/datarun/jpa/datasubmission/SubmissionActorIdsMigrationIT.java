@@ -47,11 +47,14 @@ class SubmissionActorIdsMigrationIT {
     /** The first actor-id changeset: the first phase stops just before it. */
     static final String FIRST = "20261201-01-submission-created-by-user-id";
     static final String HELD = "20261201-02-held-submission-user-ids";
-    /** The columns the changesets add, left out when tables are compared; the journal's are release E's expand. */
+    /**
+     * The columns the changesets add, left out when tables are compared; the journal's are release E's expand and the
+     * position (20261218-01).
+     */
     private static final Map<String, List<String>> NEW_COLUMNS = Map.of(
         "public.data_submission", List.of("created_by_user_id"),
         "public.held_submission", List.of("submitted_by_user_id", "decided_by_user_id"),
-        "journal.submission_revision", List.of("item_type", "payload_schema", "payload", "detail"));
+        "journal.submission_revision", List.of("item_type", "payload_schema", "payload", "detail", "position"));
     /**
      * Not compared: Liquibase's own tables, and the gap repair's watermark, which that changeset moved to the newest
      * outbox row at every start until release E removed it.
@@ -251,7 +254,8 @@ class SubmissionActorIdsMigrationIT {
             .containsExactly(
                 "journal.submission_revision submission_revision_append_only",
                 "journal.submission_revision submission_revision_no_gap",
-                "journal.submission_revision submission_revision_no_truncate");
+                "journal.submission_revision submission_revision_no_truncate",
+                "journal.submission_revision submission_revision_position");
         assertThat(count("SELECT count(*) FROM pg_rules WHERE schemaname NOT IN ('pg_catalog')", Map.of())).isZero();
         assertThat(count("SELECT count(*) FROM pg_event_trigger", Map.of())).isZero();
     }

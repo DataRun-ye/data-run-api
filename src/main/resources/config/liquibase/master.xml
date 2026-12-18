@@ -127,6 +127,7 @@
     <include file="/config/liquibase/changelog/feed/20261127-feed-contract-revision.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/data_submission/20261206-submission-revision-assignment-index.xml" relativeToChangelogFile="false"/>
     <include file="/config/liquibase/changelog/data_submission/20261207-submission-revision-items.xml" relativeToChangelogFile="false"/>
+    <include file="/config/liquibase/changelog/data_submission/20261218-submission-revision-position.xml" relativeToChangelogFile="false"/>
 
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
 </databaseChangeLog>

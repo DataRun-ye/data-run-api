@@ -479,6 +479,25 @@ is derived in the journal from the accepted state before the change, and the com
 command handler's `RevisionContext`, which keeps the rule of which command names whom; the item equals 6.5.10's for
 the same change (`JournalParityIT`).
 
+Every item carries `position` (changeset `20261218-01`, not released): a
+number increasing in the order items are saved, unique and indexed
+(`ux_submission_revision_position`). `recorded_at` is the writer's
+transaction start, so a transaction that started earlier can commit later,
+after a reader going by time has passed it; a reader taking every item after
+the last position it saw misses none. The trigger `submission_revision_position`
+(BEFORE INSERT, after `submission_revision_no_gap`) gives it to every insert,
+whoever inserts, 6.5.11's image after a rollback included, and replaces one an
+insert names: it takes a transaction-scoped advisory lock (key "jrnl", then 1)
+held until the transaction ends, then draws `journal.submission_revision_position_seq`
+(CACHE 1). Writers of the journal therefore commit one after another from
+their item's insert to their end (the outbox row and the commit); each upload
+item's `lock_timeout` (5 s) bounds the wait. A rolled-back item leaves a gap.
+Items stored before the changeset are numbered by `(recorded_at, submission_id,
+version)`; the changeset narrows the append-only guard for that one UPDATE,
+inside its own transaction under the table's ACCESS EXCLUSIVE lock, and puts
+it back as it was (`SubmissionRevisionPositionMigrationIT`). No reader uses the
+position yet; the web corrections importer is to.
+
 A revision holds `kind` (`BASELINE`, `CREATE`, `UPDATE`, `DELETE`),
 `command`, `previous_version`, exactly one of `actor_user_id` (an
 `app_user.id`) and `actor_system` (`MIGRATION`), `on_behalf_of_user_id`,

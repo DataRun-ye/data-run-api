@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd"
+    objectQuotingStrategy="QUOTE_ONLY_RESERVED_WORDS">
+
+    <!-- How long the changeset may wait for a lock; a Liquibase parameter of the same name overrides it. -->
+    <property name="submissionRevisionPositionLockTimeout" value="30s"/>
+    <!-- Set, change or remove that override only for the start that runs the changeset: Liquibase expands the
+         parameter into the SQL before it computes the checksum (release-boundary.md, Release). -->
+
+    <!--
+      The journal's position: a number on every item, increasing in the order items are saved, so that a reader taking
+      "every item after position N" never misses one. recorded_at is not that order: it is the writer's transaction
+      start, and a transaction that started earlier can commit later, after a reader going by time has passed it.
+
+      - position: bigint, NOT NULL, unique (ux_submission_revision_position, whose index serves "after N").
+      - Every insert gets it from the trigger submission_revision_position, BEFORE INSERT, whoever inserts: this
+        release's writer and the rollback image's, 6.5.11, whose insert names its columns and not this one
+        (RowChangeRecorder.java COPY_THE_ROW at v6.5.11). A position an insert names is replaced. The trigger first
+        takes a transaction-scoped advisory lock (key "jrnl" in ASCII, then 1: 7670314525500899329), held until the
+        transaction commits or rolls back, then draws the next value of journal.submission_revision_position_seq
+        (CACHE 1, so every session draws from the one counter). A transaction that saves an item waits at its insert
+        until the one holding the lock ends, so items become visible in position order: once a reader sees position N,
+        no item at or below N becomes visible later. A rolled-back item leaves a gap, never reused.
+      - Triggers fire in name order: submission_revision_no_gap first, so an item it refuses takes no lock.
+      - The wait: a transaction holds the lock from its item's insert to its end (the outbox row and the commit). A
+        writer queued behind it waits that long; each upload item's lock_timeout bounds the wait (5 s), past which the
+        item fails and the phone sends it again.
+      - Items stored before this changeset are numbered by (recorded_at, submission_id, version), from 1. The journal
+        is append-only, and its guard refuses every UPDATE: for this one, its function (20261124-c05) lets through
+        an UPDATE that only fills a missing position, and is put back as it was right after. Both happen in this
+        changeset's transaction, which holds the table's ACCESS EXCLUSIVE lock from the column's addition on, so no
+        other session ever sees the narrowed guard, and nothing switches it off. The sequence then continues after the
+        highest position.
+
+      Runs at startup, before the application serves and with the previous one stopped; lock_timeout makes the deploy
+      fail visibly instead of waiting behind a writer. The backfill rewrites every item once (staging held 69,962 on
+      2026-12-06), then NOT NULL and the unique key each read the table once.
+
+      Rollback to 6.5.11 needs no database change: the trigger numbers its items.
+
+      Liquibase rollback drops the trigger, its function, the unique key, the column and the sequence. No reader
+      depends on the position yet; once one does, roll back only with it.
+    -->
+    <changeSet id="20261218-01-submission-revision-position" author="datarun">
+        <sql>SET LOCAL lock_timeout = '${submissionRevisionPositionLockTimeout}'</sql>
+        <sql>
+            CREATE SEQUENCE journal.submission_revision_position_seq AS bigint START WITH 1 INCREMENT BY 1 NO CYCLE CACHE 1
+        </sql>
+        <sql>ALTER TABLE journal.submission_revision ADD COLUMN position bigint</sql>
+
+        <!-- The guard, narrowed for the backfill only: an UPDATE that only fills a missing position. -->
+        <sql splitStatements="false"><![CDATA[
+            CREATE OR REPLACE FUNCTION journal.submission_revision_refuse_change()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            DECLARE
+                filled journal.submission_revision;
+            BEGIN
+                IF TG_OP = 'UPDATE' THEN
+                    IF OLD.position IS NULL AND NEW.position IS NOT NULL THEN
+                        filled := NEW;
+                        filled.position := NULL;
+                        IF filled IS NOT DISTINCT FROM OLD THEN
+                            RETURN NEW;
+                        END IF;
+                    END IF;
+                END IF;
+                RAISE EXCEPTION 'journal.submission_revision is append-only: % refused', TG_OP
+                    USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'submission_revision_append_only';
+            END
+            $$
+        ]]></sql>
+        <sql>
+            UPDATE journal.submission_revision r
+            SET position = o.position
+            FROM (SELECT submission_id, version,
+                         row_number() OVER (ORDER BY recorded_at, submission_id, version) AS position
+                  FROM journal.submission_revision) o
+            WHERE r.submission_id = o.submission_id AND r.version = o.version
+        </sql>
+        <!-- The guard as 20261124-c05 made it. -->
+        <sql splitStatements="false"><![CDATA[
+            CREATE OR REPLACE FUNCTION journal.submission_revision_refuse_change()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                RAISE EXCEPTION 'journal.submission_revision is append-only: % refused', TG_OP
+                    USING ERRCODE = 'integrity_constraint_violation', CONSTRAINT = 'submission_revision_append_only';
+            END
+            $$
+        ]]></sql>
+
+        <sql>
+            SELECT setval('journal.submission_revision_position_seq', coalesce(max(position), 0) + 1, false)
+            FROM journal.submission_revision
+        </sql>
+        <sql>ALTER TABLE journal.submission_revision ALTER COLUMN position SET NOT NULL</sql>
+        <sql>
+            ALTER TABLE journal.submission_revision
+                ADD CONSTRAINT ux_submission_revision_position UNIQUE (position)
+        </sql>
+        <sql splitStatements="false"><![CDATA[
+            CREATE OR REPLACE FUNCTION journal.submission_revision_take_position()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $$
+            BEGIN
+                PERFORM pg_advisory_xact_lock(7670314525500899329);
+                NEW.position := nextval('journal.submission_revision_position_seq');
+                RETURN NEW;
+            END
+            $$
+        ]]></sql>
+        <sql>
+            CREATE TRIGGER submission_revision_position
+                BEFORE INSERT ON journal.submission_revision
+                FOR EACH ROW EXECUTE FUNCTION journal.submission_revision_take_position()
+        </sql>
+        <sql>
+            COMMENT ON COLUMN journal.submission_revision.position IS 'The order items were saved in: given at insert under a lock held until the transaction ends, so items become visible in position order and a reader taking every item after N misses none. Items before 20261218-01 are numbered by (recorded_at, submission_id, version).'
+        </sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '${submissionRevisionPositionLockTimeout}'</sql>
+            <sql>DROP TRIGGER IF EXISTS submission_revision_position ON journal.submission_revision</sql>
+            <sql>DROP FUNCTION IF EXISTS journal.submission_revision_take_position()</sql>
+            <sql>ALTER TABLE journal.submission_revision DROP CONSTRAINT IF EXISTS ux_submission_revision_position</sql>
+            <sql>ALTER TABLE journal.submission_revision DROP COLUMN IF EXISTS position</sql>
+            <sql>DROP SEQUENCE IF EXISTS journal.submission_revision_position_seq</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

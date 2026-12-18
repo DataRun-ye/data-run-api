@@ -431,9 +431,12 @@ class SubmissionRevisionMigrationIT {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> rollback(sinceStepC))
             .hasStackTraceContaining("never roll it back");
 
-        assertThat(count("""
-            SELECT count(*) FROM pg_trigger WHERE tgrelid = 'journal.submission_revision'::regclass AND NOT tgisinternal"""))
-            .as("the append-only, truncate and no-gap triggers").isEqualTo(3);
+        assertThat(db.queryForList("""
+            SELECT tgname FROM pg_trigger WHERE tgrelid = 'journal.submission_revision'::regclass AND NOT tgisinternal
+            ORDER BY tgname""", String.class))
+            .as("the append-only, no-gap and truncate triggers, and the position's (20261218-01)")
+            .containsExactly("submission_revision_append_only", "submission_revision_no_gap",
+                "submission_revision_no_truncate", "submission_revision_position");
         assertThat(count("SELECT count(*) FROM pg_constraint WHERE conname = 'fk_outbox_submission_revision'"))
             .as("the outbox's key").isEqualTo(1);
         assertThat(count("SELECT count(*) FROM journal.submission_revision")).isEqualTo(revisions);

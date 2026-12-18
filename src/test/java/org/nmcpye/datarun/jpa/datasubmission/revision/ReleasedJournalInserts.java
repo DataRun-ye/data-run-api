@@ -3,8 +3,8 @@ package org.nmcpye.datarun.jpa.datasubmission.revision;
 import java.util.List;
 
 /**
- * The journal inserts of the rollback image, 6.5.10, copied as released (tag {@code v6.5.10}; unchanged on
- * {@code develop} since): the proofs that this release's schema still takes them, and that this release's items equal
+ * The journal inserts of the rollback images, copied as released: 6.5.10's (tag {@code v6.5.10}) and 6.5.11's (tag
+ * {@code v6.5.11}). The proofs that this release's schema still takes them, and that this release's items equal
  * theirs, run them as they are.
  */
 public final class ReleasedJournalInserts {
@@ -23,6 +23,29 @@ public final class ReleasedJournalInserts {
         SELECT s.id, s.lock_version, :previousVersion, :kind, :command, :actorUserId, :onBehalfOf, :reason,
                s.form_data, journal.submission_revision_metadata(s)
         FROM data_submission s
+        WHERE s.id = :submissionId AND s.lock_version = :version
+        """;
+
+    /**
+     * 6.5.11's journal insert, release E's: {@code RowChangeRecorder.java:29-45} at {@code v6.5.11}, which names its
+     * columns and not the position. Its parameters: {@code submissionId}, {@code version}, {@code previousVersion},
+     * {@code command}, {@code actorUserId}, {@code onBehalfOf}, {@code reason}.
+     */
+    public static final String APPEND_SQL_6_5_11 = """
+        INSERT INTO journal.submission_revision (submission_id, version, previous_version, kind, command, actor_user_id,
+                                                 on_behalf_of_user_id, reason, form_data, metadata)
+        SELECT s.id, s.lock_version, :previousVersion,
+               CASE WHEN CAST(:previousVersion AS bigint) IS NULL THEN 'CREATE'
+                    WHEN coalesce(s.deleted, false) AND NOT coalesce(before.deleted, false) THEN 'DELETE'
+                    ELSE 'UPDATE' END,
+               :command, :actorUserId, :onBehalfOf, :reason, s.form_data, journal.submission_revision_metadata(s)
+        FROM data_submission s
+        LEFT JOIN LATERAL (SELECT coalesce((x.metadata ->> 'deleted')::boolean,
+                                           (x.payload ->> 'deleted')::boolean) AS deleted
+                           FROM journal.submission_revision x
+                           WHERE x.submission_id = s.id AND x.item_type = 'REVISION'
+                           ORDER BY x.version DESC
+                           LIMIT 1) before ON true
         WHERE s.id = :submissionId AND s.lock_version = :version
         """;
 
