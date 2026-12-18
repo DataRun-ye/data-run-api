@@ -139,3 +139,41 @@ docker compose up -d --no-deps app
 ```
 
 An incompatible migration requires its own rollback plan before release.
+
+**A start killed while Liquibase applies a changeset** (the container stopped
+or killed, the host restarted) leaves Liquibase's lock held. The changeset's
+transaction rolls back with its session, so nothing of it is applied, but the
+lock row stays: `databasechangeloglock.locked` is true. Every image runs
+Liquibase at start, the new one and the rollback image alike, so neither
+starts until the lock is released: each logs "Waiting for changelog lock" for
+five minutes, then fails. A long changeset makes the window long, such as the
+journal position's backfill (`20261218-01`), which rewrites every journal
+item once. Before starting either image:
+
+1. Confirm no session still runs the migration. A killed start's session can
+   run on until it next talks to its client; end it, and its transaction rolls
+   back:
+
+   ```sql
+   SELECT pid, application_name, state, now() - query_start AS running,
+          left(query, 60)
+   FROM pg_stat_activity
+   WHERE datname = current_database() AND state <> 'idle';
+   -- only for the killed start's own session:
+   SELECT pg_terminate_backend(<pid>);
+   ```
+
+2. Release the lock:
+
+   ```sql
+   SELECT locked, lockgranted, lockedby FROM databasechangeloglock;
+   UPDATE databasechangeloglock
+   SET locked = false, lockgranted = NULL, lockedby = NULL
+   WHERE id = 1;
+   ```
+
+3. Start the image wanted. The new image applies the changeset again from its
+   start; the rollback image starts as before, since nothing was applied.
+
+Never stop or restart the application while it applies migrations
+(`active-production-interface.md`, Migrations at deploy time).

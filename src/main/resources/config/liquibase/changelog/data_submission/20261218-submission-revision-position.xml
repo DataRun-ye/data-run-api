@@ -40,7 +40,17 @@
       fail visibly instead of waiting behind a writer. The backfill rewrites every item once (staging held 69,962 on
       2026-12-06), then NOT NULL and the unique key each read the table once.
 
-      Rollback to 6.5.11 needs no database change: the trigger numbers its items.
+      Rollback to 6.5.11 needs no database change: the trigger numbers its items. One exception, a start killed while
+      this changeset runs (stopped, killed or restarted host); the backfill makes that window long on a full journal.
+      The changeset's transaction rolls back with its session, so nothing of it stays, but Liquibase's lock row stays
+      held (databasechangeloglock.locked), and both images run Liquibase at start: neither starts until the lock is
+      released (each waits five minutes, then fails). Before starting either image:
+        1. no session still runs the changeset: pg_stat_activity shows none of the application's sessions active
+           (end a leftover one with pg_terminate_backend(pid); its transaction rolls back);
+        2. release the lock: UPDATE databasechangeloglock SET locked = false, lockgranted = NULL, lockedby = NULL
+           WHERE id = 1;
+        3. start the image wanted: this release runs the changeset again from its start; 6.5.11 starts as before.
+      The queries are in release-boundary.md (Rollback).
 
       Liquibase rollback drops the trigger, its function, the unique key, the column and the sequence. No reader
       depends on the position yet; once one does, roll back only with it.
