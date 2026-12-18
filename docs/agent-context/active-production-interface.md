@@ -119,8 +119,19 @@ edit made with SQL outside the API leaves. Forms, name, day,
 properties and the soft delete still change; a payload that leaves a team, org
 unit or activity out names none, so it is refused there too. A
 Reference-enabled assignment also keeps its activity, org unit and Reference
-forms (`E1123`), with or without submissions. A bulk stops at its first refused
-item; the items before it are saved.
+forms (`E1123`), with or without submissions. A save, new or existing, that
+breaks one of the assignment table's unique rules is refused with `E1125`
+(400), which names the rule: `uc_assignment_activity_id`, one assignment for
+each activity, org unit and team, soft-deleted ones included;
+`assignment_code_key`, one for each code; `uc_assignment_uid`, one for each uid
+(two creates of one new uid at once). The database refuses such a save at its
+commit, and nothing of it is stored; through 6.5.11 it answered 500.
+`AssignmentResource` answers it, through the base resource's `saveFailure`
+hook, so the error code stays at the edge and the assignment module is
+unchanged; any other database failure answers as before. Hibernate still logs
+the database's error at ERROR, which error reporting sends as before. A bulk
+stops at its first refused item; the items before it are saved
+(`AssignmentUniqueRuleIT`).
 
 ## Authorization Ownership
 

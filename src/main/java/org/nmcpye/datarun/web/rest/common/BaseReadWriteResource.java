@@ -10,6 +10,7 @@ import org.nmcpye.datarun.security.CurrentUserDetails;
 import org.nmcpye.datarun.security.SecurityUtils;
 import org.nmcpye.datarun.web.rest.errors.BadRequestAlertException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,6 +21,7 @@ import java.io.Serializable;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.UnaryOperator;
 
 @Slf4j
 public abstract class BaseReadWriteResource<T extends IdentifiableObject<ID>, ID extends Serializable>
@@ -73,19 +75,37 @@ public abstract class BaseReadWriteResource<T extends IdentifiableObject<ID>, ID
         var processedEntity = preProcess(List.of(payLoadEntity)).stream().findFirst().get();
         if (identifiableObjectService.findByIdOrUid(processedEntity).isPresent()) {
             if (resourceApiAuthorization.canManage(user)) {
-                processedEntity = identifiableObjectService.update(processedEntity);
+                processedEntity = write(identifiableObjectService::update, processedEntity);
                 summary.getUpdated().add(processedEntity.getUid());
             } else {
                 throw new CreateAccessDeniedException("You have no right to send things here");
             }
         } else {
             if (resourceApiAuthorization.canManage(user)) {
-                processedEntity = identifiableObjectService.save(processedEntity);
+                processedEntity = write(identifiableObjectService::save, processedEntity);
                 summary.getCreated().add(processedEntity.getUid());
             } else {
                 throw new UpdateAccessDeniedException("You have no right to send things here");
             }
         }
+    }
+
+    /** One save of the entity, new or existing, answered by {@link #saveFailure} when the database refuses it. */
+    private T write(UnaryOperator<T> save, T entity) {
+        try {
+            return save.apply(entity);
+        } catch (DataIntegrityViolationException failure) {
+            throw saveFailure(failure, entity);
+        }
+    }
+
+    /**
+     * What a save answers when the database refuses it, a constraint of the entity's table for one: here the failure
+     * as it is, which answers 500. A resource whose table has rules an admin's save can break overrides it to answer
+     * them as refusals.
+     */
+    protected RuntimeException saveFailure(DataIntegrityViolationException failure, T entity) {
+        return failure;
     }
 
     @DeleteMapping("/{id}")
@@ -124,7 +144,7 @@ public abstract class BaseReadWriteResource<T extends IdentifiableObject<ID>, ID
         }
 
         if (resourceApiAuthorization.canManage(user)) {
-            entity = identifiableObjectService.update(entity);
+            entity = write(identifiableObjectService::update, entity);
         } else {
             throw new UpdateAccessDeniedException("AccessDenied");
         }

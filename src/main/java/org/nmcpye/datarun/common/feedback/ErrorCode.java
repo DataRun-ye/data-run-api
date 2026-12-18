@@ -46,6 +46,8 @@ public enum ErrorCode {
         + "soft-delete this assignment and create one for that team; if that team had this org unit in this activity "
         + "before, restore its deleted assignment instead: a deleted assignment keeps its team, org unit and "
         + "activity, so a new one for the same three is refused"),
+    E1125("Assignment `{0}` was not saved: another assignment, live or soft-deleted, already has this {2}, and the "
+        + "unique rule `{1}` allows only one. To use a soft-deleted one again, restore it instead"),
     E1199("System configuration Error: `{0}`"),
 
     /* Query */
