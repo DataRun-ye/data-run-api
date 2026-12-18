@@ -16,7 +16,6 @@ import static org.nmcpye.datarun.characterization.a2.A2Payloads.uid;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ADMIN;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ASSIGN_T1_V1;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_1;
-import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_3;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FORM_A;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.version;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -60,7 +59,7 @@ class SubmissionReadByIdIT extends A2GoldenSupport {
     void theG0PullIsUnchangedForAFieldUser() throws Exception {
         uploadedByFieldUser("rid3");
 
-        MockHttpServletResponse response = read("/api/v1/dataSubmission/objects?paged=false", FIELD_3);
+        MockHttpServletResponse response = read("/api/v1/dataSubmission/objects?paged=false", FIELD_1);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(body(response).path("totalElements").asInt(-1)).as("empty without an EDIT grant").isZero();

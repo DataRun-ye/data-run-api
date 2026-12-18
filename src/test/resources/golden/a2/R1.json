@@ -578,9 +578,9 @@
         ],
         "reference_entry" : [ ]
       },
-      "label" : "field3 pulls (no EDIT grant)",
+      "label" : "field1 pulls (no EDIT grant)",
       "request" : {
-        "as" : "a2-field3",
+        "as" : "a2-field1",
         "method" : "GET",
         "path" : "/api/v1/dataSubmission/objects?paged=false",
         "phone" : "G0"

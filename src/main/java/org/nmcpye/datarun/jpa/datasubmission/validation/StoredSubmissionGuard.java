@@ -22,11 +22,7 @@ import java.util.Objects;
  * can still be moved by someone allowed on both places); deleting needs the
  * delete permission there; and a record another user made (its creator is the
  * user who first sent it, see {@link #madeBy}) needs the "from users" edit or
- * delete permission. A record the user made may be changed only with the edit
- * permission there: without it the upload may only repeat the record's state
- * ({@link Verdict#UNCHANGED_ONLY}), which the callers enforce, since only they
- * hold the copy's state. A refusal would trap the phone after a lost reply, so
- * a changed copy is held aside instead of refused.
+ * delete permission.
  * Admins are not checked, as on the upload itself.</p>
  */
 @Component
@@ -35,26 +31,13 @@ public class StoredSubmissionGuard {
     private final AssignmentRepository assignments;
     private final AssignmentFormAccessService formAccess;
 
-    /** What the upload may do with the stored record, once the guard has let it through. */
-    public enum Verdict {
-        /** Apply it as sent: a new record, an admin's upload, a delete the user may make or a change they may make. */
-        APPLY,
-        /**
-         * The record's creator lacks the edit permission on it, and the upload does not delete it: it may only repeat
-         * the record's state. The caller writes nothing for a copy identical to the stored state, and holds a changed
-         * copy aside, never applying it ({@code HoldReason.CHANGED_WITHOUT_EDIT}).
-         */
-        UNCHANGED_ONLY
-    }
-
     /**
      * @param stored the stored submission with the incoming uid, as the upload's transaction took it under the
      *               submission lock, or null when there is none: a new submission is not checked here
-     * @return what the upload may do with the stored record; a refusal throws instead
      */
-    public Verdict check(DataSubmission incoming, DataSubmission stored, CurrentUserDetails user) {
+    public void check(DataSubmission incoming, DataSubmission stored, CurrentUserDetails user) {
         if (user.isSuper() || stored == null) {
-            return Verdict.APPLY;
+            return;
         }
         if (!Objects.equals(stored.getForm(), incoming.getForm())) {
             throw new IllegalQueryException(ErrorCode.E4123, incoming.getUid(), stored.getForm());
@@ -75,16 +58,10 @@ public class StoredSubmissionGuard {
             if (!mayDelete) {
                 throw new IllegalQueryException(ErrorCode.E4125, incoming.getUid());
             }
-            return Verdict.APPLY;
+        } else if (madeByOthers
+            && !formAccess.canEditOthersSubmissions(user, storedAssignment, stored.getForm())) {
+            throw new IllegalQueryException(ErrorCode.E4126, incoming.getUid());
         }
-        if (madeByOthers) {
-            if (!formAccess.canEditOthersSubmissions(user, storedAssignment, stored.getForm())) {
-                throw new IllegalQueryException(ErrorCode.E4126, incoming.getUid());
-            }
-            return Verdict.APPLY;
-        }
-        return formAccess.canEditSubmissions(user, storedAssignment, stored.getForm())
-            ? Verdict.APPLY : Verdict.UNCHANGED_ONLY;
     }
 
     /**

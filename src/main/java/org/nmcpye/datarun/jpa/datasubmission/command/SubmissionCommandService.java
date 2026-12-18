@@ -48,8 +48,7 @@ public class SubmissionCommandService {
 
     /**
      * Uploads on the legacy route: each submission in its own transaction, with that route's own order of checks
-     * (see {@link SubmissionUploads#saveLegacy}). Never held but for a creator's change without the edit permission,
-     * and no Reference values are resolved.
+     * (see {@link SubmissionUploads#saveLegacy}). Never held, and no Reference values are resolved.
      */
     public EntitySaveSummaryVM uploadLegacy(SubmissionCommand.LegacyUpload command) {
         return uploads.saveLegacy(command.items(), command.actor());

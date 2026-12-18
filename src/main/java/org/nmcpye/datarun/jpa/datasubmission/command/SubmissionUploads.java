@@ -17,7 +17,6 @@ import org.nmcpye.datarun.jpa.datasubmission.DataSubmission;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.AccessRefusal;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ComparedState;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictCheck;
-import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictComparison;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictDetection;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.PhoneCopy;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.StoredState;
@@ -25,7 +24,6 @@ import org.nmcpye.datarun.jpa.datasubmission.conflict.UploadRoute;
 import org.nmcpye.datarun.jpa.datasubmission.service.DataSubmissionService;
 import org.nmcpye.datarun.jpa.datasubmission.validation.DomainValidationException;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard;
-import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard.Verdict;
 import org.nmcpye.datarun.jpa.datasubmissionbatching.job.MigrationRepeatIdGenerator;
 import org.nmcpye.datarun.jpa.datatemplate.TemplateVersionContext;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
@@ -46,9 +44,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -76,12 +72,6 @@ import java.util.function.Function;
  * do not wait for each other. A held item's checked save lets go of its share when it is rolled back, so its hold
  * shares the assignment again and keeps the item only with the team, org unit and activity it was checked against;
  * when the assignment moved in between, the item is checked again, once.</p>
- *
- * <p>A live upload item of a stored record, from its creator who lacks the edit permission on it
- * ({@link Verdict#UNCHANGED_ONLY}), is never applied, on either route: once its checks pass, a copy identical to the
- * stored state ({@link ConflictComparison#sameState}) is answered {@code updated} and writes nothing, and a changed one
- * is held aside ({@code HoldReason.CHANGED_WITHOUT_EDIT}) and answered {@code updated}, so the phone marks it sent and is
- * never refused for it. Practice uploads and held releases never apply a stored record's change anyway.</p>
  *
  * <p>Conflict detection ({@link ConflictDetection}, behind its switch) reads each live upload item of a stored
  * submission right after the lock, before the upload checks and before any row id is minted: a copy that changes
@@ -124,10 +114,8 @@ public class SubmissionUploads {
      * usual; when {@link SubmissionIntake} holds it (a practice upload, or one
      * started before its campaign's go-live, #42) the save is rolled back and
      * the upload kept aside instead. Either way the phone gets the result of
-     * the checked save, so held submissions show as sent. A creator's change
-     * without the edit permission is held without a save, and answered
-     * {@code updated}. A released upload goes through {@link #saveReleased}
-     * instead.
+     * the checked save, so held submissions show as sent. A released upload
+     * goes through {@link #saveReleased} instead.
      */
     public EntitySaveSummaryVM save(
         List<DataSubmissionUploadV1Dto> requests,
@@ -237,10 +225,8 @@ public class SubmissionUploads {
      *   <li>For everyone: the assignment ("Assignment is required", "Assignment not found"), then the context from the
      *       assignment and the version.</li>
      * </ol>
-     * Reference values are not resolved (these apps cannot open Reference forms), and nothing is held (#42) but a
-     * creator's change without the edit permission, as on the versioned route; its hold keeps the copy as received,
-     * before row ids are minted. The A2 goldens pin each difference from the versioned route (W3-*); they end when the
-     * route retires (B2).
+     * Reference values are not resolved and nothing is held (#42): these apps cannot open Reference forms. The A2
+     * goldens pin each difference from the versioned route (W3-*); they end when the route retires (B2).
      */
     public EntitySaveSummaryVM saveLegacy(
         List<DataSubmission> submissions,
@@ -249,10 +235,7 @@ public class SubmissionUploads {
             return new EntitySaveSummaryVM();
         }
 
-        Instant receivedAt = Instant.now();
         RevisionContext revision = RevisionContext.legacyUpload(actor.userId());
-        // The copies as received, taken before the checks mint row ids and set the context: what a hold keeps.
-        Map<DataSubmission, JsonNode> received = new IdentityHashMap<>();
         return saveEach(
             submissions,
             actor,
@@ -260,9 +243,6 @@ public class SubmissionUploads {
             DataSubmission::getForm,
             (submission, summary, transaction) -> {
                 DataSubmission stored = submissionLock.take(submission.getUid());
-                if (stored != null && !actor.access().isSuper()) {
-                    received.computeIfAbsent(submission, objectMapper::valueToTree);
-                }
                 assignmentLock.share(submission.getAssignment());
                 TemplateVersionContext template = templateVersionResolver.resolveByUid(
                     submission.getForm(),
@@ -272,9 +252,8 @@ public class SubmissionUploads {
                 if (conflict.answeredBeforeChecks()) {
                     return answeredUpdated(submission, summary);
                 }
-                LegacyChecked checked;
                 try {
-                    checked = checkLegacy(submission, stored, template, actor);
+                    checkLegacy(submission, stored, template, actor);
                 } catch (ErrorCodeException refusal) {
                     if (!conflict.keepsAsideOnRefusal(accessRefusal(refusal))) {
                         throw refusal;
@@ -290,17 +269,10 @@ public class SubmissionUploads {
                     }
                     return answeredUpdated(submission, summary);
                 }
-                if (checked.verdict() == Verdict.UNCHANGED_ONLY) {
-                    if (repeatsStoredState(submission, checked.assignment(), stored, actor)) {
-                        return answeredUpdated(submission, summary);
-                    }
-                    // The legacy route checks no Reference value: nothing else to refuse.
-                    return heldWithoutEdit(submission, checked.assignment(), actor, summary, receivedAt);
-                }
                 submissionService.upsert(submission, stored, summary, revision);
                 return IntakeDecision.save();
             },
-            received::get,
+            submission -> null,
             failure -> { });
     }
 
@@ -326,9 +298,8 @@ public class SubmissionUploads {
         if (conflict.answeredBeforeChecks()) {
             return answeredUpdated(submission, summary);
         }
-        Verdict verdict;
         try {
-            verdict = authorize(submission, stored, assignment, actor.access(), assignment.getTeam().getUid());
+            authorize(submission, stored, assignment, actor.access(), assignment.getTeam().getUid());
         } catch (ErrorCodeException refusal) {
             if (!conflict.keepsAsideOnRefusal(accessRefusal(refusal))) {
                 throw refusal;
@@ -349,14 +320,6 @@ public class SubmissionUploads {
                 conflict.keepAside();
             }
             return answeredUpdated(submission, summary);
-        }
-        if (verdict == Verdict.UNCHANGED_ONLY && mode == IntakeMode.LIVE) {
-            if (repeatsStoredState(submission, assignment, stored, actor)) {
-                return answeredUpdated(submission, summary);
-            }
-            // A Reference refusal stands, as today, before the copy is held; no entry is created.
-            checkReferences(submission, assignment, template, request);
-            return heldWithoutEdit(submission, assignment, actor, summary, receivedAt);
         }
         IntakeDecision decision = intake.decide(
             mode,
@@ -394,32 +357,15 @@ public class SubmissionUploads {
         }
         String copyAssignmentId = copyAssignment != null
             ? copyAssignment.getId() : assignmentIdOf(submission.getAssignment());
-        PhoneCopy copy = new PhoneCopy(route, uploadItem.get(), copyState(submission, copyAssignmentId),
-            new MigrationRepeatIdGenerator(template).hasRowsWithoutIds(submission.getFormData()));
-        return conflictDetection.check(copy, storedState(stored, submission, copyAssignmentId, actor), actor.userId());
-    }
-
-    /** What the conflict comparison reads of a copy: its document, deleted flag, assignment (by id) and status. */
-    private static ComparedState copyState(DataSubmission submission, String copyAssignmentId) {
-        return new ComparedState(
+        String storedAssignmentId = Objects.equals(stored.getAssignment(), submission.getAssignment())
+            ? copyAssignmentId : assignmentIdOf(stored.getAssignment());
+        PhoneCopy copy = new PhoneCopy(route, uploadItem.get(), new ComparedState(
             submission.getFormData(),
             Boolean.TRUE.equals(submission.getDeleted()),
             copyAssignmentId,
-            submission.getStatus() == null ? null : submission.getStatus().name());
-    }
-
-    /**
-     * The stored submission's state, its document read exactly as the database prints it
-     * ({@link SubmissionLock#documentText}), with whether the uploader made it.
-     *
-     * @param copy             the copy, whose assignment uid names the stored one's id when they are the same
-     * @param copyAssignmentId the id of the assignment the copy names
-     */
-    private StoredState storedState(DataSubmission stored, DataSubmission copy, String copyAssignmentId,
-                                    SubmissionActor actor) {
-        String storedAssignmentId = Objects.equals(stored.getAssignment(), copy.getAssignment())
-            ? copyAssignmentId : assignmentIdOf(stored.getAssignment());
-        return new StoredState(
+            submission.getStatus() == null ? null : submission.getStatus().name()),
+            new MigrationRepeatIdGenerator(template).hasRowsWithoutIds(submission.getFormData()));
+        StoredState state = new StoredState(
             stored.getId(),
             stored.getLockVersion() == null ? 0 : stored.getLockVersion(),
             submissionLock.documentText(stored.getId()),
@@ -427,37 +373,7 @@ public class SubmissionUploads {
             storedAssignmentId,
             stored.getStatus() == null ? null : stored.getStatus().name(),
             StoredSubmissionGuard.madeBy(stored, actor.access()));
-    }
-
-    /**
-     * Whether the copy repeats the stored submission's state as the conflict comparison reads it
-     * ({@link ConflictComparison#sameState}: rows' structure keys left out, numbers by value, with the deleted flag,
-     * the assignment and the status).
-     *
-     * @param assignment the assignment the copy names, as the upload resolved it
-     */
-    private boolean repeatsStoredState(DataSubmission copy, Assignment assignment, DataSubmission stored,
-                                       SubmissionActor actor) {
-        return ConflictComparison.sameState(copyState(copy, assignment.getId()),
-            storedState(stored, copy, assignment.getId(), actor).compared());
-    }
-
-    /**
-     * A changed copy of a stored record from its creator, who lacks the edit permission on it
-     * ({@link Verdict#UNCHANGED_ONLY}), once its checks passed: held aside, never applied
-     * ({@link SubmissionIntake#holdChangeWithoutEdit}), and answered {@code updated}, as a re-send always was.
-     *
-     * @param assignment the assignment the copy names, as the upload resolved it; the copy's context is set from it
-     */
-    private IntakeDecision heldWithoutEdit(DataSubmission submission, Assignment assignment, SubmissionActor actor,
-                                           EntitySaveSummaryVM summary, Instant receivedAt) {
-        summary.getUpdated().add(submission.getUid());
-        return intake.holdChangeWithoutEdit(
-            submission,
-            SubmissionIntake.areaChainOf(assignment.getOrgUnit()),
-            actor.login(),
-            actor.userId(),
-            receivedAt);
+        return conflictDetection.check(copy, state, actor.userId());
     }
 
     /** The id of the assignment a phone's uid names, or null when it names none. */
@@ -500,28 +416,23 @@ public class SubmissionUploads {
         return IntakeDecision.save();
     }
 
-    /** What the legacy route's checks found: the assignment the item names, and what it may do to a stored record. */
-    private record LegacyChecked(Assignment assignment, Verdict verdict) {
-    }
-
     /**
      * The legacy route's checks and context, in that route's order, after its form version (see {@link #saveLegacy}).
      *
      * @param stored   the stored submission, as the submission lock returned it ({@link SubmissionLock#take})
      * @param template the form version the item names, resolved first
      */
-    private LegacyChecked checkLegacy(DataSubmission submission, DataSubmission stored,
-                                      TemplateVersionContext template, SubmissionActor actor) {
+    private void checkLegacy(DataSubmission submission, DataSubmission stored, TemplateVersionContext template,
+                             SubmissionActor actor) {
         generateMissingRepeatIds(submission, template);
         Assignment assignment = submission.getAssignment() == null
             ? null
             : assignmentRepository.findByUid(submission.getAssignment()).orElse(null);
-        Verdict verdict = Verdict.APPLY;
         if (!actor.access().isSuper()) {
             if (assignment == null) {
                 throw new DomainValidationException("Assignment is required");
             }
-            verdict = authorize(submission, stored, assignment, actor.access(), submission.getTeam());
+            authorize(submission, stored, assignment, actor.access(), submission.getTeam());
         }
         if (submission.getAssignment() == null) {
             throw new DomainValidationException("Assignment is required");
@@ -530,7 +441,6 @@ public class SubmissionUploads {
             throw new DomainValidationException("Assignment not found: " + submission.getAssignment());
         }
         canonicalizeContext(submission, assignment, template.getTemplate());
-        return new LegacyChecked(assignment, verdict);
     }
 
     /**
@@ -588,9 +498,8 @@ public class SubmissionUploads {
     /**
      * Saves one item in a transaction of its own, or keeps it held. A hold applies to a held or discarded copy only:
      * when the held copy was released or superseded after this upload was checked, its uid is real data by now. A
-     * live upload is then saved again, in a second transaction, as the update of real data it has become: never held
-     * again, except as a change its creator made without the edit permission, which is kept aside
-     * ({@link HoldReason#CHANGED_WITHOUT_EDIT}, never final); the phone is told the outcome of that save. A practice upload is never saved: it keeps the outcome it was checked
+     * live upload is then saved again, in a second transaction, as the update of real data it has become (never held);
+     * the phone is told the outcome of that save. A practice upload is never saved: it keeps the outcome it was checked
      * with, and its copy is not kept. When its assignment's team, org unit or activity changed between the checked
      * save and the hold, the item is checked again, against the assignment as it is, once: a second move fails it, and
      * the phone sends it again.
@@ -624,9 +533,7 @@ public class SubmissionUploads {
         }
         EntitySaveSummaryVM saved = new EntitySaveSummaryVM();
         IntakeDecision again = saveInTransaction(perSubmission, item, saved, save);
-        if (again != null && again.held()
-            && (again.holdReason() != HoldReason.CHANGED_WITHOUT_EDIT
-                || holdIfHeld(item, again, uidOf, payloadOf) != HoldOutcome.KEPT)) {
+        if (again != null && again.held()) {
             throw new IllegalStateException("Held again after its held copy was decided");
         }
         return saved;
@@ -715,20 +622,18 @@ public class SubmissionUploads {
      * The upload checks for a non-admin: the assignment's team is in the user's scope (E4114), the user may submit
      * the form there (E4122), and an existing record may be changed by them ({@link StoredSubmissionGuard}).
      *
-     * @return what the upload may do with a stored record: {@link Verdict#APPLY}, or {@link Verdict#UNCHANGED_ONLY}
-     *         for its creator without the edit permission
      * @param stored        the stored submission, as the submission lock returned it ({@link SubmissionLock#take})
      * @param teamInRefusal the team E4114 names: the assignment's on the versioned route, the claimed one on the
      *                      legacy route
      */
-    private Verdict authorize(
+    private void authorize(
         DataSubmission submission,
         DataSubmission stored,
         Assignment assignment,
         CurrentUserDetails user,
         String teamInRefusal) {
         if (user.isSuper()) {
-            return Verdict.APPLY;
+            return;
         }
 
         if (!AssignmentFormAccessService.isInTeamScope(user, assignment)) {
@@ -746,7 +651,7 @@ public class SubmissionUploads {
                 submission.getForm(),
                 assignment.getUid());
         }
-        return storedSubmissionGuard.check(submission, stored, user);
+        storedSubmissionGuard.check(submission, stored, user);
     }
 
     private void generateMissingRepeatIds(

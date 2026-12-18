@@ -328,17 +328,7 @@ form as well (E4124; a move needs both), and deleting needs a delete
 permission there (E4125). A record another user made (its creator is the
 login that first sent it) needs `EDIT_SUBMISSIONS_FROM_USERS` to change
 (E4126) or `DELETE_SUBMISSIONS_FROM_USERS` to delete; no active team holds
-either (2026-11-20). A record the user made needs `EDIT_SUBMISSIONS` (or
-`EDIT_SUBMISSIONS_FROM_USERS`) on the stored assignment and form to change
-(not released; until then `ADD_SUBMISSIONS` was enough, and 4 production
-cases came from old app versions). Without it, on a live upload of either
-route, once the other checks pass: a copy identical to the stored state
-(`ConflictComparison.sameState`: rows' structure keys left out, numbers by
-value, with the deleted flag, assignment and status) is answered `updated`
-and writes nothing; a changed copy is never applied, but kept in
-`held_submission` with reason `CHANGED_WITHOUT_EDIT` and answered `updated`,
-so the phone marks it sent and is never trapped by a refusal after a lost
-reply (`ChangeWithoutEditIT`). Administrators are not checked.
+either (2026-11-20). Administrators are not checked.
 `DataSubmissionService` receives canonical submissions and a result summary,
 not a security principal; authorization must complete before persistence.
 
@@ -346,10 +336,8 @@ The legacy route (apps before 6.0.2) runs the same pipeline steps in its own
 order: the form version first, by uid only; repeat ids; for a non-admin, the
 assignment (missing or unknown are both "Assignment is required"), E4114
 naming the team the upload claims, E4122 and the stored-record guard; then
-the context. It resolves no Reference values and is never held, except a
-creator's change without edit (above), kept as received, before row ids are
-minted. The A2 goldens pin each difference (W3-*); they end when the route
-retires (B2).
+the context. It resolves no Reference values and is never held. The A2
+goldens pin each difference (W3-*); they end when the route retires (B2).
 
 After authorization, `SubmissionIntake` decides per submission whether it is
 saved or held (DataRun-ye/data-run-api#42): practice uploads are always held,
@@ -372,18 +360,8 @@ superseded. A release by filter takes only uploads still held before a
 go-live; discarded and practice uploads are released only by uid. Releases
 and discards work in batches (at most 500 per call, reporting what remains),
 and every decision applies only if the upload is unchanged since it was read;
-released and superseded uploads are final, except to a `CHANGED_WITHOUT_EDIT`
-copy: its submission is real data already, so a release marks it superseded
-and never saves it. A creator's next change, another copy than the one an
-admin decided (discarded, released or superseded), is held again without that
-decision (a release's stays in the journal); the same copy sent again keeps
-it. Such a copy never counts as releasable for its assignment's scope rule
-(E1124). An upload reported `changed` was left as it was, with nothing saved.
-Rollback to 6.5.11: that image reads `held_submission.reason` by name, so its
-admin held-upload routes answer 500 on any `CHANGED_WITHOUT_EDIT` row, and its
-scope rule counts such a row as releasable (E1124 on an assignment move).
-Phones are not affected. Before such a rollback, export those rows and delete
-them, or accept both until the roll forward.
+released and superseded uploads are final. An upload reported `changed` was
+left as it was, with nothing saved.
 
 Releasing a campaign's held uploads:
 - A release is finished when `GET /api/v1/admin/heldSubmissions/summary` for
@@ -519,7 +497,7 @@ changes after creation (form, entry times, creation time).
 | `conflict-detection` on: an upload item that changes nothing, or a phone copy kept aside as a conflict | none | | | | none |
 | Admin delete | `DELETE` v+1, `ADMIN_DELETE` | admin | | | `DELETE` |
 | Held release | `CREATE` at 0, `HELD_RELEASE` | admin | uploader | release note | `SAVE` 0 |
-| Held or practice upload, a change kept without edit, discard, superseded or changed release | none | | | | none |
+| Held or practice upload, discard, superseded or changed release | none | | | | none |
 | Baseline (Liquibase, once) | `BASELINE` at `lock_version`, `MIGRATION` | system `MIGRATION` | | | none |
 | Gap repair (Liquibase, each start; removed in release E, still run by 6.5.10) | `BASELINE` jumping to `lock_version`, `GAP_REPAIR` | system `MIGRATION` | | | none |
 
