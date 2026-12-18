@@ -3,7 +3,6 @@ package org.nmcpye.datarun.web.rest.v1.datasubmission;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.nmcpye.datarun.common.EntitySaveSummaryVM;
 import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
@@ -25,7 +24,6 @@ import org.nmcpye.datarun.apiquery.QueryRequestValidator;
 import org.nmcpye.datarun.web.rest.common.BaseReadResource;
 import org.nmcpye.datarun.web.rest.v1.datasubmission.dto.DataSubmissionUploadV1Dto;
 import org.nmcpye.datarun.web.rest.v1.paging.PagingConfigurator;
-import org.nmcpye.datarun.web.filter.LastSeenFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -136,22 +134,20 @@ public class DataSubmissionResource extends BaseReadResource<DataSubmission, Str
      * body is bound as it was when the route was inherited: as entities, unvalidated.
      */
     @PostMapping("/bulk")
-    public ResponseEntity<EntitySaveSummaryVM> saveAll(@RequestBody List<DataSubmission> entities,
-                                                       HttpServletRequest request) {
+    public ResponseEntity<EntitySaveSummaryVM> saveAll(@RequestBody List<DataSubmission> entities) {
         CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
         requireResourceApiAccess(user);
         return ResponseEntity.ok(commands.uploadLegacy(
-            new SubmissionCommand.LegacyUpload(
-                SubmissionActor.of(user), entities, LastSeenFilter.appVersion(request))));
+            new SubmissionCommand.LegacyUpload(SubmissionActor.of(user), entities)));
     }
 
     @PostMapping(value = "/bulk", params = "referenceVersion=1")
     public ResponseEntity<EntitySaveSummaryVM> saveVersionedUpload(
-        @RequestBody List<DataSubmissionUploadV1Dto> requests, HttpServletRequest request) {
+        @RequestBody List<DataSubmissionUploadV1Dto> requests) {
         CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
         requireResourceApiAccess(user);
         return ResponseEntity.ok(commands.upload(
-            new SubmissionCommand.Upload(SubmissionActor.of(user), requests, LastSeenFilter.appVersion(request))));
+            new SubmissionCommand.Upload(SubmissionActor.of(user), requests)));
     }
 
     /**
@@ -165,12 +161,11 @@ public class DataSubmissionResource extends BaseReadResource<DataSubmission, Str
      */
     @PostMapping(value = "/bulk/practice", params = "referenceVersion=1")
     public ResponseEntity<EntitySaveSummaryVM> savePracticeUpload(
-        @RequestBody List<DataSubmissionUploadV1Dto> requests, HttpServletRequest request) {
+        @RequestBody List<DataSubmissionUploadV1Dto> requests) {
         CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
         requireResourceApiAccess(user);
         return ResponseEntity.ok(commands.uploadPractice(
-            new SubmissionCommand.PracticeUpload(
-                SubmissionActor.of(user), requests, LastSeenFilter.appVersion(request))));
+            new SubmissionCommand.PracticeUpload(SubmissionActor.of(user), requests)));
     }
 
     /**

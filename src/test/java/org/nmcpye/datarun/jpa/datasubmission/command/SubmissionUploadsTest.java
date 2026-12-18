@@ -35,10 +35,12 @@ import org.nmcpye.datarun.jpa.orgunit.OrgUnit;
 import org.nmcpye.datarun.jpa.reference.ReferenceSubmissionResolver;
 import org.nmcpye.datarun.jpa.team.Team;
 import org.nmcpye.datarun.security.CurrentUserDetails;
+import org.nmcpye.datarun.web.filter.RequestIdFilter;
 import org.nmcpye.datarun.web.rest.v1.datasubmission.dto.DataSubmissionUploadV1Dto;
 import org.nmcpye.datarun.web.rest.v1.datasubmission.mapper.DataSubmissionUploadV1Mapper;
 import org.postgresql.util.PSQLException;
 import org.postgresql.util.ServerErrorMessage;
+import org.slf4j.MDC;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -490,7 +492,7 @@ class SubmissionUploadsTest {
         when(formAccessService.canSubmitData(user, assignment, "formUid0001")).thenReturn(true);
         legacyLookups();
 
-        EntitySaveSummaryVM summary = service.saveLegacy(List.of(incoming), SubmissionActor.of(user), null);
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(incoming), SubmissionActor.of(user));
 
         var ordered = inOrder(submissionLock, assignmentLock, templateVersionResolver, storedSubmissionGuard,
             submissionService);
@@ -821,7 +823,7 @@ class SubmissionUploadsTest {
         DataSubmission second = submission("secondSub1");
         legacyLookups();
 
-        EntitySaveSummaryVM summary = service.saveLegacy(List.of(first, second), SubmissionActor.of(user), null);
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(first, second), SubmissionActor.of(user));
 
         assertEquals(Set.of("firstSub01"), summary.getFailed().keySet());
         assertEquals(List.of("secondSub1"), summary.getCreated());
@@ -847,7 +849,7 @@ class SubmissionUploadsTest {
         legacyLookups();
 
         EntitySaveSummaryVM summary = service.saveLegacy(
-            List.of(unknownVersion, otherTeam, unknownAssignment), SubmissionActor.of(user), null);
+            List.of(unknownVersion, otherTeam, unknownAssignment), SubmissionActor.of(user));
 
         assertEquals("Form version unknownVer1 of form formUid0001 is not on the server",
             summary.getFailed().get("firstSub01"));
@@ -864,7 +866,7 @@ class SubmissionUploadsTest {
         unknownAssignment.setAssignment("noSuchAsgn1");
         legacyLookups();
 
-        EntitySaveSummaryVM summary = service.saveLegacy(List.of(unknownAssignment), SubmissionActor.of(user), null);
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(unknownAssignment), SubmissionActor.of(user));
 
         assertEquals("E4110: Submission validation Error: Assignment not found: noSuchAsgn1",
             summary.getFailed().get("firstSub01"));
@@ -976,7 +978,7 @@ class SubmissionUploadsTest {
         changed.setFormData(document("{\"a2_name\": \"second\"}"));
 
         try (LogCapture logs = new LogCapture(SubmissionUploads.class)) {
-            EntitySaveSummaryVM summary = service.saveLegacy(List.of(same, changed), SubmissionActor.of(user), null);
+            EntitySaveSummaryVM summary = service.saveLegacy(List.of(same, changed), SubmissionActor.of(user));
 
             assertEquals(List.of("firstSub01"), summary.getUpdated());
             assertEquals(Map.of("secondSub1", CHANGE_REFUSED), summary.getFailed());
@@ -1036,8 +1038,13 @@ class SubmissionUploadsTest {
     private EntitySaveSummaryVM upload(
         List<DataSubmissionUploadV1Dto> requests,
         boolean practice) {
-        return service.save(requests, SubmissionActor.of(user), practice ? IntakeMode.PRACTICE : IntakeMode.LIVE,
-            "6.1.2+57");
+        // As the request's filter puts it (LastSeenFilter): the log line of a refused item reads it there.
+        MDC.put(RequestIdFilter.MDC_APP_VERSION_KEY, "6.1.2+57");
+        try {
+            return service.save(requests, SubmissionActor.of(user), practice ? IntakeMode.PRACTICE : IntakeMode.LIVE);
+        } finally {
+            MDC.remove(RequestIdFilter.MDC_APP_VERSION_KEY);
+        }
     }
 
     private DataSubmissionUploadV1Dto stubbedRequest(String uid) {

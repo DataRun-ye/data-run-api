@@ -1,7 +1,6 @@
 package org.nmcpye.datarun.web.rest.v1.datasubmission;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.jpa.datasubmission.command.SubmissionCommand;
@@ -46,8 +45,7 @@ class ReferenceUploadRouteContractTest {
         throws Exception {
         Method method = DataSubmissionResource.class.getMethod(
             "saveVersionedUpload",
-            List.class,
-            HttpServletRequest.class);
+            List.class);
         PostMapping mapping = method.getAnnotation(PostMapping.class);
 
         assertArrayEquals(
@@ -60,8 +58,7 @@ class ReferenceUploadRouteContractTest {
             "saveAll",
             DataSubmissionResource.class.getMethod(
                 "saveAll",
-                List.class,
-                HttpServletRequest.class).getName());
+                List.class).getName());
     }
 
     @Test

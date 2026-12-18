@@ -530,7 +530,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         EntitySaveSummaryVM answer;
         try {
             answer = hookedUploads.save(List.of(objectMapper.treeToValue(changed(G3, uid, "second").node,
-                DataSubmissionUploadV1Dto.class)), field3, IntakeMode.LIVE, "6.1.2+57");
+                DataSubmissionUploadV1Dto.class)), field3, IntakeMode.LIVE);
         } finally {
             SecurityContextHolder.clearContext();
         }

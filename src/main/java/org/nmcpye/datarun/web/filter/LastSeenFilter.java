@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.nmcpye.datarun.clientrouteuse.ClientRouteUseService;
 import org.nmcpye.datarun.jpa.user.service.LastSeenService;
 import org.nmcpye.datarun.security.CurrentUserDetails;
+import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,7 +26,9 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Reads what an authenticated request says about its client and records it in memory, for two records:
+ * Reads what a request says about its client. The app version a phone reports goes into the request's log context
+ * ({@link RequestIdFilter#MDC_APP_VERSION_KEY}) while the request runs, signed in or not. For an authenticated request
+ * it is also recorded in memory, for two records:
  * <ul>
  *   <li>the account's last visit, with the app version a phone reports and the {@code referenceVersion} of its last
  *       assignments sync ({@link LastSeenService});</li>
@@ -81,6 +84,19 @@ public class LastSeenFilter extends OncePerRequestFilter {
                                     HttpServletResponse response, FilterChain chain)
         throws ServletException, IOException {
 
+        String appVersion = appVersion(request);
+        if (appVersion != null) {
+            MDC.put(RequestIdFilter.MDC_APP_VERSION_KEY, appVersion);
+        }
+        try {
+            recordAndContinue(request, response, chain, appVersion);
+        } finally {
+            MDC.remove(RequestIdFilter.MDC_APP_VERSION_KEY);
+        }
+    }
+
+    private void recordAndContinue(HttpServletRequest request, HttpServletResponse response, FilterChain chain,
+                                   String appVersion) throws ServletException, IOException {
         String userId = null;
         Instant now = null;
         try {
@@ -92,7 +108,7 @@ public class LastSeenFilter extends OncePerRequestFilter {
                 userId = userDetails.getId();
                 now = Instant.now();
                 // No DB call here, just a fast map put
-                lastSeenService.touch(userId, now, appVersion(request), referenceVersion(request));
+                lastSeenService.touch(userId, now, appVersion, referenceVersion(request));
             }
         } catch (Exception e) {
             // Fail silently so user experience isn't affected by logging logic; counted, reported at the next flush
@@ -122,7 +138,7 @@ public class LastSeenFilter extends OncePerRequestFilter {
      * The app version a phone reports (app 6.1.0+), if well formed: a shape that goes into a log line as it is, and
      * that no login takes.
      */
-    public static String appVersion(HttpServletRequest request) {
+    static String appVersion(HttpServletRequest request) {
         String value = request.getHeader(APP_VERSION_HEADER);
         if (value == null) {
             return null;

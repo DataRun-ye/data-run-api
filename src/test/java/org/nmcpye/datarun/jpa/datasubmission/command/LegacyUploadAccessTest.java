@@ -136,7 +136,7 @@ class LegacyUploadAccessTest {
     }
 
     private EntitySaveSummaryVM upload(CurrentUserDetails user) {
-        return uploads.saveLegacy(List.of(submission()), SubmissionActor.of(user), null);
+        return uploads.saveLegacy(List.of(submission()), SubmissionActor.of(user));
     }
 
     /** A user of team A whose grant was given on {@code permissionTeam}. */

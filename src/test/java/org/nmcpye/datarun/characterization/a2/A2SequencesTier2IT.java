@@ -233,7 +233,7 @@ class A2SequencesTier2IT extends A2GoldenSupport {
             .upload("held before go-live", G3, FIELD_1, formA(uid, "first"))
             .action("the phone re-sends a changed copy (service call; its hold comes after the release)", () -> {
                 asUser(FIELD_1);
-                return hookedUploads.save(List.of(dto(formA(uid, "changed"))), field1, IntakeMode.LIVE, null);
+                return hookedUploads.save(List.of(dto(formA(uid, "changed"))), field1, IntakeMode.LIVE);
             })
             .verify();
     }

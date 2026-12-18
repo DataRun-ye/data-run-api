@@ -20,6 +20,12 @@ import java.util.regex.Pattern;
 public class RequestIdFilter extends OncePerRequestFilter {
     public static final String REQUEST_ID_HEADER = "X-Request-ID";
     public static final String MDC_REQUEST_ID_KEY = "requestId";
+    /**
+     * The request's log context also holds, under this key, the app version its client reported, when well formed:
+     * {@link LastSeenFilter} reads the header and puts it for the request's duration. A log line reads it there, so
+     * the value never travels through method signatures.
+     */
+    public static final String MDC_APP_VERSION_KEY = "appVersion";
 
     /**
      * A client's id goes as it is into every log line of the request and into error reports, so only a UUID is kept,

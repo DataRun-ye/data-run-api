@@ -38,7 +38,9 @@ import org.nmcpye.datarun.jpa.intake.SubmissionIntake;
 import org.nmcpye.datarun.jpa.reference.ReferenceSubmissionResolver;
 import org.nmcpye.datarun.security.CurrentUserDetails;
 import org.nmcpye.datarun.web.rest.v1.datasubmission.dto.DataSubmissionUploadV1Dto;
+import org.nmcpye.datarun.web.filter.RequestIdFilter;
 import org.nmcpye.datarun.web.rest.v1.datasubmission.mapper.DataSubmissionUploadV1Mapper;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -126,15 +128,11 @@ public class SubmissionUploads {
      * the upload kept aside instead. Either way the phone gets the result of
      * the checked save, so held submissions show as sent. A released upload
      * goes through {@link #saveReleased} instead.
-     *
-     * @param appVersion the app version the phone reported, for the log line of a refused item; null when it reported
-     *                   none
      */
     public EntitySaveSummaryVM save(
         List<DataSubmissionUploadV1Dto> requests,
         SubmissionActor actor,
-        IntakeMode mode,
-        String appVersion) {
+        IntakeMode mode) {
         if (mode == IntakeMode.RELEASE) {
             throw new IllegalArgumentException("A released upload is saved with its decision: use saveReleased");
         }
@@ -151,7 +149,6 @@ public class SubmissionUploads {
         return saveEach(
             requests,
             actor,
-            appVersion,
             DataSubmissionUploadV1Dto::getUid,
             DataSubmissionUploadV1Dto::getForm,
             (request, summary, transaction) -> upsertOne(request, actor, summary, mode, receivedAt, revision),
@@ -204,7 +201,6 @@ public class SubmissionUploads {
         saveEach(
             List.of(upload),
             submitter,
-            null,
             DataSubmissionUploadV1Dto::getUid,
             DataSubmissionUploadV1Dto::getForm,
             (request, itemSummary, transaction) -> {
@@ -243,14 +239,10 @@ public class SubmissionUploads {
      * </ol>
      * Reference values are not resolved and nothing is held (#42): these apps cannot open Reference forms. The A2
      * goldens pin each difference from the versioned route (W3-*); they end when the route retires (B2).
-     *
-     * @param appVersion the app version the client reported, for the log line of a refused item; null when it
-     *                   reported none, as apps before 6.1.0 and API callers do
      */
     public EntitySaveSummaryVM saveLegacy(
         List<DataSubmission> submissions,
-        SubmissionActor actor,
-        String appVersion) {
+        SubmissionActor actor) {
         if (submissions == null || submissions.isEmpty()) {
             return new EntitySaveSummaryVM();
         }
@@ -259,7 +251,6 @@ public class SubmissionUploads {
         return saveEach(
             submissions,
             actor,
-            appVersion,
             DataSubmission::getUid,
             DataSubmission::getForm,
             (submission, summary, transaction) -> {
@@ -521,13 +512,13 @@ public class SubmissionUploads {
     }
 
     /**
-     * @param appVersion the app version the client reported, which the log line of a refused item names ("none" when
-     *                   it reported none, or for a held release)
+     * The log line of a refused item names the app version the request's client reported, from the request's log
+     * context ({@link RequestIdFilter#MDC_APP_VERSION_KEY}): "none" when it reported none, as apps before 6.1.0, API
+     * callers and an administrator's release do.
      */
     private <T> EntitySaveSummaryVM saveEach(
         List<T> items,
         SubmissionActor actor,
-        String appVersion,
         Function<T, String> uidOf,
         Function<T, String> formOf,
         SaveOne<T> save,
@@ -550,6 +541,7 @@ public class SubmissionUploads {
                 onFailure.accept(failure);
                 // Identifiers and shapes only (SubmissionLog): never the login, a value or an exception's message.
                 if (failure instanceof ErrorCodeException refusal) {
+                    String appVersion = MDC.get(RequestIdFilter.MDC_APP_VERSION_KEY);
                     log.warn("Submission {} (form {}) from user {} on app {} refused: {}",
                         uid, formOf.apply(item), actor.userId(), appVersion == null ? "none" : appVersion,
                         SubmissionLog.refusal(refusal));

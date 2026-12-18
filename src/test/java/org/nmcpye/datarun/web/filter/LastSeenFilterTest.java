@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.nmcpye.datarun.clientrouteuse.ClientRouteUseService;
 import org.nmcpye.datarun.jpa.user.service.LastSeenService;
 import org.nmcpye.datarun.security.CurrentUserDetails;
+import org.slf4j.MDC;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -20,6 +21,8 @@ import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -341,5 +344,32 @@ class LastSeenFilterTest {
 
         verify(clientRouteUse).record(eq("user000001"), eq("PUT /api/v1/teams/{uid}"), eq(""), isNull(),
             any(Instant.class));
+    }
+
+    /**
+     * The app version a phone reports is in the request's log context while the request runs, so a log line of the
+     * request can name it (the refusal of an upload item does), signed in or not; a malformed or missing one is not
+     * put, and nothing stays after the request.
+     */
+    @Test
+    void theReportedAppVersionIsInTheLogContextWhileTheRequestRuns() throws Exception {
+        List<String> seen = new ArrayList<>();
+        FilterChain readsTheLogContext = (request, response) ->
+            seen.add(MDC.get(RequestIdFilter.MDC_APP_VERSION_KEY));
+
+        for (String header : new String[]{"6.1.2+57", "6.1.2 login=777000111", null}) {
+            MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/dataSubmission/bulk");
+            if (header != null) {
+                request.addHeader(LastSeenFilter.APP_VERSION_HEADER, header);
+            }
+            filter.doFilter(request, new MockHttpServletResponse(), readsTheLogContext);
+            assertThat(MDC.get(RequestIdFilter.MDC_APP_VERSION_KEY)).as("after the request").isNull();
+        }
+        SecurityContextHolder.clearContext();
+        MockHttpServletRequest anonymous = new MockHttpServletRequest("POST", "/api/v1/authenticate");
+        anonymous.addHeader(LastSeenFilter.APP_VERSION_HEADER, "6.1.2+57");
+        filter.doFilter(anonymous, new MockHttpServletResponse(), readsTheLogContext);
+
+        assertThat(seen).containsExactly("6.1.2+57", null, null, "6.1.2+57");
     }
 }
