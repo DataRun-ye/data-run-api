@@ -29,8 +29,10 @@ import java.util.Set;
 
 /**
  * Uploads kept out of the real data until an admin decides
- * (DataRun-ye/data-run-api#42): practice uploads, and uploads started before
- * their campaign's go-live. Filters are optional; {@code orgUnit} includes
+ * (DataRun-ye/data-run-api#42): practice uploads, uploads started before
+ * their campaign's go-live, and changes a record's creator sent without the
+ * edit permission ({@code CHANGED_WITHOUT_EDIT}, which a release only marks
+ * superseded). Filters are optional; {@code orgUnit} includes
  * everything under it, and {@code enteredFrom}/{@code enteredTo} compare the
  * earlier of when the form was started on the phone and when it arrived.
  */

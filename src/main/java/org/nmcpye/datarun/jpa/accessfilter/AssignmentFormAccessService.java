@@ -67,6 +67,18 @@ public class AssignmentFormAccessService {
         return hasAnyPermission(user, assignment, formUid, DELETE_SUBMISSIONS, DELETE_SUBMISSIONS_FROM_USERS);
     }
 
+    /**
+     * Changing a submission the user made: edit, or edit "from users", as deleting one takes either delete
+     * permission.
+     */
+    public boolean canEditSubmissions(
+        CurrentUserDetails user,
+        Assignment assignment,
+        String formUid
+    ) {
+        return hasAnyPermission(user, assignment, formUid, EDIT_SUBMISSIONS, EDIT_SUBMISSIONS_FROM_USERS);
+    }
+
     /** Changing a submission another user made ("from users"). */
     public boolean canEditOthersSubmissions(
         CurrentUserDetails user,

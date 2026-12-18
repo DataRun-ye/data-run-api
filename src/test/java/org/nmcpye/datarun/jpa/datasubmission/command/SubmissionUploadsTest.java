@@ -11,6 +11,7 @@ import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
 import org.nmcpye.datarun.jpa.accessfilter.AssignmentFormAccessService;
 import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard;
+import org.nmcpye.datarun.jpa.datasubmission.validation.StoredSubmissionGuard.Verdict;
 import org.nmcpye.datarun.jpa.activity.Activity;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.repository.AssignmentLock;
@@ -126,7 +127,8 @@ class SubmissionUploadsTest {
         service = new SubmissionUploads(
             submissionService,
             mapper,
-            new ObjectMapper(),
+            // As the application's: it writes times, which a held legacy copy holds.
+            new ObjectMapper().findAndRegisterModules(),
             assignmentRepository,
             formAccessService,
             templateVersionResolver,
@@ -267,6 +269,39 @@ class SubmissionUploadsTest {
         assertEquals(List.of("firstSub01"), summary.getUpdated(), "the outcome of the second save, once");
         assertTrue(summary.getCreated().isEmpty());
         assertTrue(summary.getFailed().isEmpty());
+    }
+
+    /**
+     * As above, but the released copy is the record of an uploader without the edit permission, and the re-send
+     * changes it: saved again as an update, it is a change without edit, kept aside and answered {@code updated},
+     * never applied and never refused.
+     */
+    @Test
+    void aChangedReSendWithoutEditWhoseHeldCopyWasReleasedMeanwhileIsKeptAside() {
+        goLiveIn(Duration.ofDays(1));
+        when(heldSubmissions.hold(eq("firstSub01"), eq(HoldReason.BEFORE_GO_LIVE), any(), any(), any()))
+            .thenReturn(false);
+        when(heldSubmissions.hold(eq("firstSub01"), eq(HoldReason.CHANGED_WITHOUT_EDIT), any(), any(), any()))
+            .thenReturn(true);
+        when(submissionRepository.existsByUid("firstSub01")).thenReturn(false, true);
+        DataSubmission released = submission("firstSub01");
+        released.setId("01JRELEASED000000000000001");
+        when(submissionLock.take("firstSub01")).thenReturn(null, released);
+        when(submissionLock.documentText(released.getId())).thenReturn("{\"released\": true}");
+        when(storedSubmissionGuard.check(any(), any(), any())).thenAnswer(call ->
+            call.getArgument(1) == null ? Verdict.APPLY : Verdict.UNCHANGED_ONLY);
+        when(user.isSuper()).thenReturn(false);
+        when(user.getUserTeamsUIDs()).thenReturn(Set.of("team0000001"));
+        when(formAccessService.canSubmitData(user, assignment, "formUid0001")).thenReturn(true);
+
+        EntitySaveSummaryVM summary = upload(List.of(stubbedRequest("firstSub01")));
+
+        verify(heldSubmissions).hold(eq("firstSub01"), eq(HoldReason.CHANGED_WITHOUT_EDIT), eq(null), any(), any());
+        verify(submissionService, never()).upsert(any(), same(released), any(EntitySaveSummaryVM.class),
+            any(RevisionContext.class));
+        assertEquals(List.of("firstSub01"), summary.getUpdated());
+        assertTrue(summary.getCreated().isEmpty());
+        assertTrue(summary.getFailed().isEmpty(), summary.getFailed()::toString);
     }
 
     /** A practice upload is never saved: when its held copy was decided meanwhile, it is not kept either. */

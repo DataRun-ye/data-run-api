@@ -35,16 +35,29 @@ public class HeldSubmissionRepository {
         h.received_at, h.go_live_rule_uid, h.live_from, h.decided_by, h.decided_by_user_id, h.decided_at, h.note,
         h.last_release_error, h.last_modified_date""";
 
+    /**
+     * A {@link HoldReason#CHANGED_WITHOUT_EDIT} copy over an upload an admin decided, other than the one decided: a
+     * new change, held again without that decision.
+     */
+    private static final String REOPENED = "(EXCLUDED.reason = 'CHANGED_WITHOUT_EDIT' AND h.state <> 'HELD'"
+        + " AND h.payload IS DISTINCT FROM EXCLUDED.payload)";
+
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
     /**
      * Keeps a held upload, or refreshes it when the same submission is sent
      * again while it is held or discarded (a refresh keeps an admin's discard).
-     * A released or superseded upload is final and is left as it is. The
-     * uploader is stored by login and by id, a refresh's replacing both.
+     * A released or superseded upload is final and is left as it is, except by a
+     * {@link HoldReason#CHANGED_WITHOUT_EDIT} copy, which is always kept: its
+     * submission is real data already. Another copy than the one an admin
+     * decided (discarded, released or superseded) is a new change, held again
+     * without that decision (a release's stays in the journal); the same copy
+     * sent again keeps the decision. The uploader is stored by login and by id,
+     * a refresh's replacing both.
      *
-     * @return false when the upload was final, so nothing was kept
+     * @return false when the upload was final, so nothing was kept; never for a
+     *         {@code CHANGED_WITHOUT_EDIT} copy
      */
     @Transactional
     public boolean hold(String uid, HoldReason reason, GoLiveRule rule, HeldContext context, JsonNode payload) {
@@ -58,6 +71,12 @@ public class HeldSubmissionRepository {
                         :liveFrom, CAST(:payload AS jsonb), clock_timestamp())
                 ON CONFLICT (uid) DO UPDATE SET
                     reason = EXCLUDED.reason,
+                    state = CASE WHEN %1$s THEN 'HELD' ELSE h.state END,
+                    decided_by = CASE WHEN %1$s THEN NULL ELSE h.decided_by END,
+                    decided_by_user_id = CASE WHEN %1$s THEN NULL ELSE h.decided_by_user_id END,
+                    decided_at = CASE WHEN %1$s THEN NULL ELSE h.decided_at END,
+                    note = CASE WHEN %1$s THEN NULL ELSE h.note END,
+                    last_release_error = CASE WHEN %1$s THEN NULL ELSE h.last_release_error END,
                     activity_uid = EXCLUDED.activity_uid,
                     org_unit_uid = EXCLUDED.org_unit_uid,
                     org_unit_path = EXCLUDED.org_unit_path,
@@ -73,8 +92,8 @@ public class HeldSubmissionRepository {
                     live_from = EXCLUDED.live_from,
                     payload = EXCLUDED.payload,
                     last_modified_date = clock_timestamp()
-                WHERE h.state IN ('HELD', 'DISCARDED')
-                """,
+                WHERE h.state IN ('HELD', 'DISCARDED') OR EXCLUDED.reason = 'CHANGED_WITHOUT_EDIT'
+                """.formatted(REOPENED),
             new MapSqlParameterSource()
                 .addValue("uid", uid)
                 .addValue("reason", reason.name())
@@ -98,13 +117,14 @@ public class HeldSubmissionRepository {
      * Whether an upload held for the assignment with this uid can still be released into the real data: one before a
      * go-live, held or discarded (a discarded upload can still be released by uid). A released upload is a
      * submission by then, and a superseded one has one. Practice uploads are left out: they are training copies,
-     * which a release takes only by uid, as an exception, and then checks against the assignment as it is then.
+     * which a release takes only by uid, as an exception, and then checks against the assignment as it is then. So are
+     * changes kept without edit: their submission exists, so a release only marks them superseded.
      */
     public boolean anyReleasableForAssignment(String assignmentUid) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM held_submission
                                WHERE assignment_uid = :assignment AND state IN ('HELD', 'DISCARDED')
-                                 AND reason <> 'PRACTICE')""",
+                                 AND reason NOT IN ('PRACTICE', 'CHANGED_WITHOUT_EDIT'))""",
             new MapSqlParameterSource("assignment", assignmentUid), Boolean.class));
     }
 

@@ -38,7 +38,8 @@ public class SubmissionIntake {
      * Released uploads are saved and practice uploads held. A live upload is
      * held when it comes before its campaign's go-live (see {@link GoLivePolicy}),
      * unless the submission is already in the real data: an update of real
-     * data is never held.
+     * data is never held for a go-live (a creator's change without the edit
+     * permission is held by {@link #holdChangeWithoutEdit} instead).
      *
      * @param submission        the submission with its context set from its assignment
      * @param areaChain         the assignment's org unit and its ancestors, nearest first; see {@link #areaChainOf}
@@ -55,18 +56,7 @@ public class SubmissionIntake {
         if (mode == IntakeMode.RELEASE) {
             return IntakeDecision.save();
         }
-        HeldContext context = new HeldContext(
-            submission.getActivity(),
-            submission.getOrgUnit(),
-            pathOf(areaChain),
-            submission.getForm(),
-            submission.getFormVersion(),
-            submission.getTeam(),
-            submission.getAssignment(),
-            submittedBy,
-            submittedByUserId,
-            submission.getStartEntryTime(),
-            receivedAt);
+        HeldContext context = contextOf(submission, areaChain, submittedBy, submittedByUserId, receivedAt);
         if (mode == IntakeMode.PRACTICE) {
             return IntakeDecision.hold(HoldReason.PRACTICE, null, context);
         }
@@ -82,6 +72,43 @@ public class SubmissionIntake {
     }
 
     /**
+     * A changed copy of a stored submission, sent by its creator, who lacks the edit permission on it: held, never
+     * applied ({@link HoldReason#CHANGED_WITHOUT_EDIT}). Only a live upload's, after its checks: the upload asks once
+     * it has found that the copy changes the stored state.
+     *
+     * @param submission the copy, with its context set from its assignment; the other parameters as {@link #decide}'s
+     */
+    public IntakeDecision holdChangeWithoutEdit(
+        DataSubmission submission,
+        List<String> areaChain,
+        String submittedBy,
+        String submittedByUserId,
+        Instant receivedAt) {
+        return IntakeDecision.hold(HoldReason.CHANGED_WITHOUT_EDIT, null,
+            contextOf(submission, areaChain, submittedBy, submittedByUserId, receivedAt));
+    }
+
+    private static HeldContext contextOf(
+        DataSubmission submission,
+        List<String> areaChain,
+        String submittedBy,
+        String submittedByUserId,
+        Instant receivedAt) {
+        return new HeldContext(
+            submission.getActivity(),
+            submission.getOrgUnit(),
+            pathOf(areaChain),
+            submission.getForm(),
+            submission.getFormVersion(),
+            submission.getTeam(),
+            submission.getAssignment(),
+            submittedBy,
+            submittedByUserId,
+            submission.getStartEntryTime(),
+            receivedAt);
+    }
+
+    /**
      * Keeps a held upload in its own transaction, after its checked save was rolled back. The transaction first shares
      * the upload's assignment ({@link AssignmentLock}) and reads its team, org unit and activity: an admin save may
      * have changed them after the checked save let go of its share and before this one, and then the upload was
@@ -90,8 +117,9 @@ public class SubmissionIntake {
      * upload that can still be released keeps it so ({@code AssignmentScopeGuard}); a practice upload does not.
      *
      * @return {@link HoldOutcome#KEPT}; {@link HoldOutcome#FINAL} when the held copy was already released or
-     *         superseded; {@link HoldOutcome#MOVED} when the assignment's team, org unit or activity is not the one
-     *         the upload was checked against. Nothing is kept unless {@code KEPT}.
+     *         superseded (never for {@link HoldReason#CHANGED_WITHOUT_EDIT}, which is kept over a decided copy; see
+     *         {@link HeldSubmissionRepository#hold}); {@link HoldOutcome#MOVED} when the assignment's team, org unit or
+     *         activity is not the one the upload was checked against. Nothing is kept unless {@code KEPT}.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public HoldOutcome hold(String uid, JsonNode payload, IntakeDecision decision) {
