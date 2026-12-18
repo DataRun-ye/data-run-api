@@ -78,6 +78,18 @@ public class DefaultTemplateVersionService
         return new PageImpl<>(versions.subList(from, to), pageable, versions.size());
     }
 
+    /**
+     * The list's own rule, not the registered access filter: a version is listed when its template is in the user's
+     * list of templates ({@link #findAllByUser}), so the single read asks the template's rule.
+     */
+    @Override
+    protected boolean inListScope(TemplateVersion version) {
+        return version.getTemplateUid() != null
+            && dataTemplateService.findReadableByIdOrUid(version.getTemplateUid())
+            .filter(template -> version.getTemplateUid().equals(template.getUid()))
+            .isPresent();
+    }
+
     @Override
     public Optional<TemplateVersion> findLatestByTemplate(String templateUid) {
         return templateVersionRepository.findTopByTemplateUidOrderByVersionNumberDesc(templateUid);

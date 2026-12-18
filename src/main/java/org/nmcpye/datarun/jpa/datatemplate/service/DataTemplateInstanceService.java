@@ -16,6 +16,12 @@ public interface DataTemplateInstanceService {
 
     Optional<DataTemplateInstanceDto> findByUid(String uid);
 
+    /**
+     * The template with this uid, with its latest version, as {@link #findByUid} finds it, only when the current user's
+     * list of templates ({@link #findAllByUser}) could hold it; empty otherwise. An administrator finds any.
+     */
+    Optional<DataTemplateInstanceDto> findReadableByUid(String uid);
+
     void deleteByUid(String uid);
 
     Page<DataTemplateInstanceDto> findAllByUser(QueryRequest queryRequest, String jsonQueryBody);

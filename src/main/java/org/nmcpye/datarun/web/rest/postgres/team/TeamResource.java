@@ -55,19 +55,6 @@ public class TeamResource extends JpaBaseResource<Team> {
         return "teams";
     }
 
-    /**
-     * The single read, {@code GET /{id}} on both mappings, finds a team only in the user's scope: an admin any team,
-     * anyone else one of their teams or a team one of them manages ({@link TeamService#findReadableByIdOrUid}). Any
-     * other id answers 404, as an unknown one does, so the answer never tells that a team exists or who is in it. The
-     * inherited read found any team, its members' contact details included; no client called it between 2026-12-01
-     * and 2026-12-18 (production's route-use record). The list, {@code byLastModified} and the query route were scoped
-     * to the user's own teams already.
-     */
-    @Override
-    protected Optional<Team> findForRead(String id) {
-        return teamService.findReadableByIdOrUid(id);
-    }
-
     @GetMapping("managed")
     protected ResponseEntity<PagedResponse<?>> getAllManaged(
         QueryRequest queryRequest) {

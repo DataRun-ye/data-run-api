@@ -53,5 +53,13 @@ public interface IdentifiableObjectService<T extends IdentifiableObject<ID>, ID>
     Optional<T> findByIdOrUid(T entity);
 
     Optional<T> findByIdOrUid(String entity);
+
+    /**
+     * The entity with this id or uid, only when the current user's list of these entities ({@link #findAllByUser})
+     * could hold it: its access rule, with every list option at its widest (disabled and deleted rows included).
+     * Empty otherwise, as for an unknown id. An administrator finds any. The single read ({@code GET /{id}}) answers
+     * with it, so it follows its list's access rule.
+     */
+    Optional<T> findReadableByIdOrUid(String idOrUid);
 //    void preSaveHook(T object);
 }

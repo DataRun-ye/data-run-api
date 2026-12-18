@@ -161,15 +161,32 @@ built. *Role lines superseded 2026-12-08 (owner, N69; the design sweep's decisio
   resources. Static service/filter comparison currently limits that fallback
   to data-element group/set and org-unit group/set generic surfaces; each must
   exit through an explicit domain filter or route removal.
+- Single reads follow their list's access rule (not released: until then
+  any user with a team read any entity by id, the members of a team or a user
+  group with their contact details included). `GET /{id}` of every inherited
+  resource, on both mappings, and `GET /api/v1/dataFormTemplates/{id}` find
+  an entity for a non-administrator only when their list could hold it, every
+  list option at its widest (disabled and deleted rows included):
+  `IdentifiableObjectService.findReadableByIdOrUid`. Anything else answers
+  the unknown id's 404. Administrators read any. The rule is the registered
+  access filter, or the list's own where a service has one: activities (the
+  query of the user's teams' assignments), form template versions and the
+  authoring templates (the templates' rule). Org-unit groups and their sets
+  have no domain rule: the registry's creator-only fallback governs their
+  list and single read alike. Submissions by id stay admin only.
+  `SingleReadFollowsListScopeIT` checks every v1 single read MVC maps against
+  its list, for five kinds of user. No phone calls a single read; production's
+  route-use record since 2026-12-01 shows one by-id read, of
+  `dataFormTemplates`, by one non-phone user.
 - Team reads: the list, `byLastModified` and `POST /query` (the admin's C#
-  tool's route) find the user's own enabled teams (`TeamFilter`);
-  `GET /teams/{id}`, on both mappings, finds a team only in the user's scope,
-  their own teams and those they manage, as the principal holds them
-  (`TeamSpecifications.currentUserMayRead`; not released: until then any
-  signed-in user read any team, members' contact details included). Outside
-  it the answer is the unknown team's 404. Administrators read any team
-  (`TeamReadScopeIT`). No client called the single read between 2026-12-01
-  and 2026-12-18 (production's route-use record).
+  tool's route) find the user's own enabled teams (`TeamFilter`), and
+  `GET /teams/{id}` follows that rule: a team one's team manages is listed by
+  `/managed`, not read by id. User groups: the list, `byLastModified`,
+  `POST /query` and the single read find the groups the user is a member of
+  (`UserGroupFilter`); `/managed` answers 500 already on develop (its bag
+  fetch binds an unknown parameter). `TeamReadScopeIT`, `UserGroupReadScopeIT`.
+  `byLastModified` answers 500 when a row it lists has no modification time
+  (`BaseReadResource.getStream`); rows saved through the API always have one.
 - `AssignmentFormAccessService` is the shared authorization owner for the
   actor, assignment team, assigned form, and requested form action.
 - Assignment and organization-unit sync cover direct-team assignments and,

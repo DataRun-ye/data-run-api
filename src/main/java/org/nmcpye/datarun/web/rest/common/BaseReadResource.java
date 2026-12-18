@@ -161,21 +161,21 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
         return entityClass;
     }
 
+    /**
+     * The single read, by id or uid, follows its list's access rule
+     * ({@link IdentifiableObjectService#findReadableByIdOrUid}): a non-administrator finds only an entity their list
+     * could hold, every list option at its widest; anything else answers 404, as an unknown id does. An administrator
+     * reads any. Until 2026-12, the single read found any entity with no row filter, so any team member could read
+     * any team or user group, members' contact details included; no phone calls a single read (production's route-use
+     * record since 2026-12-01).
+     */
     @GetMapping("/{id}")
     public ResponseEntity<T> getById(@PathVariable("id") String id,
                                      @AuthenticationPrincipal CurrentUserDetails user) {
         requireResourceApiAccess(user);
         log.debug("REST request to get from {}: {}", getName(), id);
-        Optional<T> entity = findForRead(id);
+        Optional<T> entity = identifiableObjectService.findReadableByIdOrUid(id);
         return ResponseUtil.wrapOrNotFound(entity);
-    }
-
-    /**
-     * The entity {@code GET /{id}} answers, by id or uid; empty answers 404. Here any, with no row filter: a resource
-     * whose single read is scoped overrides it.
-     */
-    protected Optional<T> findForRead(String id) {
-        return identifiableObjectService.findByIdOrUid(id);
     }
 
     protected Page<T> getList(QueryRequest queryRequest, String jsonQueryBody) {

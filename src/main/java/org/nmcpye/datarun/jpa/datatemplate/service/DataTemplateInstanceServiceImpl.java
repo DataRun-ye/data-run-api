@@ -155,6 +155,15 @@ public class DataTemplateInstanceServiceImpl
         return findLatestByTemplate(uid);
     }
 
+    /** The list is the templates' list, so the single read asks the templates' rule. */
+    @Override
+    public Optional<DataTemplateInstanceDto> findReadableByUid(String uid) {
+        return findLatestByTemplate(uid)
+            .filter(found -> dataTemplateService.findReadableByIdOrUid(uid)
+                .filter(template -> uid.equals(template.getUid()))
+                .isPresent());
+    }
+
     @CacheEvict(cacheNames = {
         DataTemplateRepository.TEMPLATE_BY_UID_CACHE,
     })

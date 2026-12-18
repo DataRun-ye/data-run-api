@@ -42,4 +42,15 @@ public class DefaultActivityService
         }
         return repository.findAllByUser(pageable);
     }
+
+    /**
+     * The list's own rule, not the registered access filter: a non-administrator's list is the query
+     * {@link ActivityRepository#findAllByUser}, the enabled activities of their teams' assignments, whatever the
+     * request's options. A user holds a few, so the single read asks that same query.
+     */
+    @Override
+    protected boolean inListScope(Activity activity) {
+        return repository.findAllByUser(Pageable.unpaged()).stream()
+            .anyMatch(listed -> listed.getId().equals(activity.getId()));
+    }
 }

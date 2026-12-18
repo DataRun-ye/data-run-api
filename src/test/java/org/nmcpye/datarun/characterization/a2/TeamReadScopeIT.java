@@ -9,11 +9,14 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.ADMIN;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.EDITOR;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_1;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.FIELD_3;
+import static org.nmcpye.datarun.characterization.a2.A2Seed.NO_TEAM;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.TEAM_FIVE;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.TEAM_ONE;
 import static org.nmcpye.datarun.characterization.a2.A2Seed.TEAM_THREE;
@@ -22,10 +25,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Every team read route, on the v1 and the custom mapping, through the production filter chain with real tokens: a
- * non-administrator reads only the teams in their scope, their own and those they manage; outside it a single read
- * answers 404, as an unknown team does, and the query route finds nothing. An administrator reads any team. In the A2
- * seed field1 belongs to team one, the editor to team two, which manages team one. Not a golden: it reuses the A2 seed.
+ * Every team read route, on the v1 and the custom mapping, through the production filter chain with real tokens. The
+ * list, {@code byLastModified} and the query route find a non-administrator's own teams ({@code TeamFilter}); the
+ * single read follows the same rule, and outside it answers 404, as an unknown team does. The teams a supervisor's team
+ * manages come from their own list, {@code /managed}, and are not read one by one. An administrator reads any team. In
+ * the A2 seed field1 belongs to team one, the editor to team two, which manages team one. Not a golden: it reuses the
+ * A2 seed.
  */
 class TeamReadScopeIT extends A2GoldenSupport {
 
@@ -43,15 +48,17 @@ class TeamReadScopeIT extends A2GoldenSupport {
         }
     }
 
+    /** A team the supervisor's team manages is in the managed list, not the list: not read by id (b5fae645 did). */
     @Test
-    void aSupervisorReadsTheirOwnTeamAndTheTeamsTheyManage() throws Exception {
+    void aSupervisorReadsTheirOwnTeamAndListsTheTeamsTheyManage() throws Exception {
         for (String mapping : MAPPINGS) {
-            for (String team : List.of(TEAM_TWO, TEAM_ONE)) {
-                MockHttpServletResponse response = read(get(mapping + "/" + team), EDITOR);
+            MockHttpServletResponse own = read(get(mapping + "/" + TEAM_TWO), EDITOR);
+            assertThat(own.getStatus()).as(mapping).isEqualTo(200);
+            assertThat(body(own).path("uid").asText()).as(mapping).isEqualTo(TEAM_TWO);
 
-                assertThat(response.getStatus()).as(mapping + " " + team).isEqualTo(200);
-                assertThat(body(response).path("uid").asText()).as(mapping).isEqualTo(team);
-            }
+            assertThat(statusOf(get(mapping + "/" + TEAM_ONE), EDITOR)).as(mapping + " a managed team").isEqualTo(404);
+            assertThat(uids(body(read(get(mapping + "/managed").param("paged", "false"), EDITOR)))).as(mapping)
+                .containsExactly(TEAM_ONE);
         }
     }
 
@@ -102,6 +109,61 @@ class TeamReadScopeIT extends A2GoldenSupport {
         }
     }
 
+    /**
+     * byLastModified, the list by modification time, finds the user's own teams too. It needs every team it lists to
+     * have a modification time, as a save through the API gives one ({@code BaseReadResource.getStream} fails on a
+     * row without), so the A2 teams get one for this test, and lose it after.
+     */
+    @Test
+    void byLastModifiedFindsOnlyTheUsersOwnTeams() throws Exception {
+        List<String> teams = List.of(TEAM_ONE, TEAM_TWO, TEAM_THREE, A2Seed.TEAM_FOUR, TEAM_FIVE);
+        inTransaction(() -> jdbc.update("UPDATE team SET last_modified_date = now() WHERE uid IN (:teams)",
+            Map.of("teams", teams)));
+        try {
+            for (String mapping : MAPPINGS) {
+                assertThat(uids(body(read(get(mapping + "/byLastModified").param("paged", "false"), EDITOR))))
+                    .as(mapping).containsExactly(TEAM_TWO);
+                assertThat(uids(body(read(get(mapping + "/byLastModified").param("paged", "false"), FIELD_3))))
+                    .as(mapping).containsExactly(TEAM_THREE);
+            }
+        } finally {
+            inTransaction(() -> jdbc.update("UPDATE team SET last_modified_date = NULL WHERE uid IN (:teams)",
+                Map.of("teams", teams)));
+        }
+    }
+
+    @Test
+    void theManagedListFindsOnlyTheTeamsOneOfTheUsersTeamsManages() throws Exception {
+        for (String mapping : MAPPINGS) {
+            assertThat(uids(body(read(get(mapping + "/managed").param("paged", "false"), FIELD_1)))).as(mapping)
+                .isEmpty();
+            assertThat(uids(body(read(get(mapping + "/managed").param("paged", "false"), EDITOR)))).as(mapping)
+                .containsExactly(TEAM_ONE);
+        }
+    }
+
+    /**
+     * For every user and every A2 team, the single read finds the team exactly when the list, with disabled teams
+     * included, holds it; otherwise it answers 404. A user without a team has no resource access: 403.
+     */
+    @Test
+    void theSingleReadFindsExactlyWhatTheListFinds() throws Exception {
+        List<String> teams = List.of(TEAM_ONE, TEAM_TWO, TEAM_THREE, A2Seed.TEAM_FOUR, TEAM_FIVE);
+        for (String mapping : MAPPINGS) {
+            for (String login : List.of(FIELD_1, EDITOR, FIELD_3)) {
+                List<String> listed = uids(body(read(get(mapping).param("paged", "false")
+                    .param("includeDisabled", "true"), login)));
+                for (String team : teams) {
+                    assertThat(statusOf(get(mapping + "/" + team), login)).as(mapping + " " + login + " " + team)
+                        .isEqualTo(listed.contains(team) ? 200 : 404);
+                }
+            }
+            for (String team : teams) {
+                assertThat(statusOf(get(mapping + "/" + team), NO_TEAM)).as(mapping + " " + team).isEqualTo(403);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- fixture
 
     private static MockHttpServletRequestBuilder query(String mapping, String filter) {
@@ -124,10 +186,10 @@ class TeamReadScopeIT extends A2GoldenSupport {
         return json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
     }
 
-    /** The team uids of a paged answer, A2's only. */
+    /** The team uids of a paged answer, or of a plain array ({@code byLastModified}), A2's only. */
     private static List<String> uids(JsonNode page) {
         List<String> uids = new ArrayList<>();
-        page.path("teams").forEach(team -> {
+        (page.isArray() ? page : page.path("teams")).forEach(team -> {
             if (team.path("uid").asText().startsWith("a2")) {
                 uids.add(team.path("uid").asText());
             }

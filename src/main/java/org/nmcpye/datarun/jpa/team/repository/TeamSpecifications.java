@@ -13,7 +13,6 @@ import org.nmcpye.datarun.apiquery.QueryRequest;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
-import java.util.Set;
 
 public abstract class TeamSpecifications {
     static public Specification<Team> getAssignedSpecification(CurrentUserDetails user,
@@ -55,29 +54,6 @@ public abstract class TeamSpecifications {
             spec = spec.and(isEnabled());
         }
         return spec;
-    }
-
-    /**
-     * Whether the current user may read this one team: an admin any; anyone else one of their teams or a team one of
-     * them manages, as their principal holds them (enabled teams only); nobody signed in, none. The single read asks
-     * it. The list, the query route and {@code byLastModified} read the user's own teams only ({@code TeamFilter}),
-     * which phones sync as theirs; the managed teams come from their own route ({@link #getManagedSpecification}).
-     */
-    public static boolean currentUserMayRead(Team team) {
-        CurrentUserDetails user = SecurityUtils.getCurrentUserDetails().orElse(null);
-        if (user == null || team == null) {
-            return false;
-        }
-        if (user.isSuper()) {
-            return true;
-        }
-        String uid = team.getUid();
-        return uid != null
-            && (contains(user.getUserTeamsUIDs(), uid) || contains(user.getManagedTeamsUIDs(), uid));
-    }
-
-    private static boolean contains(Set<String> uids, String uid) {
-        return uids != null && uids.contains(uid);
     }
 
     public static Specification<Team> canRead() {

@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -150,5 +151,34 @@ public abstract class DefaultJpaIdentifiableService
             .flatMap(repository::findById)
             .or(() -> Optional.ofNullable(entity)
                 .flatMap(repository::findByUid));
+    }
+
+    /**
+     * Found as {@link #findByIdOrUid(String)} finds it, so it answers as before, then kept only when the list's access
+     * rule holds it ({@link #inListScope}); an administrator's any.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<T> findReadableByIdOrUid(String idOrUid) {
+        CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
+        Optional<T> found = findByIdOrUid(idOrUid);
+        return user.isSuper() ? found : found.filter(this::inListScope);
+    }
+
+    /**
+     * Whether the current user's list of these entities, every option at its widest, holds this one: the rule
+     * {@link #findAllByUser} applies, the access filter registered for the entity
+     * ({@link UserAccessService#readSpec}; the registry's compatibility rule where none is). A service whose list
+     * follows another rule overrides both.
+     */
+    protected boolean inListScope(T entity) {
+        Specification<T> sameEntity = (root, query, cb) -> cb.equal(root.get("id"), entity.getId());
+        return jpaIdentifiableRepository.exists(userAccessService.readSpec(
+            getClazz(), SecurityUtils.getCurrentUserDetailsOrThrow(), widestList()).and(sameEntity));
+    }
+
+    /** A list request with every option at its widest: disabled and deleted rows included, no filter. */
+    protected static QueryRequest widestList() {
+        return new QueryRequest().setIncludeDisabled(true).setIncludeDeleted(true);
     }
 }

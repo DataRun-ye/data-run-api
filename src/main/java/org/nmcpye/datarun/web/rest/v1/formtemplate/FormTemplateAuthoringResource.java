@@ -150,12 +150,16 @@ public class FormTemplateAuthoringResource {
                 .createEntityDeletionAlert(applicationName, true, getName(), id)).build();
     }
 
+    /**
+     * The single read follows the list's access rule ({@link DataTemplateInstanceService#findReadableByUid}): a
+     * template outside the user's list answers 404, as an unknown one does. An administrator reads any.
+     */
     @GetMapping("/{id}")
     public ResponseEntity<DataTemplateInstanceDto> getById(@PathVariable("id") String id) {
         final var user = SecurityUtils.getCurrentUserDetailsOrThrow();
         requireResourceApiAccess(user);
         log.debug("REST request to get from {}: {}", getName(), id);
-        Optional<DataTemplateInstanceDto> entity = templateService.findByUid(id);
+        Optional<DataTemplateInstanceDto> entity = templateService.findReadableByUid(id);
         return ResponseUtil.wrapOrNotFound(entity);
     }
 
