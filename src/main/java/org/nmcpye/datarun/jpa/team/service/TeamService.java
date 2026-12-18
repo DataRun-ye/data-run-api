@@ -16,6 +16,13 @@ public interface TeamService
 
     Page<Team> findAllManagedByUser(Pageable pageable, QueryRequest queryRequest);
 
+    /**
+     * The team with this id or uid, only if the current user may read it
+     * ({@link org.nmcpye.datarun.jpa.team.repository.TeamSpecifications#currentUserMayRead}); empty otherwise, as for
+     * an unknown team.
+     */
+    Optional<Team> findReadableByIdOrUid(String id);
+
     Optional<Team> partialUpdate(Team team);
 
     void runFormPermissionsMigration();

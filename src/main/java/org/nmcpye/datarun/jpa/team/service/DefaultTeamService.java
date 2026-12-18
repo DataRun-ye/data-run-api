@@ -11,6 +11,7 @@ import org.nmcpye.datarun.jpa.common.DefaultJpaIdentifiableService;
 import org.nmcpye.datarun.jpa.migration.TeamFormPermissionsMigration;
 import org.nmcpye.datarun.jpa.team.Team;
 import org.nmcpye.datarun.jpa.team.repository.TeamRepository;
+import org.nmcpye.datarun.jpa.team.repository.TeamSpecifications;
 import org.nmcpye.datarun.jpa.user.User;
 import org.nmcpye.datarun.jpa.user.repository.UserRepository;
 import org.nmcpye.datarun.security.SecurityUtils;
@@ -136,6 +137,12 @@ public class DefaultTeamService extends DefaultJpaIdentifiableService<Team> impl
             queryRequest);
 
         return repository.fetchBagRelationships(repository.findAll(managedSpec, pageable));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Team> findReadableByIdOrUid(String id) {
+        return findByIdOrUid(id).filter(TeamSpecifications::currentUserMayRead);
     }
 
     @Override

@@ -150,6 +150,15 @@ built. *Role lines superseded 2026-12-08 (owner, N69; the design sweep's decisio
   resources. Static service/filter comparison currently limits that fallback
   to data-element group/set and org-unit group/set generic surfaces; each must
   exit through an explicit domain filter or route removal.
+- Team reads: the list, `byLastModified` and `POST /query` (the admin's C#
+  tool's route) find the user's own enabled teams (`TeamFilter`);
+  `GET /teams/{id}`, on both mappings, finds a team only in the user's scope,
+  their own teams and those they manage, as the principal holds them
+  (`TeamSpecifications.currentUserMayRead`; not released: until then any
+  signed-in user read any team, members' contact details included). Outside
+  it the answer is the unknown team's 404. Administrators read any team
+  (`TeamReadScopeIT`). No client called the single read between 2026-12-01
+  and 2026-12-18 (production's route-use record).
 - `AssignmentFormAccessService` is the shared authorization owner for the
   actor, assignment team, assigned form, and requested form action.
 - Assignment and organization-unit sync cover direct-team assignments and,

@@ -166,8 +166,16 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
                                      @AuthenticationPrincipal CurrentUserDetails user) {
         requireResourceApiAccess(user);
         log.debug("REST request to get from {}: {}", getName(), id);
-        Optional<T> entity = identifiableObjectService.findByIdOrUid(id);
+        Optional<T> entity = findForRead(id);
         return ResponseUtil.wrapOrNotFound(entity);
+    }
+
+    /**
+     * The entity {@code GET /{id}} answers, by id or uid; empty answers 404. Here any, with no row filter: a resource
+     * whose single read is scoped overrides it.
+     */
+    protected Optional<T> findForRead(String id) {
+        return identifiableObjectService.findByIdOrUid(id);
     }
 
     protected Page<T> getList(QueryRequest queryRequest, String jsonQueryBody) {
