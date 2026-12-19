@@ -75,10 +75,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 /**
  * An upload of a stored record by its creator, who lacks {@code edit} on it, through the production filter chain with
- * real tokens: a copy whose save would change nothing ({@code SubmissionChange}) is answered {@code updated} and writes
- * nothing; a copy whose save would change the record is refused for that item (E4127), and nothing of it is stored: not
- * the record, not the journal, not the held-upload store. So the creator is refused exactly where a holder of edit's
- * same copy would make a revision. A new record, a holder of {@code edit}, an administrator and another user's record (E4126) keep their rules.
+ * real tokens: a copy whose content the person did not change ({@code SubmissionChange.changesContent}: the values
+ * entered, the assignment and the status; not what the server fills in) is answered {@code updated} and writes nothing;
+ * a copy whose content changed is refused for that item (E4127), and nothing of it is stored: not the record, not the
+ * journal, not the held-upload store. A new record, a holder of {@code edit}, an administrator and another user's
+ * record (E4126) keep their rules.
  * Both upload routes behave the same. Team three (field3) holds only {@code ADD_SUBMISSIONS}; team five (the deleter)
  * holds add, edit and delete. Not a golden: it reuses the A2 seed, and reruns the goldens' re-sends, which team one
  * makes with edit, by a creator who may only add.
@@ -167,9 +168,12 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         assertThat(heldRows(uid)).isZero();
     }
 
-    /** A copy that differs only in its rows' metadata would rewrite the stored rows, as the save does: refused. */
+    /**
+     * A copy whose rows' structure keys differ (other row ids, so other parent ids) carries the same values: the
+     * person changed nothing. Answered {@code updated}, and nothing is written: the stored rows are not rewritten.
+     */
     @Test
-    void aCopyThatDiffersOnlyInItsRowsMetadataIsAChange() throws Exception {
+    void aCopyThatDiffersOnlyInItsRowsStructureKeysIsAnsweredUpdatedAndWritesNothing() throws Exception {
         String uid = uid("cwe03");
         upload(G3, FIELD_3, first(G3, uid));
         String document = document(uid);
@@ -178,9 +182,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
 
         JsonNode answer = upload(G3, FIELD_3, renumbered);
 
-        assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
-        assertThat(lockVersion(uid)).isZero();
-        assertThat(document(uid)).isEqualTo(document);
+        assertAnsweredUpdatedAndNothingWritten(answer, uid, document);
     }
 
     @Test
@@ -391,8 +393,9 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
     }
 
     /**
-     * W1-16's last step, J-08: the save never undeletes, so the same copy sent onto a record an admin deleted changes
-     * nothing. It is answered as 6.5.11 answered it, {@code updated}, and nothing is written: still deleted.
+     * W1-16's last step, J-08: the deleted flag of a copy that does not delete is not the person's change (the save
+     * never undeletes), so the same copy sent onto a record an admin deleted changes no content. It is answered as
+     * 6.5.11 answered it, {@code updated}, and nothing is written: still deleted.
      */
     @Test
     void aResendOntoADeletedRecordIsAnsweredUpdatedAndWritesNothing() throws Exception {
@@ -412,7 +415,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         assertThat(outboxRows(uid)).isEqualTo(2);
     }
 
-    /** W1-16, W3-12: a changed copy onto a deleted record would replace its values, as the save does: refused. */
+    /** W1-16, W3-12: a copy whose values changed, onto a deleted record, changes its content: refused. */
     @Test
     void aChangedCopyOntoADeletedRecordIsRefused() throws Exception {
         String uid = uid("cwe22");
@@ -489,21 +492,22 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
     }
 
     /**
-     * W1-06, J-09: after the village was renamed, the save of an unchanged re-send would refresh the stored labels, as it
-     * does for a holder of edit: that is a change, refused, and the labels stay as stored.
+     * W1-06, J-09: after the village was renamed, an unchanged re-send carries labels the server fills in, not the
+     * person: answered {@code updated}, and nothing is written. The labels are not refreshed (a holder of edit's save
+     * refreshes them, in a revision, as the goldens show).
      */
     @Test
-    void anUnchangedResendAfterARenameIsRefusedAndTheLabelsStay() throws Exception {
+    void anUnchangedResendAfterARenameIsAnsweredUpdatedAndTheLabelsStay() throws Exception {
         String uid = uid("cwe19");
         upload(G3, FIELD_3, first(G3, uid));
+        String document = document(uid);
         try {
             inTransaction(() -> jdbc.update("UPDATE org_unit SET name = :name WHERE uid = :uid",
                 Map.of("name", "a2 village 3 renamed", "uid", VILLAGE_3)));
 
             JsonNode answer = upload(G3, FIELD_3, first(G3, uid));
 
-            assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
-            assertThat(lockVersion(uid)).isZero();
+            assertAnsweredUpdatedAndNothingWritten(answer, uid, document);
             assertThat(jdbc.queryForObject("SELECT org_unit_name FROM data_submission WHERE uid = :uid",
                 Map.of("uid", uid), String.class)).isEqualTo("a2 village 3");
         } finally {
@@ -513,11 +517,12 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
     }
 
     /**
-     * W3-03: an app 5.x re-send sends its rows without ids, so its save would mint new ones and rewrite the rows, as it
-     * does for a holder of edit: a change, refused; the row ids minted at creation stay.
+     * W3-03, on the legacy route: an app 5.x re-send carries its rows without ids, as it did at creation; the ids the
+     * server mints are not the person's. Answered {@code updated}, and nothing is written: no ids are minted anew, and
+     * the row ids minted at creation stay.
      */
     @Test
-    void anAppFiveResendWithoutRowIdsIsRefusedAndTheStoredRowIdsStay() throws Exception {
+    void anAppFiveResendWithoutRowIdsIsAnsweredUpdatedAndTheStoredRowIdsStay() throws Exception {
         String uid = uid("cwe20");
         Item g0 = item(G0, uid, FORM_A, version("FORM_A.v1"), ASSIGN_T3_V3, ordinary(G0, uid, "first", "r1", "s1", 1));
         upload(G0, FIELD_3, g0);
@@ -525,9 +530,7 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
 
         JsonNode answer = upload(G0, FIELD_3, g0);
 
-        assertThat(answer.path("failed").path(uid).asText()).isEqualTo(REFUSAL);
-        assertThat(document(uid)).as("the row ids minted at creation").isEqualTo(document);
-        assertThat(lockVersion(uid)).isZero();
+        assertAnsweredUpdatedAndNothingWritten(answer, uid, document);
     }
 
     /**
@@ -605,6 +608,20 @@ class ChangeWithoutEditIT extends A2GoldenSupport {
         MockHttpServletResponse response = mvc.perform(request).andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         return json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The item is answered {@code updated} alone, and nothing is written: no revision, no outbox row, the stored
+     * document byte for byte as before (no rows rewritten, no ids minted) and the record's version unchanged.
+     */
+    private void assertAnsweredUpdatedAndNothingWritten(JsonNode answer, String uid, String document) {
+        assertThat(answer.path("updated")).extracting(JsonNode::asText).containsExactly(uid);
+        assertThat(answer.path("failed").size()).isZero();
+        assertThat(lockVersion(uid)).as("no new revision").isZero();
+        assertThat(revisions(uid)).isEqualTo(1);
+        assertThat(outboxRows(uid)).isEqualTo(1);
+        assertThat(document(uid)).isEqualTo(document);
+        assertThat(heldRows(uid)).isZero();
     }
 
     private void deleteAsAdmin(String uid) throws Exception {

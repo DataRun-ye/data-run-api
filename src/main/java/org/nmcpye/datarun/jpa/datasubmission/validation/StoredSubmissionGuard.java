@@ -25,9 +25,10 @@ import java.util.Objects;
  * delete permission. A record the user made may be changed only with the edit
  * permission there: without it the upload may only repeat the record
  * ({@link Verdict#UNCHANGED_ONLY}). The callers enforce that, since only they
- * hold the copy as the save would receive it: they refuse a copy whose save
- * would change the record (the save's own question, {@code SubmissionChange})
- * for that item alone (E4127), as another user's record is refused (E4126).
+ * hold the copy with its assignment resolved: they refuse a copy whose content
+ * the user changed ({@code SubmissionChange.changesContent}: the values
+ * entered, the assignment, the status) for that item alone (E4127), as another
+ * user's record is refused (E4126).
  * Admins are not checked, as on the upload itself.</p>
  */
 @Component
@@ -42,8 +43,8 @@ public class StoredSubmissionGuard {
         APPLY,
         /**
          * The record's creator lacks the edit permission on it, and the upload does not delete it: it may only repeat
-         * the record. The caller writes nothing for a copy whose save would change nothing, and refuses one whose save
-         * would change the record (E4127).
+         * the record. The caller writes nothing for a copy whose content is unchanged, and refuses one whose content
+         * changed (E4127).
          */
         UNCHANGED_ONLY
     }

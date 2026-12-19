@@ -877,10 +877,10 @@ class SubmissionUploadsTest {
         + "Ask your supervisor to correct it.";
 
     /**
-     * A creator without edit ({@link Verdict#UNCHANGED_ONLY}) may only repeat the record: a copy whose save would
-     * change nothing (the save's own question) is answered updated and writes nothing; one whose save would change the
-     * record is refused for that item alone (E4127), and nothing of it is saved or held. The refusal's log line names
-     * the submission, its form, the user's id and the app version, never a value.
+     * A creator without edit ({@link Verdict#UNCHANGED_ONLY}) may only repeat the record: a copy whose content the
+     * person did not change is answered updated and writes nothing; one whose content changed is refused for that item
+     * alone (E4127), and nothing of it is saved or held. The refusal's log line names the submission, its form, the
+     * user's id and the app version, never a value.
      */
     @Test
     void aCreatorWithoutEditIsAnsweredForAnUnchangedCopyAndRefusedForAChangedOne() {

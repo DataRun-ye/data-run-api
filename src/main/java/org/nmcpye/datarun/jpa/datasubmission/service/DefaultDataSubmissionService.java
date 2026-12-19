@@ -60,10 +60,10 @@ public class DefaultDataSubmissionService
     /**
      * A new submission is persisted at version 0, credited to the uploader its revision names
      * ({@link RevisionContext#uploaderUserId()}): the phone's user, or for a held release the original uploader. A
-     * stored one, which the caller holds under the submission lock, is updated in place when the copy changes it
-     * ({@link SubmissionChange}): a first {@code deleted=true} marks it deleted and keeps its values; any other copy
-     * whose persisted fields differ replaces them; anything else writes nothing. The flush raises the version of a
-     * change, and that change is recorded.
+     * stored one, which the caller holds under the submission lock, is updated in place when the save writes it
+     * ({@link SubmissionChange#saveWrites}): a first {@code deleted=true} marks it deleted and keeps its values; any
+     * other copy whose persisted fields differ replaces them; anything else writes nothing. The flush raises the version
+     * of a change, and that change is recorded.
      */
     @Transactional
     @Override

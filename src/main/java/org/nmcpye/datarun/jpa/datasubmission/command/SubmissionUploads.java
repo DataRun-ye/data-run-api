@@ -79,11 +79,10 @@ import java.util.function.Function;
  *
  * <p>An upload of a stored record by its creator, who lacks the edit permission on it ({@link Verdict#UNCHANGED_ONLY}),
  * may only repeat the record, on either route, live or practice: once its checks pass, and on this route its Reference
- * checks too, a copy whose save would change nothing ({@link SubmissionChange}, the save's own question, asked of the
- * copy as the save would receive it) is answered {@code updated} and, live, writes nothing; a copy whose save would
- * change the record is refused for that item alone (E4127), and nothing of it is stored. So such a creator is refused
- * exactly where a holder of edit's same copy would make a revision. A held release only ever creates its submission, so
- * it keeps its own rule.</p>
+ * checks too, a copy whose content the person did not change ({@link SubmissionChange#changesContent}: the values
+ * entered, the assignment and the status, not what the server fills in) is answered {@code updated} and, live, writes
+ * nothing, not even what the save would refresh; a copy whose content changed is refused for that item alone (E4127),
+ * and nothing of it is stored. A held release only ever creates its submission, so it keeps its own rule.</p>
  *
  * <p>Conflict detection ({@link ConflictDetection}, behind its switch) reads each live upload item of a stored
  * submission right after the lock, before the upload checks and before any row id is minted: a copy that changes
@@ -275,9 +274,9 @@ public class SubmissionUploads {
                     return answeredUpdated(submission, summary);
                 }
                 if (checked.verdict() == Verdict.UNCHANGED_ONLY) {
-                    // The legacy route checks no Reference value, and its checks minted the missing row ids: a copy
-                    // whose save would change the record is refused for its change.
-                    if (SubmissionChange.saveWrites(stored, submission)) {
+                    // The legacy route checks no Reference value: a copy whose content the person changed is refused
+                    // for its change.
+                    if (SubmissionChange.changesContent(stored, submission)) {
                         throw new IllegalQueryException(ErrorCode.E4127);
                     }
                     return answeredUpdated(submission, summary);
@@ -336,19 +335,17 @@ public class SubmissionUploads {
             return answeredUpdated(submission, summary);
         }
         if (verdict == Verdict.UNCHANGED_ONLY && mode != IntakeMode.RELEASE) {
-            // Asked of the copy as the save would receive it: its missing row ids minted first, in the save's order.
-            generateMissingRepeatIds(submission, template);
-            boolean changes = SubmissionChange.saveWrites(stored, submission);
-            if (changes || mode == IntakeMode.LIVE) {
+            boolean changesContent = SubmissionChange.changesContent(stored, submission);
+            if (changesContent || mode == IntakeMode.LIVE) {
                 // A copy the upload will not save: its Reference refusals stand, as today, and no entry is created,
                 // so only a copy that would have been saved is refused for its change.
                 checkReferences(submission, assignment, template, request);
-                if (changes) {
+                if (changesContent) {
                     throw new IllegalQueryException(ErrorCode.E4127);
                 }
                 return answeredUpdated(submission, summary);
             }
-            // A practice copy that changes nothing goes on to be kept as practice, as any practice upload is.
+            // A practice copy whose content is unchanged goes on to be kept as practice, as any practice upload is.
         }
         ConflictCheck.Outcome outcome = conflict.afterChecks();
         if (outcome != ConflictCheck.Outcome.APPLY) {
