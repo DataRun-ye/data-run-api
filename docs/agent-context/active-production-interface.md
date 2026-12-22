@@ -172,8 +172,12 @@ built. *Role lines superseded 2026-12-08 (owner, N69; the design sweep's decisio
   `/api/v1/myDetails` response. Legacy count and `userGroupsUIDs` fields are
   V1 wire compatibility only and retire when older supported mobile clients no
   longer require that profile shape.
-- `ResourceApiAuthorization` preserves the coarse inherited-resource gate:
-  administrators or users with a team may read; only administrators may use
+- `ResourceApiAuthorization` preserves the coarse inherited-resource gate.
+  Any signed-in user may call the list reads; a user whose scope is empty (no
+  enabled team of an enabled activity, as when their only activity is
+  disabled) gets 200 and an empty list on each, `assignments/forms` included
+  since 6.5.13 (`BaseReadResource.findInScope`). Writes, single reads and the
+  administrators' routes refuse such a user (403); only administrators may use
   generic writes. It does not decide entity visibility or form permissions and
   retires as the inherited routes receive domain owners or are removed.
 - `UserAccessService` and registered access filters constrain entity reads.

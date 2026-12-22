@@ -6,7 +6,9 @@ import org.springframework.stereotype.Service;
 /**
  * Coarse authorization for the inherited resource API surface.
  *
- * <p>Entity-specific read filtering remains owned by the access-filter services.
+ * <p>Calling a list read needs only a signed-in user; what it finds is the user's scope, filtered by the
+ * access-filter services, and an empty scope finds nothing (200, an empty list). Writes, single reads and the
+ * administrators' routes refuse a user whose scope is empty (403), and generic writes need an administrator.
  */
 @Service
 public class ResourceApiAuthorization {

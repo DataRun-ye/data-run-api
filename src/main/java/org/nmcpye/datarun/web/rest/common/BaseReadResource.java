@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,7 @@ import java.lang.reflect.Type;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 //@RequestMapping("/api")
 public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID extends Serializable> {
@@ -106,7 +108,9 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
     }
 
     /**
-     * Require access to the inherited resource API surface.
+     * Refuses (403) a user whose scope is empty ({@link ResourceApiAuthorization#hasScope}): the writes, the single
+     * reads and the administrators' routes call it. The list reads answer such a user an empty list instead
+     * ({@link #findInScope}).
      */
     protected void requireResourceApiAccess(CurrentUserDetails currentUser) throws ResponseStatusException {
         if (!resourceApiAuthorization.hasScope(currentUser)) {
@@ -181,13 +185,24 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
     protected Page<T> getList(QueryRequest queryRequest, String jsonQueryBody) {
         final var user = SecurityUtils.getCurrentUserDetailsOrThrow();
         log.debug("REST request to getList {}:{}", user.getUsername(), getName());
-        if (!resourceApiAuthorization.hasScope(user)) {
-            log.warn("REST Prevent Access to `{}`, no resource API access: `{}`", getEntityClass().getSimpleName(), user);
-            return Page.empty();
-        }
+        return findInScope(user, queryRequest, () -> identifiableObjectService.findAllByUser(queryRequest, jsonQueryBody)
+            .map(s -> postProcess(s, queryRequest, jsonQueryBody)));
+    }
 
-        return identifiableObjectService.findAllByUser(queryRequest, jsonQueryBody)
-            .map(s -> postProcess(s, queryRequest, jsonQueryBody));
+    /**
+     * What a list read finds: {@code read}'s page, or, for a user whose scope is empty
+     * ({@link ResourceApiAuthorization#hasScope}: no enabled team of an enabled activity), an empty page in the paging
+     * the request asked for, without a query. Calling a list read needs only a signed-in user, and the scope decides
+     * what it finds: an empty scope answers 200 and an empty list, in the shape a scope with nothing in it gets. Each
+     * such answer logs one INFO line naming the entity and the user's uid.
+     */
+    protected <R> Page<R> findInScope(CurrentUserDetails user, QueryRequest queryRequest, Supplier<Page<R>> read) {
+        if (!resourceApiAuthorization.hasScope(user)) {
+            log.info("REST list of `{}` answered empty: user {} has an empty scope", getEntityClass().getSimpleName(),
+                user == null ? null : user.getUid());
+            return new PageImpl<>(List.of(), queryRequest.getPageable(), 0);
+        }
+        return read.get();
     }
 
     protected T postProcess(T entity, QueryRequest queryRequest, String jsonQuery) {

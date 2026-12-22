@@ -58,19 +58,21 @@ public class AssignmentResource
         this.assignmentService = assignmentService;
     }
 
+    /**
+     * The user's assignments with the forms each grants them, read by the phone's sync. A user whose scope is empty,
+     * as when their only activity is disabled, gets 200 and an empty list ({@link #findInScope}), as on every other
+     * list read; through 6.5.12 this route answered them 403, which app 6.1.3 shows as a sync not completed.
+     */
     @RequestMapping(value = "forms", method = {RequestMethod.GET, RequestMethod.POST})
     protected ResponseEntity<PagedResponse<?>> getAllDto(QueryRequest queryRequest,
                                                          @RequestBody(required = false) String jsonQuery,
                                                          @RequestParam(name = "referenceVersion", required = false, defaultValue = "0")
                                                          int referenceVersion,
                                                          @AuthenticationPrincipal CurrentUserDetails user) throws Exception {
-        requireResourceApiAccess(user);
         log.debug("REST request to getAll {}:{}", user.getUsername(), getName());
 
-        Page<AssignmentWithAccessDto> processedPage = assignmentService.getAllUserAccessibleDto(
-            queryRequest,
-            jsonQuery,
-            referenceVersion);
+        Page<AssignmentWithAccessDto> processedPage = findInScope(user, queryRequest,
+            () -> assignmentService.getAllUserAccessibleDto(queryRequest, jsonQuery, referenceVersion));
 
         String next = PagingConfigurator.createNextPageLink(processedPage);
 
