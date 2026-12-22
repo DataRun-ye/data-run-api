@@ -1,13 +1,16 @@
 # Agent Guidance
 
-This repository contains the production DataRun API. Changes can affect live
-authentication, access, configuration, submissions, and persisted data.
+This repository contains the production DataRun API: the product. Changes can
+affect live authentication, access, configuration, submissions, and persisted
+data. Configuring or operating a particular activity is not product work and
+does not live here.
 
 Before changing code:
 
 - read `docs/agent-context/production-boundaries.md`;
 - read the focused context document for the boundary being changed;
-- use `docs/agent-context/current-work.md` only for accepted current priority.
+- find accepted work and its status in the work tracker
+  ([DataRun-ye/datarun-work](https://github.com/DataRun-ye/datarun-work), private).
 
 Core rules:
 
@@ -36,14 +39,13 @@ Core rules:
   entry, with its exit, and never a debt line
   (`docs/agent-context/module-map.md`).
 - For cross-repository work, keep server truth here, mobile truth in
-  `data-run-mobile`, and mutable shared status in one linked GitHub parent
-  issue. Commit and review each repository separately.
+  `data-run-mobile`, and status in the work tracker. Commit and review each
+  repository separately.
 
 Documentation roles:
 
 - `AGENTS.md` contains stable working rules only.
 - Focused context documents contain current technical evidence and contracts.
-- `current-work.md` contains only accepted open work.
 - `completed-work.md` is a compact historical index, never runtime authority.
 - `module-map.md` names each class's module and what each module offers the others.
 - `docs/features/<name>/` holds one feature's design: its glossary (`CONTEXT.md`),
