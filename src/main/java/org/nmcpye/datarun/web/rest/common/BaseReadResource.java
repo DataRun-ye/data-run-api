@@ -112,7 +112,7 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
      * reads and the administrators' routes call it. The list reads answer such a user an empty list instead
      * ({@link #findInScope}).
      */
-    protected void requireResourceApiAccess(CurrentUserDetails currentUser) throws ResponseStatusException {
+    protected void requireScope(CurrentUserDetails currentUser) throws ResponseStatusException {
         if (!resourceApiAuthorization.hasScope(currentUser)) {
             log.warn("REST Prevent Access, no resource API access `{}`:`{}`", getEntityClass().getSimpleName(), currentUser);
             throw new AccessDeniedException(HttpStatus.FORBIDDEN + ", You Hava No Business Here");
@@ -176,7 +176,7 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
     @GetMapping("/{id}")
     public ResponseEntity<T> getById(@PathVariable("id") String id,
                                      @AuthenticationPrincipal CurrentUserDetails user) {
-        requireResourceApiAccess(user);
+        requireScope(user);
         log.debug("REST request to get from {}: {}", getName(), id);
         Optional<T> entity = identifiableObjectService.findReadableByIdOrUid(id);
         return ResponseUtil.wrapOrNotFound(entity);

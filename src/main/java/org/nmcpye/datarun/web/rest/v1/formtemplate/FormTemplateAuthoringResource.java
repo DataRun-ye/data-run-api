@@ -83,7 +83,7 @@ public class FormTemplateAuthoringResource {
 
     protected Page<DataTemplateInstanceDto> getList(QueryRequest queryRequest, String jsonQueryBody) {
         final var user = SecurityUtils.getCurrentUserDetailsOrThrow();
-        requireResourceApiAccess(user);
+        requireScope(user);
         return templateService.findAllByUser(queryRequest, jsonQueryBody);
     }
 
@@ -157,16 +157,17 @@ public class FormTemplateAuthoringResource {
     @GetMapping("/{id}")
     public ResponseEntity<DataTemplateInstanceDto> getById(@PathVariable("id") String id) {
         final var user = SecurityUtils.getCurrentUserDetailsOrThrow();
-        requireResourceApiAccess(user);
+        requireScope(user);
         log.debug("REST request to get from {}: {}", getName(), id);
         Optional<DataTemplateInstanceDto> entity = templateService.findReadableByUid(id);
         return ResponseUtil.wrapOrNotFound(entity);
     }
 
     /**
-     * Require access to the resource API surface.
+     * Refuses (403) a user whose scope is empty ({@link ResourceApiAuthorization#hasScope}): the authoring list and
+     * single read call it.
      */
-    protected void requireResourceApiAccess(CurrentUserDetails currentUser) throws ResponseStatusException {
+    protected void requireScope(CurrentUserDetails currentUser) throws ResponseStatusException {
         if (!resourceApiAuthorization.hasScope(currentUser)) {
             log.warn("REST Prevent Access, no resource API access `{}`:`{}`", getName(), currentUser);
             throw new AccessDeniedException("You Hava No Business Here");

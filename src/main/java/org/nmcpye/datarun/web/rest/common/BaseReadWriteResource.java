@@ -71,7 +71,7 @@ public abstract class BaseReadWriteResource<T extends IdentifiableObject<ID>, ID
 
     protected void saveEntity(T payLoadEntity, EntitySaveSummaryVM summary) {
         final var user = SecurityUtils.getCurrentUserDetailsOrThrow();
-        requireResourceApiAccess(user);
+        requireScope(user);
         var processedEntity = preProcess(List.of(payLoadEntity)).stream().findFirst().get();
         if (identifiableObjectService.findByIdOrUid(processedEntity).isPresent()) {
             if (resourceApiAuthorization.canManage(user)) {
@@ -112,7 +112,7 @@ public abstract class BaseReadWriteResource<T extends IdentifiableObject<ID>, ID
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
     public ResponseEntity<Void> deleteByIdUid(@PathVariable("id") String id,
                                               @AuthenticationPrincipal CurrentUserDetails user) {
-        requireResourceApiAccess(user);
+        requireScope(user);
         log.debug("REST request to delete from {}: {}", getName(), id);
         final var entity = identifiableObjectService.findByUid(id).orElseThrow();
         if (resourceApiAuthorization.canManage(user)) {
@@ -133,7 +133,7 @@ public abstract class BaseReadWriteResource<T extends IdentifiableObject<ID>, ID
         @PathVariable(value = "uid", required = false) final String uid,
         @Valid @RequestBody T entity, @AuthenticationPrincipal CurrentUserDetails user
     ) throws URISyntaxException {
-        requireResourceApiAccess(user);
+        requireScope(user);
         log.debug("REST request to delete from {}: {}", getName(), uid);
         if (entity.getUid() == null) {
             throw new BadRequestAlertException("Invalid uid", getName(), "uid is null");

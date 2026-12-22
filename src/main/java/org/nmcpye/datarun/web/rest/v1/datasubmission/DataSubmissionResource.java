@@ -136,7 +136,7 @@ public class DataSubmissionResource extends BaseReadResource<DataSubmission, Str
     @PostMapping("/bulk")
     public ResponseEntity<EntitySaveSummaryVM> saveAll(@RequestBody List<DataSubmission> entities) {
         CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
-        requireResourceApiAccess(user);
+        requireScope(user);
         return ResponseEntity.ok(commands.uploadLegacy(
             new SubmissionCommand.LegacyUpload(SubmissionActor.of(user), entities)));
     }
@@ -145,7 +145,7 @@ public class DataSubmissionResource extends BaseReadResource<DataSubmission, Str
     public ResponseEntity<EntitySaveSummaryVM> saveVersionedUpload(
         @RequestBody List<DataSubmissionUploadV1Dto> requests) {
         CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
-        requireResourceApiAccess(user);
+        requireScope(user);
         return ResponseEntity.ok(commands.upload(
             new SubmissionCommand.Upload(SubmissionActor.of(user), requests)));
     }
@@ -163,7 +163,7 @@ public class DataSubmissionResource extends BaseReadResource<DataSubmission, Str
     public ResponseEntity<EntitySaveSummaryVM> savePracticeUpload(
         @RequestBody List<DataSubmissionUploadV1Dto> requests) {
         CurrentUserDetails user = SecurityUtils.getCurrentUserDetailsOrThrow();
-        requireResourceApiAccess(user);
+        requireScope(user);
         return ResponseEntity.ok(commands.uploadPractice(
             new SubmissionCommand.PracticeUpload(SubmissionActor.of(user), requests)));
     }
@@ -187,7 +187,7 @@ public class DataSubmissionResource extends BaseReadResource<DataSubmission, Str
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN')")
     public ResponseEntity<Void> deleteByIdUid(@PathVariable("id") String id,
                                               @AuthenticationPrincipal CurrentUserDetails user) {
-        requireResourceApiAccess(user);
+        requireScope(user);
         log.debug("REST request to delete from {}: {}", getName(), id);
         if (commands.delete(new SubmissionCommand.Delete(SubmissionActor.of(user), id))
             == SubmissionCommandService.DeleteOutcome.NOT_FOUND) {
