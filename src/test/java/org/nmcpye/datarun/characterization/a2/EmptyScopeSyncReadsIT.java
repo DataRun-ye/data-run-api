@@ -1,6 +1,8 @@
 package org.nmcpye.datarun.characterization.a2;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,9 +35,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * The reads of the phone's sync for a signed-in user whose scope is empty: the user's only team is in a disabled
  * activity (production, December 2026: ITN 2026 disabled before its go-live), or the user has no team. Each read
- * answers 200 and an empty list, in the envelope a user with a scope gets on the same route; the app settings and the
- * profile answer as for anyone. Until 6.5.13 {@code assignments/forms} answered 403, which app 6.1.3 shows as a sync
- * not completed. Writes still refuse such a user, 403. A user with a team reads as before.
+ * answers 200 and an empty list, with the fields a user with a scope gets on the same route and the values of an
+ * unpaged page of no rows ({@link #UNPAGED_EMPTY}); the app settings and the profile answer as for anyone. Until
+ * 6.5.13 {@code assignments/forms} answered 403, which app 6.1.3 shows as a sync not completed. Writes still refuse
+ * such a user, 403. A user with a team reads as before.
  *
  * <p>The routes are those apps 6.1.3 (`release/6.1.3`: {@code SyncManager}, {@code AppSettingsReader} and the
  * session's datasources) and 6.1.2 ({@code v6.1.2}: also projects, org unit levels, form permissions and
@@ -47,6 +50,13 @@ class EmptyScopeSyncReadsIT extends A2GoldenSupport {
     /** The only team of this user is in a disabled activity. */
     private static final String OFF_SCOPE = "a2-offscope";
     private static final String OFF_ASSIGNMENT = "a2AssignOff";
+
+    /**
+     * The fields beside the list of an unpaged page of no rows: the empty-scope answer of every list read but
+     * {@code assignments/forms} through 6.5.12, unchanged.
+     */
+    private static final JsonNode UNPAGED_EMPTY = new ObjectMapper().createObjectNode()
+        .put("paged", false).put("page", 0).put("totalPages", 1).put("totalElements", 0).put("size", 0);
 
     /** Each sync read, by its path, with the key of its list (null: an object, not a list). */
     private static final Map<String, String> SYNC_READS = syncReads();
@@ -70,8 +80,10 @@ class EmptyScopeSyncReadsIT extends A2GoldenSupport {
         return reads;
     }
 
+    /** Removes first what a killed run may have left: the test database outlives a run. */
     @BeforeAll
     void aUserWhoseOnlyTeamIsInADisabledActivity() {
+        removeThem();
         inTransaction(() -> {
             jdbc.update("""
                 INSERT INTO activity (id, uid, name, project_id, disabled, created_by)
@@ -109,7 +121,6 @@ class EmptyScopeSyncReadsIT extends A2GoldenSupport {
             jdbc.update("DELETE FROM app_user WHERE id = 'a2-user-offscope'", Map.of());
             jdbc.update("DELETE FROM team WHERE id = 'a2-team-off'", Map.of());
             jdbc.update("DELETE FROM activity WHERE id = 'a2-activity-off'", Map.of());
-            jdbc.update("DELETE FROM user_last_seen WHERE user_id = 'a2-user-offscope'", Map.of());
         });
     }
 
@@ -125,9 +136,15 @@ class EmptyScopeSyncReadsIT extends A2GoldenSupport {
                 }
                 String listKey = read.getValue();
                 if (listKey != null) {
-                    JsonNode list = body(response).path(listKey);
+                    JsonNode answer = body(response);
+                    JsonNode list = answer.path(listKey);
                     if (!list.isArray() || !list.isEmpty()) {
                         failures.add(login + " " + read.getKey() + ": " + listKey + " is " + list);
+                    }
+                    ObjectNode envelope = answer.deepCopy();
+                    envelope.remove(listKey);
+                    if (!envelope.equals(UNPAGED_EMPTY)) {
+                        failures.add(login + " " + read.getKey() + ": " + envelope);
                     }
                 }
             }
