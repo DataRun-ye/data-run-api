@@ -24,6 +24,15 @@ services:
       # Submission review's conflict detection on the upload routes (docs/agent-context/api-v2.md, activation
       # switches); off unless set to true here, the container then recreated. Setting it back is the rollback.
       - DATARUN_ACTIVATION_CONFLICT_DETECTION=${DATARUN_ACTIVATION_CONFLICT_DETECTION:-false}
+      # The settings GET /api/v1/appSettings answers to app 6.1.3 and later (AppSettingsProperties): each is the app's
+      # own default while empty. Set one in .env, then recreate the container; a value the app would not accept stops
+      # the start, naming the setting.
+      - DATARUN_APP_SETTINGS_MOVE_SPLIT=${DATARUN_APP_SETTINGS_MOVE_SPLIT:-}
+      - DATARUN_APP_SETTINGS_START_CONFIRMATION=${DATARUN_APP_SETTINGS_START_CONFIRMATION:-}
+      - DATARUN_APP_SETTINGS_HOME=${DATARUN_APP_SETTINGS_HOME:-}
+      - DATARUN_APP_SETTINGS_SYNC_INTERVAL_HOURS=${DATARUN_APP_SETTINGS_SYNC_INTERVAL_HOURS:-}
+      - DATARUN_APP_SETTINGS_SHARE=${DATARUN_APP_SETTINGS_SHARE:-}
+      - DATARUN_APP_SETTINGS_BACKGROUND_SYNC=${DATARUN_APP_SETTINGS_BACKGROUND_SYNC:-}
     ports:
       - "${DATARUN_STAGING_BIND_ADDRESS:-0.0.0.0}:${DATARUN_STAGING_PORT:-8080}:8080"
     healthcheck:

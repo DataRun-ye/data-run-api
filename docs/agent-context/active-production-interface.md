@@ -68,6 +68,26 @@ are public; everything else needs ADMIN, `/management/prometheus` included
 since 6.5.5 (it was public, and it names every route pattern, repository
 timings, exception types and error rates).
 
+## App Settings
+
+| Status | Released mobile request | Server owner | Contract |
+| --- | --- | --- | --- |
+| ACTIVE (app 6.1.3 and later, server 6.5.13) | `GET /api/v1/appSettings` | `AppSettingsResource` | one JSON object, the same for every authenticated account: `moveSplit`, `startConfirmation`, `share`, `backgroundSync` (booleans), `home` (`forms` or `places`), `syncIntervalHours` (1 to 720) |
+
+The app reads it first in each sync run and treats a 404, as servers before
+6.5.13 answer, as its own defaults; the contract is the mobile repository's
+`docs/agent-context/03-config-fetching.md` ("Server-Named Settings"). The
+values come from `datarun.app-settings.*` (`AppSettingsProperties`), set in
+the deployment's `.env` as `DATARUN_APP_SETTINGS_<NAME>` (the names, accepted
+values and defaults are in `deploy/production/.env.example`), then the
+container recreated. Each default is the app's own, so the route changes
+nothing on a phone until a value is set. A value the app would not accept
+stops the start, naming the setting. A phone reads a change at its next sync:
+a manual one, or the next start or return to the foreground once
+`syncIntervalHours` (24 by default) has passed since its last. No table holds
+them. `AppSettingsResourceIT` and `AppSettingsResourceTest` check the answer
+against what the app reads.
+
 ## Assignment
 
 | Status | Released mobile request | Server owner | Required downstream path |
