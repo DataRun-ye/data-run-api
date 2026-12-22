@@ -2,8 +2,8 @@
 
 Role: implemented server contract and activation boundary
 
-Status: ACTIVE IN PRODUCTION FOR ITN 2026 (server 6.5.0, app 6.1.0); CATALOG
-LOADED 2026-11-19 THROUGH `scripts/reference`
+Status: ACTIVE IN PRODUCTION FOR ITN 2026 (server 6.5.0, app 6.1.0); the API
+has no list management (see "List Management")
 
 The durable end-to-end product contract is owned by the mobile repository's
 [bounded Reference plan](https://github.com/DataRun-ye/data-run-mobile/blob/develop/docs/agent-context/10-bounded-reference-field-plan.md).
@@ -89,19 +89,33 @@ Consequences: clients that do not send `referenceVersion=1` (mobile below
 6.0.2) do not receive the form, and those assignments now reject scope changes
 (`E1123`).
 
-## Catalog Import
+## List Management
 
-- `scripts/reference/extract-households.py` turns one household sheet into a
-  CSV; `scripts/reference/load-households.sh` loads it for one activity's
-  villages. Dry run by default, staging unless the production flag is set. See
-  `scripts/reference/README.md`.
-- Loaded rows carry `created_by = 'reference-import'` and no first-registration
-  activity. Their uids derive from the source `house_uuid`, so re-runs add only
-  new households.
-- Never move an entry to another organization unit: phones that hold it fail
-  their sync with a scope conflict. Never delete an entry phones may hold:
-  phones resend its definition, and the server recreates it or rejects the
-  upload. Renames are safe and reach phones on their next sync.
+What the product provides:
+
+- Reads only: `ReferenceEntryResource` serves an assignment's entries
+  (`GET`, access-scoped and paged).
+- Entries are created by uploads: `ReferenceSubmissionResolver` creates an
+  entry for a new uid an upload defines, on the assignment's organization unit,
+  with the assignment's activity as its first-registration activity.
+
+What it lacks: the API cannot load a list, replace one, rename an entry or
+remove one. Production's lists were loaded, and on 2026-12-22 the ITN 2026
+lists replaced (entries deleted, renamed and added), by operator tooling
+outside the product, writing `reference_entry` directly.
+
+Behaviour that any such change meets:
+
+- Entries loaded that way carry `created_by = 'reference-import'` and no
+  first-registration activity, so they stay distinguishable from entries
+  teams added.
+- An entry moved to another organization unit makes the list sync of phones
+  that hold it fail with a scope conflict.
+- A deleted entry is not gone for a phone that holds it: an upload that uses
+  its uid makes the resolver recreate it as team-added from the definition the
+  upload carries, or refuse the upload (`E4120`) when it carries no valid
+  name. When a phone drops it is the app's list sync (mobile repository).
+- A renamed entry reaches phones on their next list sync.
 
 ## Verification Evidence
 
