@@ -93,7 +93,7 @@ against what the app reads.
 | Status | Released mobile request | Server owner | Required downstream path |
 | --- | --- | --- | --- |
 | CORE-ACTIVE | `GET /api/v1/assignments?paged=false` | `AssignmentResource` inherited read route | `DefaultAssignmentService.findAllByUser` -> `AssignmentFilter` -> `AssignmentRepository` |
-| CORE-ACTIVE | `GET /api/v1/assignments/forms?paged=false&referenceVersion=1` | `AssignmentResource.getAllDto` | `DefaultAssignmentService.getAllUserAccessibleDto`: access-filtered assignments -> `AssignmentWithAccessMapper` (forms from `AssignmentFormAccessService`), then `ReferenceAssignmentFormGate.filterUnsupportedForms` on the result |
+| CORE-ACTIVE | `GET /api/v1/assignments/forms?paged=false&referenceVersion=1` (app 6.1.2; 6.1.3 asks with 2) | `AssignmentResource.getAllDto` | `DefaultAssignmentService.getAllUserAccessibleDto`: access-filtered assignments -> `AssignmentWithAccessMapper` (forms from `AssignmentFormAccessService`), then `ReferenceAssignmentFormGate.filterUnsupportedForms` on the result: Reference forms only from `datarun.reference.min-reference-version` up (1 unless set; `reference-boundary.md`) |
 | GATED | `GET /api/v1/assignments/{uid}/referenceEntries` | `ReferenceEntryResource` | `AssignmentService.findAccessibleByIdOrUid` and assignment/form access checks; deployed but unused until a Reference form is assigned |
 | SUPPORTING-REACHABLE | `GET /api/v1/formPermissions` | `UserFormPermissionsResource` | the mobile synchronizes this into `user_form_permissions`, but no active mobile behavior reads that table; retire mobile registration/table first, then this endpoint |
 

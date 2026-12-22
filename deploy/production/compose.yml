@@ -47,6 +47,9 @@ services:
       - DATARUN_APP_SETTINGS_SYNC_INTERVAL_HOURS=${DATARUN_APP_SETTINGS_SYNC_INTERVAL_HOURS:-}
       - DATARUN_APP_SETTINGS_SHARE=${DATARUN_APP_SETTINGS_SHARE:-}
       - DATARUN_APP_SETTINGS_BACKGROUND_SYNC=${DATARUN_APP_SETTINGS_BACKGROUND_SYNC:-}
+      # The lowest referenceVersion an app's assignments sync must ask with to receive the Reference (household list)
+      # forms (ReferenceFormProperties): 1 while empty; 2 stops app 6.1.2 receiving them. Recreate the container.
+      - DATARUN_REFERENCE_MIN_REFERENCE_VERSION=${DATARUN_REFERENCE_MIN_REFERENCE_VERSION:-}
     ports:
       - "192.168.1.110:8080:8080"
     # The container log rotates: at most 5 files of 20 MB (json-file keeps everything without these options).

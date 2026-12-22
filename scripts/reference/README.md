@@ -149,8 +149,11 @@ undo window closes, when phones sync those villages. Dry run unless
 
 Campaign users whose phone cannot show the Reference form (server 6.5.0+).
 `reference_version` comes from the user's last assignments sync: 0 means an app
-before 6.0.2; null means no assignments sync since the release. `app_version` is
-reported by app 6.1.0+.
+before 6.0.2, 1 app 6.0.2 to 6.1.2, 2 app 6.1.3; null means no assignments sync
+since the release. `app_version` is reported by app 6.1.0+. Below 1 the phone
+never receives the form. Once the server's minimum is raised
+(`DATARUN_REFERENCE_MIN_REFERENCE_VERSION`, 6.5.13+), replace `< 1` with that
+minimum: such phones then stop receiving it at their next sync.
 
 ```sql
 SELECT u.login, t.code AS team, ls.app_version, ls.reference_version, ls.last_seen

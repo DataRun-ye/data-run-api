@@ -1,9 +1,12 @@
 package org.nmcpye.datarun.datatemplateprocessor;
 
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.nmcpye.datarun.jpa.assignment.Assignment;
 import org.nmcpye.datarun.jpa.assignment.dto.AssignmentFormDto;
 import org.nmcpye.datarun.jpa.assignment.dto.AssignmentWithAccessDto;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -14,23 +17,34 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
+@EnableConfigurationProperties(ReferenceFormProperties.class)
 public class ReferenceAssignmentFormGate {
 
     private final ReferenceTemplateCapabilityService capabilityService;
+    private final ReferenceFormProperties properties;
+
+    @PostConstruct
+    void logTheMinimum() {
+        log.info("Reference forms go to apps asking with referenceVersion {} or more",
+            properties.getMinReferenceVersion());
+    }
 
     /**
-     * Takes the Reference forms out of each response's accessible forms for an app that cannot open them (below
-     * {@code referenceVersion} 1). A response that loses a form gets a filtered copy of its own, in the order its set
-     * had: the set it carries came from {@code AssignmentFormAccessService}, which may hand out an immutable one (the
-     * empty set of an assignment without forms), and is not the gate's to change.
+     * Takes the Reference forms out of each response's accessible forms for an app that asks below the configured
+     * minimum ({@link ReferenceFormProperties#getMinReferenceVersion()}, 1 unless set): one that cannot open them, or,
+     * once the minimum is raised, one that may no longer receive them. A response that loses a form gets a filtered
+     * copy of its own, in the order its set had: the set it carries came from {@code AssignmentFormAccessService},
+     * which may hand out an immutable one (the empty set of an assignment without forms), and is not the gate's to
+     * change.
      */
     public void filterUnsupportedForms(
         Collection<Assignment> assignments,
         Collection<AssignmentWithAccessDto> responses,
         int referenceVersion) {
-        if (referenceVersion >= 1 || assignments == null || assignments.isEmpty()) {
+        if (referenceVersion >= properties.getMinReferenceVersion() || assignments == null || assignments.isEmpty()) {
             return;
         }
 

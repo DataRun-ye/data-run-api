@@ -60,10 +60,20 @@ The legacy route is never held.
 
 - A missing `referenceVersion` is version 0 and excludes assignment forms
   whose latest template contains a Reference element.
-- `referenceVersion=1` enables those forms only when ordinary assignment and
-  access checks also pass.
+- Since 6.5.13 the lowest version that receives those forms is a setting,
+  `datarun.reference.min-reference-version` (`DATARUN_REFERENCE_MIN_REFERENCE_VERSION`
+  in the deployment's `.env`; `ReferenceFormProperties`), 1 unless set, and at
+  least 1. App 6.1.2 asks with `referenceVersion=1`, app 6.1.3 with 2. At 1, a
+  request at 1 or above enables those forms; raised to 2, app 6.1.2 stops
+  receiving them and keeps its other forms, and it then syncs no household
+  lists, since it fetches a list only for a place where it holds a Reference
+  form. Either way only when ordinary assignment and access checks also pass.
+  The start log names the minimum in force.
 - The Reference bulk upload path is selected explicitly with
-  `referenceVersion=1`; ordinary V1 uploads retain the existing path.
+  `referenceVersion=1`; ordinary V1 uploads retain the existing path. The
+  setting above does not touch it: apps 6.1.2 and 6.1.3 both upload with
+  exactly `referenceVersion=1`, and the server still accepts a 6.1.2 phone's
+  records of those forms (its upload checks the team's grants, not the gate).
 - Reference definitions are request-only data. A selected field value remains
   one UID in submission `formData`.
 - Assignment activity and organization-unit mutation is rejected when it
