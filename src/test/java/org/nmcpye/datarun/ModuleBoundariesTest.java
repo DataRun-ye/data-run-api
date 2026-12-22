@@ -489,7 +489,7 @@ class ModuleBoundariesTest {
      */
 
     /** D1's pin, in pairs. Lower it with each shrink; never raise it. */
-    static final int D1_PIN = 260;
+    static final int D1_PIN = 259;
 
     /** D2's pin, in pairs. Lower it with each shrink; never raise it. */
     static final int D2_PIN = 125;

@@ -97,6 +97,14 @@ public enum ErrorCode {
     // Installed apps show it as the server sends it (6.1.2 has no text of its own for it), so it is plain words for
     // the person holding the phone, with no uid.
     E4127("This record was already received. Your change was not saved. Ask your supervisor to correct it."),
+    // E4128 and E4129: the two upload item answers that carried no code before 6.5.13, so phones could only know them
+    // by their words. Their texts are those words, E4129's last ones aside. App 6.1.3 reads the words only when no
+    // code leads them (data-run-mobile d_error_localization.dart, _codelessServerMessage): it needs the codes mapped.
+    E4128("Form version {0} of form {1} is not on the server"),
+    // An item that failed for a reason the server did not mean (SubmissionUploads.UNEXPECTED_FAILURE). Never raised:
+    // the failure's own message can quote SQL or submitted values.
+    E4129("Server error: this submission was not saved. Send it again later; if it keeps failing, tell your system "
+        + "administrator."),
 
     /* Users */
     E6201("User account not found"),

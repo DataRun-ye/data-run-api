@@ -157,7 +157,6 @@ org.nmcpye.datarun.jpa.datatemplate.service.DataTemplateInstanceServiceImpl -> o
 org.nmcpye.datarun.jpa.datatemplate.service.DefaultDataTemplateService -> org.nmcpye.datarun.jpa.accessfilter.UserAccessService
 org.nmcpye.datarun.jpa.datatemplate.service.DefaultTemplateVersionService -> org.nmcpye.datarun.apiquery.QueryRequest
 org.nmcpye.datarun.jpa.datatemplate.service.DefaultTemplateVersionService -> org.nmcpye.datarun.jpa.accessfilter.UserAccessService
-org.nmcpye.datarun.jpa.datatemplate.service.TemplateVersionResolver -> org.nmcpye.datarun.common.exceptions.IllegalQueryException
 org.nmcpye.datarun.jpa.datatemplategenerator.FlatTemplateProcessor -> org.nmcpye.datarun.datatemplateelement.AbstractElement
 org.nmcpye.datarun.jpa.datatemplategenerator.FlatTemplateProcessor -> org.nmcpye.datarun.datatemplateelement.FormDataElementConf
 org.nmcpye.datarun.jpa.datatemplategenerator.FlatTemplateProcessor -> org.nmcpye.datarun.datatemplateelement.FormSectionConf

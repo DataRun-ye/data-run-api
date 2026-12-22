@@ -1,7 +1,6 @@
 package org.nmcpye.datarun.jpa.datatemplate.service;
 
 import lombok.RequiredArgsConstructor;
-import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
 import org.nmcpye.datarun.jpa.datatemplate.TemplateVersionContext;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
@@ -36,12 +35,32 @@ public class TemplateVersionResolver {
             .orElseThrow(() -> versionNotFound(templateUid, versionNumber)));
     }
 
+    private static VersionNotFound versionNotFound(String templateUid, Object version) {
+        return new VersionNotFound(templateUid, String.valueOf(version));
+    }
+
     /**
-     * A refusal a phone can show for the submission: the form version it was
-     * filled on is not on the server, so sending it again cannot help.
+     * The form version a submission was filled on is not on the server, so
+     * sending it again cannot help. The upload answers it to the phone with
+     * its code (E4128); the version is kept as the phone sent it.
      */
-    private static IllegalQueryException versionNotFound(String templateUid, Object version) {
-        return new IllegalQueryException(
-            "Form version " + version + " of form " + templateUid + " is not on the server");
+    public static final class VersionNotFound extends RuntimeException {
+
+        private final String templateUid;
+        private final String version;
+
+        public VersionNotFound(String templateUid, String version) {
+            super("Form version " + version + " of form " + templateUid + " is not on the server");
+            this.templateUid = templateUid;
+            this.version = version;
+        }
+
+        public String templateUid() {
+            return templateUid;
+        }
+
+        public String version() {
+            return version;
+        }
     }
 }

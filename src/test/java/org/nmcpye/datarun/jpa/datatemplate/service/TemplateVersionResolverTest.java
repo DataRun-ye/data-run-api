@@ -2,7 +2,6 @@ package org.nmcpye.datarun.jpa.datatemplate.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.nmcpye.datarun.common.exceptions.IllegalQueryException;
 import org.nmcpye.datarun.jpa.datatemplate.TemplateVersionContext;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 
@@ -60,21 +59,26 @@ class TemplateVersionResolverTest {
         verify(templateService).findByTemplateAndVersionNo("formUid0001", 3);
     }
 
+    /**
+     * The resolver says which version of which form is missing, in its own terms; the upload answers it to the phone
+     * with its code (E4128, SubmissionUploadsTest). A version number is kept as it is written, without grouping.
+     */
     @Test
-    void aMissingVersionIsARefusalThePhoneCanShow() {
+    void aMissingVersionNamesTheFormAndTheVersion() {
         when(templateService.findByTemplateAndVersionUid("formUid0001", "gone0000001"))
             .thenReturn(Optional.empty());
-        when(templateService.findByTemplateAndVersionNo("formUid0001", 9))
+        when(templateService.findByTemplateAndVersionNo("formUid0001", 1234))
             .thenReturn(Optional.empty());
 
-        IllegalQueryException byUid = assertThrows(IllegalQueryException.class,
+        TemplateVersionResolver.VersionNotFound byUid = assertThrows(TemplateVersionResolver.VersionNotFound.class,
             () -> resolver.resolveByUid("formUid0001", "gone0000001"));
-        IllegalQueryException byNumber = assertThrows(IllegalQueryException.class,
-            () -> resolver.resolveByNumber("formUid0001", 9));
+        TemplateVersionResolver.VersionNotFound byNumber = assertThrows(TemplateVersionResolver.VersionNotFound.class,
+            () -> resolver.resolveByNumber("formUid0001", 1234));
 
-        assertEquals("Form version gone0000001 of form formUid0001 is not on the server",
-            byUid.getMessage());
-        assertEquals("Form version 9 of form formUid0001 is not on the server",
-            byNumber.getMessage());
+        assertEquals("formUid0001", byUid.templateUid());
+        assertEquals("gone0000001", byUid.version());
+        assertEquals("formUid0001", byNumber.templateUid());
+        assertEquals("1234", byNumber.version());
+        assertEquals("Form version gone0000001 of form formUid0001 is not on the server", byUid.getMessage());
     }
 }

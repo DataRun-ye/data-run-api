@@ -101,12 +101,10 @@ public class SubmissionUploads {
 
     /**
      * What the phone shows for a submission that failed for an unexpected
-     * reason; see {@link #failureMessage}. A technical fault is the system
-     * administrator's, not the supervisor's. App 6.1.3 recognises the text by
-     * its first sentence, so that sentence stays as it is.
+     * reason, E4129 with its text; see {@link #failureMessage}. A technical
+     * fault is the system administrator's, not the supervisor's.
      */
-    public static final String UNEXPECTED_FAILURE = "Server error: this submission was not saved. Send it again later; "
-        + "if it keeps failing, tell your system administrator.";
+    public static final String UNEXPECTED_FAILURE = answer(ErrorCode.E4129, ErrorCode.E4129.getMessage());
 
     private final DataSubmissionService submissionService;
     private final DataSubmissionUploadV1Mapper mapper;
@@ -257,9 +255,9 @@ public class SubmissionUploads {
             (submission, summary, transaction) -> {
                 DataSubmission stored = submissionLock.take(submission.getUid());
                 assignmentLock.share(submission.getAssignment());
-                TemplateVersionContext template = templateVersionResolver.resolveByUid(
+                TemplateVersionContext template = template(() -> templateVersionResolver.resolveByUid(
                     submission.getForm(),
-                    submission.getFormVersion());
+                    submission.getFormVersion()));
                 ConflictCheck conflict = detectConflict(UploadRoute.LEGACY, () -> objectMapper.valueToTree(submission),
                     submission, null, stored, template, actor);
                 if (conflict.answeredBeforeChecks()) {
@@ -640,7 +638,12 @@ public class SubmissionUploads {
         String message = Optional.ofNullable(coded.getMessage())
             .filter(text -> !text.isBlank())
             .orElse(coded.getClass().getSimpleName());
-        return coded.getErrorCode() != null ? coded.getErrorCode().name() + ": " + message : message;
+        return answer(coded.getErrorCode(), message);
+    }
+
+    /** An item's answer: its code first, when it has one, then its text ("E4127: This record ..."). */
+    private static String answer(ErrorCode code, String message) {
+        return code != null ? code.name() + ": " + message : message;
     }
 
     private Assignment assignmentFor(DataSubmission submission) {
@@ -654,17 +657,26 @@ public class SubmissionUploads {
 
     private TemplateVersionContext templateFor(DataSubmission submission) {
         if (submission.getFormVersion() != null) {
-            return templateVersionResolver.resolveByUid(
+            return template(() -> templateVersionResolver.resolveByUid(
                 submission.getForm(),
-                submission.getFormVersion());
+                submission.getFormVersion()));
         }
         if (submission.getVersion() != null) {
-            return templateVersionResolver.resolveByNumber(
+            return template(() -> templateVersionResolver.resolveByNumber(
                 submission.getForm(),
-                submission.getVersion());
+                submission.getVersion()));
         }
         throw new IllegalQueryException(
             "Submission form version is required");
+    }
+
+    /** The resolver's answer, or the phone's refusal of a version the server does not hold (E4128). */
+    private static TemplateVersionContext template(Supplier<TemplateVersionContext> resolve) {
+        try {
+            return resolve.get();
+        } catch (TemplateVersionResolver.VersionNotFound missing) {
+            throw new IllegalQueryException(ErrorCode.E4128, missing.version(), missing.templateUid());
+        }
     }
 
     private void canonicalizeContext(

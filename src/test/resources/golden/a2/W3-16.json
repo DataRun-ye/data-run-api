@@ -211,12 +211,12 @@
           "created" : [ ],
           "createdCount" : 0,
           "failed" : {
-            "#5" : "Server error: this submission was not saved. Send it again later; if it keeps failing, tell your system administrator.",
+            "#5" : "E4129: Server error: this submission was not saved. Send it again later; if it keeps failing, tell your system administrator.",
             "a2w316axxxx" : "E4110: Submission validation Error: Assignment is required",
             "a2w316bxxxx" : "E4110: Submission validation Error: Assignment is required",
             "a2w316cxxxx" : "E4114: your user is not part of the team null that created the submission: a2w316cxxxx",
             "a2w316dxxxx" : "E4122: You may not submit form `a2FormXXXX1` for assignment `a2AssignT1a`",
-            "a2w316exxxx" : "Form version null of form a2FormAAAA1 is not on the server"
+            "a2w316exxxx" : "E4128: Form version null of form a2FormAAAA1 is not on the server"
           },
           "failedCount" : 6,
           "updated" : [ ],

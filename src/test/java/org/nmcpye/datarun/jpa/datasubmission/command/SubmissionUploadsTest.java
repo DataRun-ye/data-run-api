@@ -662,16 +662,36 @@ class SubmissionUploadsTest {
     }
 
     /**
+     * A form version the server does not hold is refused for that item with E4128, its code first, then the text
+     * phones have shown since 6.4: sending it again cannot help. The version number is written as the phone sent it.
+     */
+    @Test
+    void aMissingFormVersionIsRefusedWithItsCode() {
+        DataSubmissionUploadV1Dto request = stubbedRequest("firstSub01");
+        entity("firstSub01").setFormVersion(null);
+        entity("firstSub01").setVersion(1234);
+        when(templateVersionResolver.resolveByNumber("formUid0001", 1234))
+            .thenThrow(new TemplateVersionResolver.VersionNotFound("formUid0001", "1234"));
+
+        EntitySaveSummaryVM summary = upload(List.of(request, stubbedRequest("secondSub1")));
+
+        assertEquals("E4128: Form version 1234 of form formUid0001 is not on the server",
+            summary.getFailed().get("firstSub01"));
+        assertEquals(List.of("secondSub1"), summary.getCreated());
+    }
+
+    /**
      * A technical fault goes to the system administrator, not the supervisor, as the app says it from 6.1.3
-     * (m@release/6.1.3 lib/l10n/intl_en.arb, submissionServerError). App 6.1.3 recognises the text by its first
-     * sentence (m@release/6.1.3 lib/commons/errors_management/d_error_localization.dart:127-141), which stays; older
-     * apps show the text as it comes.
+     * (m@release/6.1.3 lib/l10n/intl_en.arb, submissionServerError). It is answered as every refusal is, its code
+     * first (E4129), so a phone can name it without reading its text; the text after the code is unchanged. Older apps
+     * show the whole text as it comes. App 6.1.3 recognises the text by its first sentence only when no code leads it
+     * (m@release/6.1.3 lib/commons/errors_management/d_error_localization.dart:88-117,127-141): it shows its own words
+     * for E4129 once it maps the code.
      */
     @Test
     void anUnexpectedFailureTellsThePersonToTellTheSystemAdministrator() {
-        assertEquals("Server error: this submission was not saved. Send it again later; if it keeps failing, tell "
-            + "your system administrator.", SubmissionUploads.UNEXPECTED_FAILURE);
-        assertTrue(SubmissionUploads.UNEXPECTED_FAILURE.startsWith("Server error: this submission was not saved."));
+        assertEquals("E4129: Server error: this submission was not saved. Send it again later; if it keeps failing, "
+            + "tell your system administrator.", SubmissionUploads.UNEXPECTED_FAILURE);
     }
 
     /**
@@ -864,7 +884,7 @@ class SubmissionUploadsTest {
         EntitySaveSummaryVM summary = service.saveLegacy(
             List.of(unknownVersion, otherTeam, unknownAssignment), SubmissionActor.of(user));
 
-        assertEquals("Form version unknownVer1 of form formUid0001 is not on the server",
+        assertEquals("E4128: Form version unknownVer1 of form formUid0001 is not on the server",
             summary.getFailed().get("firstSub01"));
         assertEquals("E4114: your user is not part of the team null that created the submission: secondSub1",
             summary.getFailed().get("secondSub1"));
@@ -1038,7 +1058,7 @@ class SubmissionUploadsTest {
 
     private void legacyLookups() {
         when(templateVersionResolver.resolveByUid("formUid0001", "unknownVer1")).thenThrow(
-            new IllegalQueryException("Form version unknownVer1 of form formUid0001 is not on the server"));
+            new TemplateVersionResolver.VersionNotFound("formUid0001", "unknownVer1"));
         when(templateVersionResolver.resolveByUid("formUid0001", "version0001")).thenReturn(templateContext);
         when(assignmentRepository.findByUid("assignment1")).thenReturn(Optional.of(assignment));
         when(assignmentRepository.findByUid("noSuchAsgn1")).thenReturn(Optional.empty());

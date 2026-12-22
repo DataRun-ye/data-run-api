@@ -450,6 +450,18 @@ refused: <code>`, the version as the phone reported it in `X-App-Version`
 needs no step: no schema or stored value changes, and while rolled back a
 creator's change applies again (`ChangeWithoutEditIT`).
 
+Since 6.5.13 every failed item's answer carries a code. The two that had
+none keep their texts after the code: E4128, "Form version <version> of form
+<form uid> is not on the server" (the resolver's own `VersionNotFound`, given
+its code by the upload), and E4129, `UNEXPECTED_FAILURE`, "Server error: this
+submission was not saved. Send it again later; if it keeps failing, tell your
+system administrator." (until 6.5.12 it ended "tell your supervisor"). App
+6.1.3 at `05ea5257` knows those two answers by their words only when no code
+leads them; with the codes it shows the server's English text until it maps
+E4128 and E4129 to its own messages. A held release that fails on a missing
+version records `E4128` in `last_release_error`, where it recorded
+`IllegalQueryException`.
+
 `DataSubmissionService` receives canonical submissions and a result summary,
 not a security principal; authorization must complete before persistence.
 
