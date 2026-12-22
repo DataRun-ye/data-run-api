@@ -101,10 +101,12 @@ public class SubmissionUploads {
 
     /**
      * What the phone shows for a submission that failed for an unexpected
-     * reason; see {@link #failureMessage}.
+     * reason; see {@link #failureMessage}. A technical fault is the system
+     * administrator's, not the supervisor's. App 6.1.3 recognises the text by
+     * its first sentence, so that sentence stays as it is.
      */
-    public static final String UNEXPECTED_FAILURE =
-        "Server error: this submission was not saved. Send it again later; if it keeps failing, tell your supervisor.";
+    public static final String UNEXPECTED_FAILURE = "Server error: this submission was not saved. Send it again later; "
+        + "if it keeps failing, tell your system administrator.";
 
     private final DataSubmissionService submissionService;
     private final DataSubmissionUploadV1Mapper mapper;

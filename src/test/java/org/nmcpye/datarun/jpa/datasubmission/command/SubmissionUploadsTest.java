@@ -662,6 +662,19 @@ class SubmissionUploadsTest {
     }
 
     /**
+     * A technical fault goes to the system administrator, not the supervisor, as the app says it from 6.1.3
+     * (m@release/6.1.3 lib/l10n/intl_en.arb, submissionServerError). App 6.1.3 recognises the text by its first
+     * sentence (m@release/6.1.3 lib/commons/errors_management/d_error_localization.dart:127-141), which stays; older
+     * apps show the text as it comes.
+     */
+    @Test
+    void anUnexpectedFailureTellsThePersonToTellTheSystemAdministrator() {
+        assertEquals("Server error: this submission was not saved. Send it again later; if it keeps failing, tell "
+            + "your system administrator.", SubmissionUploads.UNEXPECTED_FAILURE);
+        assertTrue(SubmissionUploads.UNEXPECTED_FAILURE.startsWith("Server error: this submission was not saved."));
+    }
+
+    /**
      * Production keeps these logs. A failing upload's lines name the submission, its form and the user's id, and
      * describe the failure by its code or its exception types, never by a login, a submitted value or an exception's
      * message, which can quote both (a database error quoting the row, a refusal naming the value it refused).

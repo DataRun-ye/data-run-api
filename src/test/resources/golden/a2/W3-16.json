@@ -211,7 +211,7 @@
           "created" : [ ],
           "createdCount" : 0,
           "failed" : {
-            "#5" : "Server error: this submission was not saved. Send it again later; if it keeps failing, tell your supervisor.",
+            "#5" : "Server error: this submission was not saved. Send it again later; if it keeps failing, tell your system administrator.",
             "a2w316axxxx" : "E4110: Submission validation Error: Assignment is required",
             "a2w316bxxxx" : "E4110: Submission validation Error: Assignment is required",
             "a2w316cxxxx" : "E4114: your user is not part of the team null that created the submission: a2w316cxxxx",
