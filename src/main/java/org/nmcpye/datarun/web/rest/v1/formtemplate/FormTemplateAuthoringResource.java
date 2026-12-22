@@ -167,7 +167,7 @@ public class FormTemplateAuthoringResource {
      * Require access to the resource API surface.
      */
     protected void requireResourceApiAccess(CurrentUserDetails currentUser) throws ResponseStatusException {
-        if (!resourceApiAuthorization.canRead(currentUser)) {
+        if (!resourceApiAuthorization.hasScope(currentUser)) {
             log.warn("REST Prevent Access, no resource API access `{}`:`{}`", getName(), currentUser);
             throw new AccessDeniedException("You Hava No Business Here");
         }

@@ -15,28 +15,28 @@ class ResourceApiAuthorizationTest {
         new ResourceApiAuthorization();
 
     @Test
-    void administratorsCanReadAndManageGenericResourcesWithoutTeamScope() {
+    void administratorsHaveAScopeWithoutATeamAndManageGenericResources() {
         CurrentUserDetails user = user(true, Set.of());
 
-        assertThat(authorization.canRead(user)).isTrue();
+        assertThat(authorization.hasScope(user)).isTrue();
         assertThat(authorization.canManage(user)).isTrue();
     }
 
     @Test
-    void teamMembersCanReadButCannotManageGenericResources() {
+    void teamMembersHaveAScopeButCannotManageGenericResources() {
         CurrentUserDetails user = user(false, Set.of("team0000001"));
 
-        assertThat(authorization.canRead(user)).isTrue();
+        assertThat(authorization.hasScope(user)).isTrue();
         assertThat(authorization.canManage(user)).isFalse();
     }
 
     @Test
-    void usersWithoutTeamScopeAndMissingUsersCannotAccessGenericResources() {
+    void usersWithoutAnEnabledTeamAndMissingUsersHaveAnEmptyScope() {
         CurrentUserDetails user = user(false, Set.of());
 
-        assertThat(authorization.canRead(user)).isFalse();
+        assertThat(authorization.hasScope(user)).isFalse();
         assertThat(authorization.canManage(user)).isFalse();
-        assertThat(authorization.canRead(null)).isFalse();
+        assertThat(authorization.hasScope(null)).isFalse();
         assertThat(authorization.canManage(null)).isFalse();
     }
 

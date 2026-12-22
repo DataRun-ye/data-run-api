@@ -109,7 +109,7 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
      * Require access to the inherited resource API surface.
      */
     protected void requireResourceApiAccess(CurrentUserDetails currentUser) throws ResponseStatusException {
-        if (!resourceApiAuthorization.canRead(currentUser)) {
+        if (!resourceApiAuthorization.hasScope(currentUser)) {
             log.warn("REST Prevent Access, no resource API access `{}`:`{}`", getEntityClass().getSimpleName(), currentUser);
             throw new AccessDeniedException(HttpStatus.FORBIDDEN + ", You Hava No Business Here");
         }
@@ -181,7 +181,7 @@ public abstract class BaseReadResource<T extends IdentifiableObject<ID>, ID exte
     protected Page<T> getList(QueryRequest queryRequest, String jsonQueryBody) {
         final var user = SecurityUtils.getCurrentUserDetailsOrThrow();
         log.debug("REST request to getList {}:{}", user.getUsername(), getName());
-        if (!resourceApiAuthorization.canRead(user)) {
+        if (!resourceApiAuthorization.hasScope(user)) {
             log.warn("REST Prevent Access to `{}`, no resource API access: `{}`", getEntityClass().getSimpleName(), user);
             return Page.empty();
         }

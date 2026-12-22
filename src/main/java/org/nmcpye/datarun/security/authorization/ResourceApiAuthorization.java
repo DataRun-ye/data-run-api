@@ -11,7 +11,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class ResourceApiAuthorization {
 
-    public boolean canRead(CurrentUserDetails user) {
+    /**
+     * Whether the user's scope can hold anything: an administrator, or a member of at least one enabled team of an
+     * enabled activity. {@link CurrentUserDetails#getUserTeamsUIDs()} holds only those teams, so a user whose teams
+     * are all disabled, or all in disabled activities, has an empty scope, as a user without a team has.
+     */
+    public boolean hasScope(CurrentUserDetails user) {
         return user != null
             && (user.isSuper()
                 || (user.getUserTeamsUIDs() != null && !user.getUserTeamsUIDs().isEmpty()));

@@ -144,7 +144,7 @@ class ReferenceUploadRouteContractTest {
             new ObjectMapper(),
             commands);
         ResourceApiAuthorization authorization = mock(ResourceApiAuthorization.class);
-        when(authorization.canRead(any())).thenReturn(true);
+        when(authorization.hasScope(any())).thenReturn(true);
         ReflectionTestUtils.setField(resource, "resourceApiAuthorization", authorization);
         return resource;
     }

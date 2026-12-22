@@ -48,7 +48,7 @@ class SubmissionListBoundsTest {
         DataSubmissionResource resource = new DataSubmissionResource(submissions, mock(DataSubmissionRepository.class),
             new ObjectMapper(), mock(SubmissionCommandService.class));
         ResourceApiAuthorization authorization = mock(ResourceApiAuthorization.class);
-        when(authorization.canRead(any())).thenReturn(true);
+        when(authorization.hasScope(any())).thenReturn(true);
         ReflectionTestUtils.setField(resource, "resourceApiAuthorization", authorization);
         mvc = MockMvcBuilders.standaloneSetup(resource)
             .setControllerAdvice(new ExceptionTranslator(new MockEnvironment()))
