@@ -612,7 +612,9 @@ Items stored before the changeset are numbered by `(recorded_at, submission_id,
 version)`; the changeset narrows the append-only guard for that one UPDATE,
 inside its own transaction under the table's ACCESS EXCLUSIVE lock, and puts
 it back as it was (`SubmissionRevisionPositionMigrationIT`). No reader uses the
-position yet; the web corrections importer is to.
+position, and none is planned: the new system takes an activity over once, at a
+cut-off, and does not follow V1's journal. Removing the position is tracked in the
+server's tidy work.
 
 A revision holds `kind` (`BASELINE`, `CREATE`, `UPDATE`, `DELETE`),
 `command`, `previous_version`, exactly one of `actor_user_id` (an
