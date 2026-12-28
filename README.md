@@ -31,6 +31,12 @@ outside source control.
 ./mvnw -Pprod clean verify
 ```
 
+The build compiles GS1's Syntax Engine, vendored in `third_party/gs1-syntax-engine`, into
+`target/native/libgs1encoders.so`; it needs a C compiler (`cc`), `readelf` and the JDK's JNI headers. The tests and
+`spring-boot:run` find the library themselves. To run the jar outside the image, name its directory:
+`java -Djava.library.path=target/native -jar target/data-run-api-<version>.jar`
+([release-boundary.md](docs/agent-context/release-boundary.md)).
+
 Use focused tests while iterating, then the broader gate appropriate to the
 change. A successful local build is not permission to deploy or migrate
 production.

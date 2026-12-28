@@ -29,6 +29,8 @@
         <!-- GS1's Syntax Engine, vendored, and its native library as the build compiles it (third_party/gs1-syntax-engine) -->
         <gs1-syntax-engine.dir>${project.basedir}/third_party/gs1-syntax-engine</gs1-syntax-engine.dir>
         <native.dir>${project.build.directory}/native</native.dir>
+        <!-- The newest glibc the library may need: that of the image's base, jib-maven-plugin.image (Ubuntu 20.04) -->
+        <native.newest-glibc>2.31</native.newest-glibc>
         <argLine>-Djava.security.egd=file:/dev/./urandom -Xmx1G -Djava.library.path=${native.dir}</argLine>
         <m2e.apt.activation>jdt_apt</m2e.apt.activation>
         <run.addResources>false</run.addResources>
@@ -473,7 +475,9 @@
                 Compiles GS1's Syntax Engine and its JNI binding with the host's C compiler into the library the
                 binding loads, target/native/libgs1encoders.so, when a source or this file changed; puts the engine's
                 licence beside it and in the jar. Needs cc and the JDK's JNI headers (third_party/gs1-syntax-engine).
-                The engine's assert() calls stay on (no NDEBUG), as upstream builds, tests and fuzzes it.
+                The engine's assert() calls stay on (no NDEBUG), as upstream builds, tests and fuzzes it. The library
+                must be x86-64 and need no glibc newer than the image's (scripts/build/check-native-library.sh, which
+                needs readelf), or the build fails.
                 -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
@@ -504,6 +508,11 @@
                                     <fileset dir="${gs1-syntax-engine.dir}/src/c-lib" includes="*.c syntax/*.c"/>
                                     <fileset dir="${gs1-syntax-engine.dir}/src/java" includes="gs1encoders_wrap.c"/>
                                 </apply>
+                                <exec executable="sh" failonerror="true">
+                                    <arg value="${project.basedir}/scripts/build/check-native-library.sh"/>
+                                    <arg value="${native.dir}/libgs1encoders.so"/>
+                                    <arg value="${native.newest-glibc}"/>
+                                </exec>
                                 <copy file="${gs1-syntax-engine.dir}/LICENSE"
                                       tofile="${native.dir}/LICENSE-gs1-syntax-engine.txt"/>
                                 <copy file="${gs1-syntax-engine.dir}/LICENSE"

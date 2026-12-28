@@ -19,7 +19,9 @@ both sides accept exactly the same element strings.
   `target/native/libgs1encoders.so`, the name the binding loads, in `process-classes`, and compiles the binding's
   classes with the server's. Flags: `-O2` with the engine's asserts on (no `-DNDEBUG`), as upstream builds, tests and
   fuzzes it; hardening (`-D_FORTIFY_SOURCE=2`, `-fstack-protector-strong`, full RELRO), hidden symbols but the API,
-  stripped. Tests and `spring-boot:run` find the
-  library through `-Djava.library.path=target/native`; the image through `/app/native` (`src/main/docker/jib`).
+  stripped. The build then fails unless the library is x86-64 and needs no glibc newer than the production image's
+  (`scripts/build/check-native-library.sh`). Tests and `spring-boot:run` find the library through
+  `-Djava.library.path=target/native`, as `java -jar` outside the image must; the image through `/app/native`
+  (`src/main/docker/jib`).
 - **Updating:** replace the files from a newer tag, the same subset, in one commit that names the tag and commit, run the
   shared test vectors, and update the phone app's copy in step.

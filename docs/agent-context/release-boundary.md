@@ -41,10 +41,16 @@ Status: ACTIVE
 - The build compiles native code: GS1's Barcode Syntax Engine and its JNI
   binding, vendored in `third_party/gs1-syntax-engine`, become
   `target/native/libgs1encoders.so` in `process-classes`. The build host needs
-  a C compiler (`cc`) and the JDK's JNI headers; the library is built for the
-  host's architecture (amd64) and needs glibc 2.14 or later (the base image
-  has 2.31). The image carries it, with the engine's licence, in `/app/native`,
-  and the entrypoint passes `-Djava.library.path=/app/native`. The server
+  a C compiler (`cc`), `readelf` (binutils) and the JDK's JNI headers. The
+  library is built for the host's architecture, and the build fails unless it
+  is x86-64 and needs no glibc newer than the base image's, 2.31
+  (`scripts/build/check-native-library.sh`, pom property
+  `native.newest-glibc`); it needs 2.14 today. The image carries it, with the
+  engine's licence, in `/app/native`, and the entrypoint passes
+  `-Djava.library.path=/app/native`. Outside the image, the JVM finds it the
+  same way: `java -Djava.library.path=target/native -jar
+  target/data-run-api-<version>.jar`; the tests and `spring-boot:run` pass it
+  themselves. The server
   fails to start when the library does not load or reads a known code wrongly
   (`Gs1SyntaxEngineStartupCheck`).
 

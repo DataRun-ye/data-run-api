@@ -71,7 +71,9 @@ dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0
   ([third_party/gs1-syntax-engine](../../../third_party/gs1-syntax-engine/README.md)), as the app vendors its copy.
 - **Build:** one `cc` run over 47 C files, about 1.5 s and 52 MB, in `process-classes`, only when a source changed:
   a 298 KB stripped library, libc only, GLIBC_2.14 at most. The engine's asserts stay on (no `-DNDEBUG`), as upstream
-  builds, tests and fuzzes it. The image carries it in `/app/native`. The host needs `cc` and the JDK's JNI headers.
+  builds, tests and fuzzes it. The build fails unless it is x86-64 and needs no glibc newer than the image's 2.31
+  (`scripts/build/check-native-library.sh`). The image carries it in `/app/native`. The host needs `cc`, `readelf`
+  and the JDK's JNI headers.
 - **Runs:** the upstream binding's 19 tests passed when measured, against a build with `-DNDEBUG`; the server's engine
   tests and the shared vectors pass against the build with asserts on. The laptop's library loads in the
   production image and reads the probe codes the same.
