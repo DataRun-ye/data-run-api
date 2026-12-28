@@ -248,7 +248,7 @@ version remains the product/form-runtime contract; generated element metadata
 supports extraction and is not a second template authority.
 
 A `ScannedCode` field may carry `scan`, its settings (`accepts`, `levelLabels`,
-`gtins`, `fills`; their meaning is the [scanned-code glossary](../features/scanned-code/CONTEXT.md#settings-on-the-field)).
+`gtins`, `fills`, `expectedCount`; their meaning is the [scanned-code glossary](../features/scanned-code/CONTEXT.md#settings-on-the-field)).
 Publishing checks them on the processed fields, whose types and names are their
 data elements' (`ScanSettingsValidator`, run by
 `FormTemplateProcessor.processMetadata`; an entry method's SelectOne has its

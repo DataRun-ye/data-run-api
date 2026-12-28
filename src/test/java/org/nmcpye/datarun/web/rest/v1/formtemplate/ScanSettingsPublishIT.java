@@ -52,6 +52,7 @@ class ScanSettingsPublishIT {
         dataElement("scDeEntry01", "sc_publish_entry", "Text");
         dataElement("scDeDay0001", "sc_publish_day", "Date");
         dataElement("scDeEntSel1", "sc_publish_entry_choice", "SelectOne");
+        dataElement("scDeExpect1", "sc_publish_expected", "IntegerZeroOrPositive");
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.update("""
                 INSERT INTO option_set (id, uid, code, name, created_by)
@@ -74,7 +75,8 @@ class ScanSettingsPublishIT {
             {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"],
              "levelLabels": {"LOGISTIC_UNIT": {"ar": "بندل", "en": "Bale"}, "TRADE_ITEM": {"ar": "ناموسية"}},
              "gtins": ["06973325391877"],
-             "fills": {"count": "sc_publish_quantity", "entryMethod": "sc_publish_entry"}}""";
+             "fills": {"count": "sc_publish_quantity", "entryMethod": "sc_publish_entry"},
+             "expectedCount": "sc_publish_expected"}""";
 
         MvcResult published = publish("scFormGood1", scan, "rows", true);
 
@@ -107,7 +109,8 @@ class ScanSettingsPublishIT {
     void badSettingsAreRefusedWithEachProblemAndNothingIsStored() throws Exception {
         MvcResult refused = publish("scFormBad01", """
             {"accepts": ["BALE"], "levelLabels": {"TRADE_ITEM": {"ar": ""}}, "gtins": ["06973325391878"],
-             "fills": {"count": "sc_publish_entry", "entryMethod": "sc_publish_day"}}""", "rows", true);
+             "fills": {"count": "sc_publish_entry", "entryMethod": "sc_publish_day"},
+             "expectedCount": "sc_publish_quantity"}""", "rows", true);
 
         assertThat(refused.getResponse().getStatus()).isEqualTo(400);
         JsonNode error = JSON.readTree(refused.getResponse().getContentAsString()).get("error");
@@ -120,7 +123,9 @@ class ScanSettingsPublishIT {
             "gtins holds `06973325391878`, whose check digit is wrong: it should be 7",
             "fills.count names `sc_publish_entry`, whose type is Text: count needs a number field",
             "fills.entryMethod names `sc_publish_day`, which is outside any repeated section: a fill writes beside "
-                + "the scanned field, in the rows of `rows`");
+                + "the scanned field, in the rows of `rows`",
+            "expectedCount names `sc_publish_quantity`, which is in the rows of `rows`: the expected count is the "
+                + "record's");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM data_template_version WHERE template_uid = 'scFormBad01'",
             Map.of(), Integer.class)).isZero();
     }
@@ -159,8 +164,8 @@ class ScanSettingsPublishIT {
     }
 
     /**
-     * Publishes a form whose section {@code main} holds a date, and whose section {@code section}, inside it, holds the
-     * scanned field, a quantity and an entry method.
+     * Publishes a form whose section {@code main} holds a date and an expected count, and whose section
+     * {@code section}, inside it, holds the scanned field, a quantity and an entry method.
      */
     private MvcResult publish(String formUid, String scan, String section, boolean repeatable) throws Exception {
         return mvc.perform(post("/api/v1/dataFormTemplates")
@@ -170,6 +175,7 @@ class ScanSettingsPublishIT {
                     {"uid": "%s", "name": "sc receipt %s", "deleted": false,
                      "fields": [
                        {"id": "scDeDay0001", "parent": "main", "type": "Date"},
+                       {"id": "scDeExpect1", "parent": "main", "type": "IntegerZeroOrPositive"},
                        {"id": "scDeCode001", "parent": "%s", "type": "ScannedCode", "scan": %s},
                        {"id": "scDeQty0001", "parent": "%s", "type": "Integer"},
                        {"id": "scDeEntry01", "parent": "%s", "type": "Text"}],

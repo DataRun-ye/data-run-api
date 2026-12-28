@@ -45,7 +45,9 @@ import java.util.stream.Collectors;
  *       writes beside the scanned field: in the row a scan adds when the field repeats, a plain group inside the row
  *       included, in the record when it does not), or has the wrong type: {@code count} a number field that can
  *       hold a count (not {@code IntegerNegative}), {@code entryMethod} a Text field, or a SelectOne field whose
- *       option set holds options coded {@code SCANNED} and {@code TYPED} ({@link ScanFills#ENTRY_METHODS}).</li>
+ *       option set holds options coded {@code SCANNED} and {@code TYPED} ({@link ScanFills#ENTRY_METHODS});</li>
+ *   <li>an {@code expectedCount} that is empty, is no field of the form, is inside a repeated section, or is not a
+ *       number field that can hold a count.</li>
  * </ul>
  */
 public final class ScanSettingsValidator implements TemplateValidator {
@@ -135,7 +137,35 @@ public final class ScanSettingsValidator implements TemplateValidator {
                 .or(() -> entryMethodOptionsProblem(fieldsByName.get(fills.getEntryMethod())))
                 .ifPresent(problems::add);
         }
+        expectedCountProblem(scan.getExpectedCount(), scopes, fieldsByName).ifPresent(problems::add);
         return problems;
+    }
+
+    /** The record's expected count: a number field that can hold a count, outside every repeated section. */
+    private static Optional<String> expectedCountProblem(String name, RepeatScopes scopes,
+                                                         Map<String, FormDataElementConf> fieldsByName) {
+        if (name == null) {
+            return Optional.empty();
+        }
+        String needs = "a number field that can hold a count (%s) outside every repeated section"
+            .formatted(COUNT_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")));
+        if (name.isBlank()) {
+            return Optional.of("expectedCount is empty: name %s, or leave it out".formatted(needs));
+        }
+        FormDataElementConf target = fieldsByName.get(name);
+        if (target == null) {
+            return Optional.of("expectedCount names `%s`, which is no field of this form".formatted(name));
+        }
+        String scope = scopes.of(target.getParent());
+        if (scope != null) {
+            return Optional.of("expectedCount names `%s`, which is %s: the expected count is the record's, in %s"
+                .formatted(name, placeOf(scope), needs));
+        }
+        if (target.getType() == null || !COUNT_TYPES.contains(target.getType())) {
+            return Optional.of("expectedCount names `%s`, whose type is %s: expectedCount needs %s"
+                .formatted(name, target.getType(), needs));
+        }
+        return Optional.empty();
     }
 
     private static List<String> levelLabelProblems(ScanSettings scan) {

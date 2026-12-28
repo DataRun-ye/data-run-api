@@ -38,7 +38,8 @@ class ScanSettingsValidatorTest {
         TemplateValidationResult result = validator.validate(form(scan("""
             {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"],
              "levelLabels": {"LOGISTIC_UNIT": {"ar": "بندل", "en": "Bale"}, "TRADE_ITEM": {"ar": "ناموسية"}},
-             "gtins": ["06973325391877"], "fills": {"count": "quantity", "entryMethod": "entry_method"}}""")));
+             "gtins": ["06973325391877"], "fills": {"count": "quantity", "entryMethod": "entry_method"},
+             "expectedCount": "expected"}""")));
 
         assertThat(result.isValid()).as(result.toString()).isTrue();
     }
@@ -114,7 +115,8 @@ class ScanSettingsValidatorTest {
     void aKeyTheSettingsDoNotHaveIsRefusedByName() throws Exception {
         assertThat(problems(form(scan("{\"gtin\": [\"06973325391877\"], \"fills\": {\"quantity\": \"quantity\"}}"))))
             .containsExactly(
-                "barcode: scan has no setting `gtin`: its settings are accepts, levelLabels, gtins and fills",
+                "barcode: scan has no setting `gtin`: its settings are accepts, levelLabels, gtins, fills and "
+                    + "expectedCount",
                 "barcode: fills has no setting `quantity`: its settings are count and entryMethod");
     }
 
@@ -230,6 +232,28 @@ class ScanSettingsValidatorTest {
             + "need those codes");
         assertThat(problems(bare)).containsExactly("barcode: fills.entryMethod names `entry_method`, a SelectOne field "
             + "without an option set: entryMethod writes SCANNED or TYPED, so its options need those codes");
+    }
+
+    /** The record's expected count, as a waybill gives it, in the header: the scanned field's rows may count to it. */
+    @Test
+    void anExpectedCountInANumberFieldOutsideEveryRepeatPasses() throws Exception {
+        assertThat(problems(form(scan("{\"expectedCount\": \"expected\"}")))).isEmpty();
+    }
+
+    @Test
+    void anExpectedCountThatIsEmptyNoFieldInARepeatOrNotACountIsRefused() throws Exception {
+        assertThat(problems(form(scan("{\"expectedCount\": \" \"}")))).containsExactly("barcode: expectedCount is "
+            + "empty: name a number field that can hold a count (Number, Integer, IntegerPositive, "
+            + "IntegerZeroOrPositive) outside every repeated section, or leave it out");
+        assertThat(problems(form(scan("{\"expectedCount\": \"waybill\"}")))).containsExactly(
+            "barcode: expectedCount names `waybill`, which is no field of this form");
+        assertThat(problems(form(scan("{\"expectedCount\": \"quantity\"}")))).containsExactly("barcode: "
+            + "expectedCount names `quantity`, which is in the rows of `transactions`: the expected count is the "
+            + "record's, in a number field that can hold a count (Number, Integer, IntegerPositive, "
+            + "IntegerZeroOrPositive) outside every repeated section");
+        assertThat(problems(form(scan("{\"expectedCount\": \"note\"}")))).containsExactly("barcode: expectedCount "
+            + "names `note`, whose type is Text: expectedCount needs a number field that can hold a count (Number, "
+            + "Integer, IntegerPositive, IntegerZeroOrPositive) outside every repeated section");
     }
 
     /** A SelectMulti holds a list, not one code: refused for its type. */

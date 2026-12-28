@@ -46,12 +46,16 @@ Its contents are given by `(02)` GTIN of contents and `(37)` count, valid only t
 **Class code**: a code that names a kind of thing (a GTIN alone). Repeats of it are counted.
 
 **Count as packed**: the `(37)` value; what a bale held when packed. **Counted quantity**: what was found.
+**Expected count**: what a record's document, such as a waybill, says should be found; the app's counter shows what
+has been counted against it, e.g. «603 من 607».
 
 ## Settings on the field
 
 > **Origin:** settled by the coordinating agent, 2026-12-28, from the [design](spec.md)'s working names: `products`
 > became `gtins`; `unique` waits for the duplicate research ([#48](https://github.com/DataRun-ye/data-run-api/issues/48)).
 > `levelLabels` came from the scan-flow design the same day; its name and its place beside `accepts` are engineering's.
+> `expectedCount` came with the continuous scan flow, 2026-12-29; its name is engineering's, after receiving practice's
+> expected quantity, the count a despatch advice gives.
 
 **`scan`**: a `ScannedCode` field's settings, an optional object on the field (`ScanSettings` in code). Checked when a
 version is published, sent to phones with the field, and read again when an upload's codes are checked. A key it does
@@ -89,6 +93,11 @@ included, or outside the scanned field's rows, is refused at publish.
   `SelectOne` field whose option set holds an option, not deleted, coded with each (other options may stay), so that
   summaries can filter typed codes and the app shows the option's name. The value stored is the same code either way.
   A `SelectOne` without both codes is refused at publish.
+
+**`expectedCount`**: the field that holds the record's **expected count**, by its `name`: a number field that can hold
+a count (as `count`'s) outside every repeated section of the form, wherever the scanned field sits. The app's counter
+shows it. A name that is no field, a field inside a repeat, or one of another type is refused at publish. An upload
+does not check it: a record whose counted quantities fall short of it, or exceed it, is saved as sent.
 
 ## Checks on upload
 

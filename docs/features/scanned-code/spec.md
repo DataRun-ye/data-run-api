@@ -65,8 +65,9 @@ the record? It was asked from practice first, and only then compared with today'
 Settled in [CONTEXT.md](CONTEXT.md#settings-on-the-field): `scan` with `accepts` (levels: logistic unit, trade item),
 `levelLabels` (the app's word for each level, per locale; optional), `gtins` (was `products`; optional) and `fills`
 (`count` to a number field; `entryMethod` to a Text field, or to a SelectOne whose options are coded `SCANNED` and
-`TYPED`, so summaries can filter typed codes). `unique` (scope: the activity, per movement kind) waits for the
-duplicate research.
+`TYPED`, so summaries can filter typed codes); and `expectedCount` (a number field outside every repeat, such as the
+waybill's count, that the app's counter shows: «603 من 607»; optional, not checked on upload). `unique` (scope: the
+activity, per movement kind) waits for the duplicate research.
 
 `gtins` judge a code only by the GTIN it carries, `(01)` or `(02)`. A code with `(00)` alone, a bale typed by hand or
 read without its content symbol, passes them; its level and its check digit still apply. Its count is not in the

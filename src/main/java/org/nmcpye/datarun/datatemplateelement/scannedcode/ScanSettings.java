@@ -30,7 +30,7 @@ public class ScanSettings implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /** The settings' names, as the publish check lists them. */
-    public static final String SETTINGS = "accepts, levelLabels, gtins and fills";
+    public static final String SETTINGS = "accepts, levelLabels, gtins, fills and expectedCount";
 
     /** The levels the field accepts, {@link CodeLevel} names; absent: both. An empty list is refused at publish. */
     @Getter
@@ -57,6 +57,15 @@ public class ScanSettings implements Serializable {
     @Getter
     @Setter
     private ScanFills fills;
+
+    /**
+     * The field that holds the record's expected count, by its {@code name}: a number field outside every repeated
+     * section of the form, such as the count a waybill gives. The app's counter shows it beside what has been counted.
+     * Checked at publish only; an upload does not compare the count with it.
+     */
+    @Getter
+    @Setter
+    private String expectedCount;
 
     private final Set<String> unknownSettings = new LinkedHashSet<>();
 
