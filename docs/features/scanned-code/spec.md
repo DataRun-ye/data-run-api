@@ -118,19 +118,19 @@ against expected.
 
 ## Form configuration this implies
 
-For the ITN receipt form, as a batched configuration change that the owner designs:
+For the ITN receipt form, the next version (accepted on 2026-12-29, published with the release):
 
-- the header holds the movement kind (receive or return), the delivery-note number and the expected nets;
-- each row holds the code, the quantity (marked for the summary) and the entry method;
-- the hand-picked unit goes, since the code says it.
+- the header holds the movement kind (receive or return), the delivery-note number and the expected nets, which
+  `expectedCount` names;
+- each row holds the code, the quantity (marked for the summary) and the entry method, a choice coded `SCANNED` or
+  `TYPED`;
+- the hand-picked unit and the row's kind go: the code says the unit, and the kind is in the header.
 
-**Open: totals across movement kinds.** With the kind in the header, a summary grouped by day adds received and
-returned nets together. Options:
-- keep the kind in each row and split the quantity by it (`summaryBy`, app 6.1.3);
-- keep receive and return as separate forms, as DIGIT keeps separate flows;
-- let the split use a choice of the record as well as of the row. This is a small, generic app change.
-
-Recommendation [R]: the third. One concept then covers both form shapes.
+**Totals per movement kind.** With the kind in the header, a summary grouped by day alone adds received and returned
+nets together. The summary already filters on a header choice (app 6.1.3), so per-kind totals by day need no new code.
+A table of day × kind comes with the summary's grouping by several keys. That grouping is designed for a record's own
+fields and its rows alike, and its record-field part ships in the app release after the continuous scan flow. No split
+by a record's choice is added.
 
 ## Walk-through (invented values)
 
