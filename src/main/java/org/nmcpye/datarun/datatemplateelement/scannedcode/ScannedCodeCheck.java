@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,6 +22,11 @@ import java.util.Set;
  * whose product is one of the field's GTINs when the field lists some ({@link ScanSettings}). A field without
  * {@code scan} accepts both levels and any product. An absent value, JSON null or empty text, is not checked: whether a
  * field must hold one is the form's rule.
+ *
+ * <p>Only what is new is checked: a value is not checked when the stored copy of the same submission already holds it
+ * at the same field, in any row. Values are compared per field, never by row: rows are matched by nothing, since a
+ * row's {@code _id} may change between two copies of a submission. So a re-send, or an edit of something else, never
+ * refuses a code the server already holds; a new code, or a code changed, is checked wherever it is.</p>
  */
 public final class ScannedCodeCheck {
 
@@ -51,15 +57,20 @@ public final class ScannedCodeCheck {
     }
 
     /**
-     * The first value in {@code formData} that its field does not accept, fields in the version's order and rows in
-     * theirs; empty when every value is accepted.
+     * The first new value in {@code formData} that its field does not accept, fields in the version's order and rows
+     * in theirs; empty when every value is accepted.
+     *
+     * @param stored the form data of the stored copy of the same submission, whose values at a field are not checked
+     *               again there; null for a new submission, whose values are all checked
      */
-    public Optional<Refusal> firstRefusal(JsonNode formData) {
+    public Optional<Refusal> firstRefusal(JsonNode formData, JsonNode stored) {
         if (formData == null) {
             return Optional.empty();
         }
         for (Field field : fields) {
-            Optional<Refusal> refusal = firstRefusal(field, formData, 0, new ArrayDeque<>());
+            Set<JsonNode> held = new HashSet<>();
+            valuesAt(field, stored, 0, held);
+            Optional<Refusal> refusal = firstRefusal(field, formData, 0, new ArrayDeque<>(), held);
             if (refusal.isPresent()) {
                 return refusal;
             }
@@ -144,19 +155,36 @@ public final class ScannedCodeCheck {
         return List.copyOf(keys);
     }
 
-    private static Optional<Refusal> firstRefusal(Field field, JsonNode node, int key, Deque<String> rows) {
+    /** The values {@code node} holds at the field, in every row, into {@code values}. */
+    private static void valuesAt(Field field, JsonNode node, int key, Set<JsonNode> values) {
+        if (node == null || node.isNull() || node.isMissingNode()) {
+            return;
+        }
+        if (key == field.keys().size()) {
+            values.add(node);
+        } else if (node.isArray()) {
+            node.forEach(row -> valuesAt(field, row, key, values));
+        } else if (node.isObject()) {
+            valuesAt(field, node.get(field.keys().get(key)), key + 1, values);
+        }
+    }
+
+    /** @param held the values the stored copy holds at the field, which are not checked again */
+    private static Optional<Refusal> firstRefusal(Field field, JsonNode node, int key, Deque<String> rows,
+                                                  Set<JsonNode> held) {
         if (node == null || node.isNull() || node.isMissingNode()) {
             return Optional.empty();
         }
         if (key == field.keys().size()) {
-            return problemOf(node, field.scan()).map(problem -> new Refusal(where(field, rows), problem));
+            return held.contains(node) ? Optional.empty()
+                : problemOf(node, field.scan()).map(problem -> new Refusal(where(field, rows), problem));
         }
         if (node.isArray()) {
             String section = key == 0 ? null : field.keys().get(key - 1);
             for (int row = 0; row < node.size(); row++) {
                 rows.push(section == null ? "row %d".formatted(row + 1)
                     : "row %d of `%s`".formatted(row + 1, section));
-                Optional<Refusal> refusal = firstRefusal(field, node.get(row), key, rows);
+                Optional<Refusal> refusal = firstRefusal(field, node.get(row), key, rows, held);
                 rows.pop();
                 if (refusal.isPresent()) {
                     return refusal;
@@ -164,7 +192,8 @@ public final class ScannedCodeCheck {
             }
             return Optional.empty();
         }
-        return node.isObject() ? firstRefusal(field, node.get(field.keys().get(key)), key + 1, rows) : Optional.empty();
+        return node.isObject() ? firstRefusal(field, node.get(field.keys().get(key)), key + 1, rows, held)
+            : Optional.empty();
     }
 
     /** The field by name, and its rows from the innermost: {@code `code` (row 2 of `items`, row 3 of `boxes`)}. */

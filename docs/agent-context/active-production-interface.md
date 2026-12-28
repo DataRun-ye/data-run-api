@@ -490,15 +490,20 @@ Syntax Dictionary's exclusions and requisites), that names one thing (an
 SSCC, or a GTIN with a serial) of a level and a product the field's `scan`
 accepts (`ScannedCodeCheck`). An empty or null value is not checked. The
 check runs after the Reference values, on every copy an upload writes: saved,
-held, released or kept aside as a conflict. A copy that writes nothing (a
-re-send that changes nothing, a copy equal to the current state) is not
-checked, and stored submissions are never re-read. A reader's raw output
-(`]C1`, `]d2`, a GS character), which apps before the scanned-code release
-store, is refused. Measured in production on 2026-12-28: every code stored so
-far is raw, 4 in 3 submissions of form `oHpNiSgUOT4` and 6 in 3 of its held
-uploads (2 practice, 1 discarded; its 29 other held uploads hold none), so a
-changed copy of those submissions, or a release of those uploads, is refused
-until their codes are scanned again.
+held, released or kept aside as a conflict. Only what is new is checked: a
+value is checked unless the stored copy of the same submission already holds
+it at the same field, in any row. Values are compared per field, never by row
+id, since row ids change between copies of a submission. So a re-send, or an
+edit of something else, never refuses a code the server already holds,
+whether conflict detection is on or off; a new submission, a released one
+included, is checked in full. A reader's raw output (`]C1`, `]d2`, a GS
+character), which apps before the scanned-code release store, is refused when
+new. Measured in production on 2026-12-28: every code stored so far is raw, 4
+in 3 submissions of form `oHpNiSgUOT4` and 6 in 3 of its held uploads (2
+practice, 1 discarded; its 29 other held uploads hold none), so those
+submissions keep their raw codes through re-sends and edits, a raw code added
+to them is refused, and a release of those uploads is refused until their
+codes are scanned again.
 
 `DataSubmissionService` receives canonical submissions and a result summary,
 not a security principal; authorization must complete before persistence.

@@ -36,11 +36,14 @@ public final class TemplateVersionContext {
     }
 
     /**
-     * The first scanned code in a submission's form data that its field does not accept
+     * The first new scanned code in a submission's form data that its field does not accept
      * ({@link ScannedCodeCheck}), or empty when this version's fields accept them all.
+     *
+     * @param stored the form data of the stored copy of the same submission, whose codes at a field are not checked
+     *               again there; null for a new submission
      */
-    public Optional<ScannedCodeRefusal> scannedCodeRefusal(JsonNode formData) {
-        return scannedCodes.firstRefusal(formData)
+    public Optional<ScannedCodeRefusal> scannedCodeRefusal(JsonNode formData, JsonNode stored) {
+        return scannedCodes.firstRefusal(formData, stored)
             .map(refusal -> new ScannedCodeRefusal(refusal.where(), refusal.problem().message()));
     }
 }

@@ -31,7 +31,7 @@ class ScannedCodeCheckTest {
         ScannedCodeCheck check = ScannedCodeCheck.forFields(List.of(rowField(null)));
 
         assertThat(check.firstRefusal(data("""
-            {"transactions": [{"barcode": "%s"}, {"barcode": "%s"}, {"barcode": "%s"}]}""", NET, BALE, SSCC)))
+            {"transactions": [{"barcode": "%s"}, {"barcode": "%s"}, {"barcode": "%s"}]}""", NET, BALE, SSCC), null))
             .isEmpty();
     }
 
@@ -40,7 +40,7 @@ class ScannedCodeCheckTest {
         ScannedCodeCheck check = ScannedCodeCheck.forFields(List.of(rowField(null)));
 
         Optional<ScannedCodeCheck.Refusal> refusal = check.firstRefusal(data("""
-            {"transactions": [{"barcode": "%s"}, {"barcode": "(01)06973325391878(21)032561AD7"}]}""", NET));
+            {"transactions": [{"barcode": "%s"}, {"barcode": "(01)06973325391878(21)032561AD7"}]}""", NET), null);
 
         assertThat(refusal).hasValueSatisfying(refused -> {
             assertThat(refused.where()).isEqualTo("`barcode` (row 2 of `transactions`)");
@@ -55,7 +55,7 @@ class ScannedCodeCheckTest {
 
         Optional<ScannedCodeCheck.Refusal> refusal = ScannedCodeCheck.forFields(List.of(field)).firstRefusal(data("""
             {"deliveries": [{"boxes": [{"code": "%s"}]}, {"boxes": [{"code": "%s"}, {"code": "]C1%s"}]}]}""",
-            NET, SSCC, SSCC));
+            NET, SSCC, SSCC), null);
 
         assertThat(refusal.map(ScannedCodeCheck.Refusal::where))
             .contains("`code` (row 2 of `boxes`, row 2 of `deliveries`)");
@@ -66,7 +66,7 @@ class ScannedCodeCheckTest {
         FormDataElementConf field = field("delivery_code", "main.scCode00001", null);
 
         Optional<ScannedCodeCheck.Refusal> refusal = ScannedCodeCheck.forFields(List.of(field))
-            .firstRefusal(data("{\"main\": {\"delivery_code\": \"\\u001d0106973325391877\"}}"));
+            .firstRefusal(data("{\"main\": {\"delivery_code\": \"\\u001d0106973325391877\"}}"), null);
 
         assertThat(refusal).hasValueSatisfying(refused -> {
             assertThat(refused.where()).isEqualTo("`delivery_code`");
@@ -83,15 +83,15 @@ class ScannedCodeCheckTest {
         for (String formData : List.of("{}", "{\"transactions\": null}", "{\"transactions\": []}",
             "{\"transactions\": [{}]}", "{\"transactions\": [{\"barcode\": null}]}",
             "{\"transactions\": [{\"barcode\": \"\"}]}", "{\"transactions\": \"not rows\"}")) {
-            assertThat(check.firstRefusal(JSON.readTree(formData))).as(formData).isEmpty();
+            assertThat(check.firstRefusal(JSON.readTree(formData), null)).as(formData).isEmpty();
         }
-        assertThat(check.firstRefusal(null)).isEmpty();
+        assertThat(check.firstRefusal(null, null)).isEmpty();
     }
 
     @Test
     void aValueThatIsNotTextIsRefused() throws Exception {
         Optional<ScannedCodeCheck.Refusal> refusal = ScannedCodeCheck.forFields(List.of(rowField(null)))
-            .firstRefusal(data("{\"transactions\": [{\"barcode\": 69733253918768274}]}"));
+            .firstRefusal(data("{\"transactions\": [{\"barcode\": 69733253918768274}]}"), null);
 
         assertThat(refusal.map(refused -> refused.problem().reason())).contains(Reason.NOT_TEXT);
     }
@@ -102,7 +102,7 @@ class ScannedCodeCheckTest {
         text.setType(ValueType.Text);
 
         assertThat(ScannedCodeCheck.forFields(List.of(text))
-            .firstRefusal(data("{\"transactions\": [{\"note\": \"]C1 not a code\"}]}"))).isEmpty();
+            .firstRefusal(data("{\"transactions\": [{\"note\": \"]C1 not a code\"}]}"), null)).isEmpty();
     }
 
     @Test
@@ -136,8 +136,37 @@ class ScannedCodeCheckTest {
     void theFieldsSettingsComeFromItsScan() throws Exception {
         ScannedCodeCheck check = ScannedCodeCheck.forFields(List.of(rowField(scan("{\"accepts\": [\"TRADE_ITEM\"]}"))));
 
-        assertThat(check.firstRefusal(data("{\"transactions\": [{\"barcode\": \"%s\"}]}", BALE))
+        assertThat(check.firstRefusal(data("{\"transactions\": [{\"barcode\": \"%s\"}]}", BALE), null)
             .map(refused -> refused.problem().reason())).contains(Reason.LEVEL_NOT_ACCEPTED);
+    }
+
+    /**
+     * Only what is new is checked: a value the stored copy holds at the same field, in any row, is not checked again,
+     * whatever row it is in now and whatever ids the rows have; a value it does not hold there is.
+     */
+    @Test
+    void aValueTheStoredCopyHoldsAtTheSameFieldIsNotCheckedAgain() throws Exception {
+        FormDataElementConf header = field("delivery_code", "scCode00002", null);
+        ScannedCodeCheck check = ScannedCodeCheck.forFields(List.of(rowField(null), header));
+        JsonNode stored = data("""
+            {"delivery_code": "]C1old", "transactions": [{"_id": "row1", "barcode": "]C1first"},
+             {"_id": "row2", "barcode": "%s"}]}""", NET);
+
+        assertThat(check.firstRefusal(stored, stored)).as("re-sent unchanged").isEmpty();
+        assertThat(check.firstRefusal(data("""
+            {"delivery_code": "]C1old", "note": "edited", "transactions": [{"_id": "new2", "barcode": "%s"},
+             {"_id": "new1", "barcode": "]C1first"}, {"_id": "row3", "barcode": "%s"}]}""", NET, SSCC), stored))
+            .as("rows reordered and re-keyed, a valid code added").isEmpty();
+        assertThat(check.firstRefusal(data("""
+            {"delivery_code": "]C1old", "transactions": [{"_id": "row1", "barcode": "]C1first"},
+             {"_id": "row3", "barcode": "]C1added"}]}"""), stored).map(ScannedCodeCheck.Refusal::where))
+            .as("a raw code added").contains("`barcode` (row 2 of `transactions`)");
+        assertThat(check.firstRefusal(data("""
+            {"delivery_code": "]C1first", "transactions": [{"_id": "row1", "barcode": "]C1old"}]}"""), stored)
+            .map(ScannedCodeCheck.Refusal::where)).as("a value held at another field is new at this one")
+            .contains("`barcode` (row 1 of `transactions`)");
+        assertThat(check.firstRefusal(stored, null).map(ScannedCodeCheck.Refusal::where))
+            .as("a new submission is checked in full").contains("`barcode` (row 1 of `transactions`)");
     }
 
     /** What the person reads for each problem of syntax and association: what is wrong, then what to do. */

@@ -60,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -654,7 +655,8 @@ class SubmissionUploadsTest {
     @Test
     void aScannedCodeItsFieldDoesNotAcceptIsRefusedAfterItsReferencesAndNothingIsSaved() {
         DataSubmissionUploadV1Dto request = stubbedRequest("firstSub01");
-        when(templateContext.scannedCodeRefusal(same(entity("firstSub01").getFormData()))).thenReturn(Optional.of(
+        when(templateContext.scannedCodeRefusal(same(entity("firstSub01").getFormData()), isNull())).thenReturn(
+            Optional.of(
             new TemplateVersionContext.ScannedCodeRefusal("`barcode` (row 2 of `transactions`)", CHECK_DIGIT_WORDS)));
 
         EntitySaveSummaryVM summary = upload(List.of(request, stubbedRequest("secondSub1")));
@@ -664,7 +666,7 @@ class SubmissionUploadsTest {
         assertEquals(List.of("secondSub1"), summary.getCreated());
         var ordered = inOrder(resolver, templateContext);
         ordered.verify(resolver).resolve(submissionWithUid("firstSub01"), any(), any(), any());
-        ordered.verify(templateContext).scannedCodeRefusal(same(entity("firstSub01").getFormData()));
+        ordered.verify(templateContext).scannedCodeRefusal(same(entity("firstSub01").getFormData()), isNull());
         verify(submissionService, never()).upsert(submissionWithUid("firstSub01"), any(), any(), any());
     }
 
@@ -673,7 +675,7 @@ class SubmissionUploadsTest {
     void theLegacyRouteRefusesAScannedCodeItsFieldDoesNotAccept() {
         DataSubmission refused = submission("firstSub01");
         legacyLookups();
-        when(templateContext.scannedCodeRefusal(same(refused.getFormData()))).thenReturn(Optional.of(
+        when(templateContext.scannedCodeRefusal(same(refused.getFormData()), isNull())).thenReturn(Optional.of(
             new TemplateVersionContext.ScannedCodeRefusal("`barcode`", CHECK_DIGIT_WORDS)));
 
         EntitySaveSummaryVM summary = service.saveLegacy(List.of(refused, submission("secondSub1")),
@@ -683,6 +685,23 @@ class SubmissionUploadsTest {
             summary.getFailed().get("firstSub01"));
         assertEquals(List.of("secondSub1"), summary.getCreated());
         verify(submissionService, never()).upsert(same(refused), any(), any(), any());
+    }
+
+    /**
+     * The check of a stored submission's copy is given the stored copy's document, whose codes it does not check
+     * again ({@code ScannedCodeCheck}), on both routes.
+     */
+    @Test
+    void theCodeCheckOfAStoredSubmissionIsGivenTheStoredDocument() {
+        stored("firstSub01", "{\"barcode\": \"]C1stored\"}");
+        com.fasterxml.jackson.databind.JsonNode storedDocument = submissionLock.take("firstSub01").getFormData();
+        when(storedSubmissionGuard.check(any(), any(), any())).thenReturn(Verdict.APPLY);
+
+        upload(List.of(stubbedRequest("firstSub01")));
+        legacyLookups();
+        service.saveLegacy(List.of(submission("firstSub01")), SubmissionActor.of(user));
+
+        verify(templateContext, times(2)).scannedCodeRefusal(any(), same(storedDocument));
     }
 
     @Test

@@ -102,4 +102,7 @@ are stable: the shared [test vectors](test-vectors.json) give them, for the serv
    `(30)` need `(01)` or `(02)`.
 4. The field: `NO_INSTANCE`, a code that names no single thing; `LEVEL_NOT_ACCEPTED`; `PRODUCT_NOT_ACCEPTED`.
 
-An empty value is not checked: whether a field must hold one is the form's rule.
+An empty value is not checked: whether a field must hold one is the form's rule. Only what is **new** is checked: a
+value is checked unless the stored copy of the same submission already holds it at the same field, in any row. Values
+are compared per field, never by row: a row's `_id` can change between two copies of a submission. A re-send, or an
+edit of something else, never refuses a code the server already holds; a new submission is checked in full.

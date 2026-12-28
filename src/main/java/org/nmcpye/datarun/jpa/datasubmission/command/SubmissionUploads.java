@@ -271,7 +271,7 @@ public class SubmissionUploads {
                         throw refusal;
                     }
                     try {
-                        checkScannedCodes(submission, template);
+                        checkScannedCodes(submission, stored, template);
                     } catch (ErrorCodeException codeRefusal) {
                         // Refused for access, as without detection, when the copy could not be kept aside.
                         throw refusal;
@@ -291,12 +291,12 @@ public class SubmissionUploads {
                 if (outcome != ConflictCheck.Outcome.APPLY) {
                     // The legacy route checks no Reference value: only a copy kept aside has its codes checked.
                     if (outcome == ConflictCheck.Outcome.KEEP_ASIDE) {
-                        checkScannedCodes(submission, template);
+                        checkScannedCodes(submission, stored, template);
                         conflict.keepAside();
                     }
                     return answeredUpdated(submission, summary);
                 }
-                checkScannedCodes(submission, template);
+                checkScannedCodes(submission, stored, template);
                 submissionService.upsert(submission, stored, summary, revision);
                 return IntakeDecision.save();
             },
@@ -335,7 +335,7 @@ public class SubmissionUploads {
             }
             try {
                 checkReferences(submission, assignment, template, request);
-                checkScannedCodes(submission, template);
+                checkScannedCodes(submission, stored, template);
             } catch (ErrorCodeException referenceRefusal) {
                 // Refused for access today, before its Reference values or codes were read: it stays refused so.
                 throw refusal;
@@ -360,7 +360,7 @@ public class SubmissionUploads {
         if (outcome != ConflictCheck.Outcome.APPLY) {
             checkReferences(submission, assignment, template, request);
             if (outcome == ConflictCheck.Outcome.KEEP_ASIDE) {
-                checkScannedCodes(submission, template);
+                checkScannedCodes(submission, stored, template);
                 conflict.keepAside();
             }
             return answeredUpdated(submission, summary);
@@ -378,7 +378,7 @@ public class SubmissionUploads {
             assignment,
             template.getTemplate(),
             request.getReferenceDefinitions());
-        checkScannedCodes(submission, template);
+        checkScannedCodes(submission, stored, template);
         submissionService.upsert(submission, stored, summary, revision);
         return decision;
     }
@@ -472,15 +472,22 @@ public class SubmissionUploads {
     }
 
     /**
-     * Refuses a copy that holds a scanned code its field does not accept (E4130,
+     * Refuses a copy that holds a new scanned code its field does not accept (E4130,
      * {@link TemplateVersionContext#scannedCodeRefusal}). Both routes run it on each copy they write, after its
-     * Reference values: a copy saved, held, released or kept aside as a conflict. A copy that writes nothing (a re-send
-     * that changes nothing, a copy equal to the current state) is not checked, nor are stored submissions.
+     * Reference values: a copy saved, held, released or kept aside as a conflict. Only what is new is checked: a code
+     * is checked unless the stored copy of the same submission already holds it at the same field, so a re-send, or an
+     * edit of something else, never refuses a code the server already holds, whatever conflict detection does. A new
+     * submission, a released one included, is checked in full. A copy answered without being written (an unchanged
+     * re-send that detection answers, a copy equal to the current state) is not checked.
+     *
+     * @param stored the stored submission, as the submission lock returned it; null for a new one
      */
-    private static void checkScannedCodes(DataSubmission submission, TemplateVersionContext template) {
-        template.scannedCodeRefusal(submission.getFormData()).ifPresent(refusal -> {
-            throw new DomainValidationException(ErrorCode.E4130, refusal.where(), refusal.reason());
-        });
+    private static void checkScannedCodes(DataSubmission submission, DataSubmission stored,
+                                          TemplateVersionContext template) {
+        template.scannedCodeRefusal(submission.getFormData(), stored == null ? null : stored.getFormData())
+            .ifPresent(refusal -> {
+                throw new DomainValidationException(ErrorCode.E4130, refusal.where(), refusal.reason());
+            });
     }
 
     /** The upload item is answered {@code updated}, as an unchanged re-send always was, and nothing is written. */
