@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.nmcpye.datarun.IntegrationTest;
 import org.nmcpye.datarun.jpa.datasubmission.conflict.ConflictDetection;
+import org.nmcpye.datarun.jpa.intake.GoLiveRuleRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -14,10 +15,17 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.ACTIVITY;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.ASSIGNMENT;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.BALE;
+import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.FIELD_ASSIGNMENT;
+import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.FIELD_USER;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.JSON;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.NET;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.RAW_NET;
@@ -30,7 +38,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * accept is saved; one holding a code its field refuses is answered E4130 for that item alone, naming the field and its
  * row, and nothing of it is stored. Only what is new is checked: a stored submission's codes, raw ones from apps before
  * the scanned-code release included, never refuse a re-send or an edit of something else. Conflict detection is off,
- * as it is by default, so every re-send reaches the check.
+ * as it is by default, so every re-send reaches the check. A field user's upload is checked as an admin's is, and so is
+ * every copy the server keeps apart: a practice upload, one held before its campaign's go-live (a refused one is not
+ * held), and a held copy an admin releases, checked in full, as a new submission is.
  */
 @IntegrationTest
 @AutoConfigureMockMvc
@@ -48,6 +58,9 @@ class ScannedCodeUploadIT {
 
     @Autowired
     private ConflictDetection conflictDetection;
+
+    @Autowired
+    private GoLiveRuleRepository goLiveRules;
 
     @Value("${jhipster.security.authentication.jwt.base64-secret}")
     private String jwtKey;
@@ -156,6 +169,91 @@ class ScannedCodeUploadIT {
         assertThat(seed.storedValue("scUpAdd0001", "{main,rows}")).doesNotContain("68281");
     }
 
+    // ------------------------------------------------------------------ a field user, and the copies kept apart
+
+    @Test
+    void aFieldUsersUploadIsCheckedOnBothRoutes() throws Exception {
+        JsonNode versioned = uploadAs(FIELD_USER, VERSIONED,
+            fieldItem("scUpFld0001", SSCC, NET), fieldItem("scUpFld0002", SSCC, NET, RAW_NET));
+        JsonNode legacy = uploadAs(FIELD_USER, LEGACY,
+            fieldItem("scUpFld0003", SSCC, NET), fieldItem("scUpFld0004", RAW_SSCC, NET));
+
+        assertThat(versioned.get("created").toString()).isEqualTo("[\"scUpFld0001\"]");
+        assertThat(versioned.at("/failed/scUpFld0002").asText()).startsWith("E4130: The code in `sc_upload_code` (row 2 "
+            + "of `rows`) is not accepted: it is the code as the camera read it");
+        assertThat(legacy.get("created").toString()).isEqualTo("[\"scUpFld0003\"]");
+        assertThat(legacy.at("/failed/scUpFld0004").asText()).startsWith("E4130: The code in `sc_upload_delivery` is "
+            + "not accepted: it is the code as the camera read it");
+        assertThat(seed.stored("scUpFld0002") + seed.stored("scUpFld0004")).isZero();
+    }
+
+    /** A practice upload is checked as a live one: a refused one is answered E4130 and kept nowhere. */
+    @Test
+    void aPracticeUploadIsCheckedAndARefusedOneIsKeptNowhere() throws Exception {
+        JsonNode answer = uploadAs(FIELD_USER, PRACTICE,
+            fieldItem("scUpPrac001", SSCC, NET), fieldItem("scUpPrac002", SSCC, RAW_NET));
+
+        assertThat(answer.get("created").toString()).isEqualTo("[\"scUpPrac001\"]");
+        assertThat(seed.held("scUpPrac001")).singleElement()
+            .satisfies(held -> assertThat(held).containsEntry("reason", "PRACTICE").containsEntry("state", "HELD"));
+        assertThat(seed.stored("scUpPrac001")).as("practice stays out of the real data").isZero();
+        assertThat(answer.at("/failed/scUpPrac002").asText()).startsWith("E4130: The code in `sc_upload_code` (row 1 "
+            + "of `rows`) is not accepted: it is the code as the camera read it");
+        assertThat(seed.held("scUpPrac002")).isEmpty();
+        assertThat(seed.stored("scUpPrac002")).isZero();
+    }
+
+    /** Before the campaign's go-live, an upload is held only once its codes pass: a refused one is not held. */
+    @Test
+    void beforeGoLiveARefusedCodeIsNotHeld() throws Exception {
+        try {
+            goLiveRules.put(ACTIVITY, null, null, FAR_FUTURE, null, "sc-test");
+
+            JsonNode answer = uploadAs(FIELD_USER, VERSIONED,
+                fieldItem("scUpHeld001", SSCC, NET), fieldItem("scUpHeld002", NET, NET));
+
+            assertThat(answer.get("created").toString()).isEqualTo("[\"scUpHeld001\"]");
+            assertThat(seed.held("scUpHeld001")).singleElement().satisfies(held -> assertThat(held)
+                .containsEntry("reason", "BEFORE_GO_LIVE").containsEntry("state", "HELD"));
+            assertThat(seed.stored("scUpHeld001")).isZero();
+            assertThat(answer.at("/failed/scUpHeld002").asText()).isEqualTo("E4130: The code in "
+                + "`sc_upload_delivery` is not accepted: it names a trade item, by its GTIN (01) and serial (21), and "
+                + "this field takes logistic units only");
+            assertThat(seed.held("scUpHeld002")).isEmpty();
+        } finally {
+            noGoLive();
+        }
+    }
+
+    /**
+     * A released copy is checked in full, as a new submission is: one held with a code its field refuses (as a server
+     * before the scanned-code release kept one) fails with E4130 and stays held; one whose codes pass is saved.
+     */
+    @Test
+    void aReleasedCopyIsCheckedInFull() throws Exception {
+        try {
+            goLiveRules.put(ACTIVITY, null, null, FAR_FUTURE, null, "sc-test");
+            JsonNode held = uploadAs(FIELD_USER, VERSIONED,
+                fieldItem("scUpRel0001", SSCC, NET), fieldItem("scUpRel0002", SSCC, NET));
+            assertThat(held.get("created").toString()).isEqualTo("[\"scUpRel0001\",\"scUpRel0002\"]");
+            seed.heldValueReplaced("scUpRel0001", "{formData,main,rows,0,sc_upload_code}", NET, RAW_NET);
+
+            JsonNode released = release("scUpRel0001", "scUpRel0002");
+
+            assertThat(released.at("/failed/scUpRel0001").asText()).as(released.toString())
+                .isEqualTo("E4130 (uploader sc-user-field)");
+            assertThat(released.get("released").toString()).isEqualTo("[\"scUpRel0002\"]");
+            assertThat(seed.stored("scUpRel0001")).isZero();
+            assertThat(seed.held("scUpRel0001")).singleElement().satisfies(row -> {
+                assertThat(row).containsEntry("state", "HELD");
+                assertThat((String) row.get("last_release_error")).startsWith("E4130");
+            });
+            assertThat(seed.stored("scUpRel0002")).isOne();
+        } finally {
+            noGoLive();
+        }
+    }
+
     /** A stored record holding a raw code in its header and its first row, and a valid net in its second. */
     private void storedWithRawCodes(String uid) throws Exception {
         String document = """
@@ -169,10 +267,31 @@ class ScannedCodeUploadIT {
 
     private static final String VERSIONED = "/api/v1/dataSubmission/bulk?referenceVersion=1";
     private static final String LEGACY = "/api/v1/dataSubmission/bulk";
+    private static final String PRACTICE = "/api/v1/dataSubmission/bulk/practice?referenceVersion=1";
+    private static final Instant FAR_FUTURE = Instant.parse("2099-01-01T00:00:00Z");
+
+    private void noGoLive() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> jdbc.update(
+            "DELETE FROM go_live_rule WHERE activity_uid = :activity", Map.of("activity", ACTIVITY)));
+    }
+
+    private JsonNode release(String... uids) throws Exception {
+        MvcResult result = mvc.perform(post("/api/v1/admin/heldSubmissions/release")
+                .header("Authorization", ScannedCodeSeed.token(jwtKey, "admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("uids", uids))))
+            .andReturn();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
+        return JSON.readTree(result.getResponse().getContentAsString());
+    }
 
     private JsonNode upload(String route, String... items) throws Exception {
+        return uploadAs("admin", route, items);
+    }
+
+    private JsonNode uploadAs(String login, String route, String... items) throws Exception {
         MvcResult result = mvc.perform(post(route)
-                .header("Authorization", ScannedCodeSeed.token(jwtKey, "admin"))
+                .header("Authorization", ScannedCodeSeed.token(jwtKey, login))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("[" + String.join(",", items) + "]"))
             .andReturn();
@@ -182,5 +301,9 @@ class ScannedCodeUploadIT {
 
     private String item(String uid, String delivery, String... rowCodes) {
         return ScannedCodeSeed.item(uid, formVersion, ASSIGNMENT, delivery, rowCodes);
+    }
+
+    private String fieldItem(String uid, String delivery, String... rowCodes) {
+        return ScannedCodeSeed.item(uid, formVersion, FIELD_ASSIGNMENT, delivery, rowCodes);
     }
 }
