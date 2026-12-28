@@ -91,7 +91,7 @@ public final class ScannedCodeCheck {
      *
      * @param scan the field's settings, null for none
      */
-    public static Optional<CodeProblem> problemOf(JsonNode value, ScanSettings scan) {
+    static Optional<CodeProblem> problemOf(JsonNode value, ScanSettings scan) {
         if (value == null || value.isNull() || value.isMissingNode()) {
             return Optional.empty();
         }
@@ -108,7 +108,7 @@ public final class ScannedCodeCheck {
      *
      * @param scan the field's settings, null for none
      */
-    public static Optional<CodeProblem> problemOf(String value, ScanSettings scan) {
+    static Optional<CodeProblem> problemOf(String value, ScanSettings scan) {
         if (value == null || value.isEmpty()) {
             return Optional.empty();
         }

@@ -49,7 +49,7 @@ public final class NormalizedCode {
      * @param value a non-empty value of a scanned-code field
      * @throws IllegalStateException when the engine's native library does not load
      */
-    public static Reading read(String value) {
+    static Reading read(String value) {
         if (value.startsWith("]") || value.indexOf(GS) >= 0) {
             return Reading.refused(new CodeProblem(Reason.RAW_SCAN, "it is the code as the camera read it, as app "
                 + "versions before the scanned-code release send it: update the app, then scan it again"));
