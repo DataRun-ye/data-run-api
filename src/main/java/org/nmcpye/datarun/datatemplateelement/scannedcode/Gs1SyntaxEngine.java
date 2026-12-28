@@ -3,6 +3,7 @@ package org.nmcpye.datarun.datatemplateelement.scannedcode;
 import org.gs1.gs1encoders.GS1Encoder;
 import org.gs1.gs1encoders.GS1EncoderGeneralException;
 import org.gs1.gs1encoders.GS1EncoderParameterException;
+import org.nmcpye.datarun.datatemplateelement.scannedcode.CodeProblem.Reason;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +22,8 @@ import java.util.Optional;
  *   <li>after a refusal its message is read from the binding's exception, before any other call clears it;</li>
  *   <li>the input is never null, never longer than the engine's own limit ({@value #MAX_INPUT} characters), and
  *       printable ASCII only: a character the engine would misread ({@link #forEngine}) becomes {@code ^}, which the
- *       engine refuses in every AI's data, so it refuses the code at that AI, and what it echoes back is ASCII too;</li>
+ *       engine refuses in every AI's data, so it refuses the code at that AI, and what it echoes back is ASCII
+ *       too;</li>
  *   <li>no call follows {@link #close}.</li>
  * </ul>
  * The engine runs with its embedded AI table, GS1 Syntax Dictionary release 2026-01-27; unknown AIs are refused.
@@ -114,26 +116,37 @@ final class Gs1SyntaxEngine implements AutoCloseable {
     }
 
     /**
-     * Whether the engine reads three known codes as GS1 does: a net, a bale's SSCC, and an SSCC with a wrong check
-     * digit; empty when it does, else what it read. A library that loads but reads wrongly is no engine to check codes
-     * with.
+     * Whether the engine reads known codes as GS1 does, on one engine in turn: a net and a bale's SSCC are read; an
+     * SSCC with a wrong check digit is refused for it; a count alone is refused for the AIs it requires when
+     * requisites are checked, and read when they are not, so the option is set on every call. Refusals are judged by
+     * the problem DataRun names them ({@link EngineRefusals}). Empty when it does, else what it read. A library that
+     * loads but reads wrongly is no engine to check codes with.
      */
     static Optional<String> selfCheckFault() {
         try (Gs1SyntaxEngine engine = open()) {
-            Result net = engine.readBracketed("(01)06973325391877(21)A1", true);
-            if (!net.equals(new Elements(List.of(new Element("01", "06973325391877"), new Element("21", "A1"))))) {
-                return Optional.of("a net read as " + net);
-            }
-            Result bale = engine.readBracketed("(00)069733253918768274", true);
-            if (!bale.equals(new Elements(List.of(new Element("00", "069733253918768274"))))) {
-                return Optional.of("a bale read as " + bale);
-            }
-            Result wrong = engine.readBracketed("(00)069733253918768275", true);
-            if (!(wrong instanceof Refusal refusal) || !refusal.message().contains("check digit")) {
-                return Optional.of("a wrong check digit read as " + wrong);
-            }
-            return Optional.empty();
+            return read(engine.readBracketed("(01)06973325391877(21)A1", true), "a net",
+                new Element("01", "06973325391877"), new Element("21", "A1"))
+                .or(() -> read(engine.readBracketed("(00)069733253918768274", true), "a bale's SSCC",
+                    new Element("00", "069733253918768274")))
+                .or(() -> refused(engine.readBracketed("(00)069733253918768275", true), Reason.CHECK_DIGIT,
+                    "an SSCC with a wrong check digit"))
+                .or(() -> refused(engine.readBracketed("(37)50", true), Reason.REQUIRED_AI,
+                    "a count alone, requisites checked"))
+                .or(() -> read(engine.readBracketed("(37)50", false), "a count alone, requisites not checked",
+                    new Element("37", "50")));
         }
+    }
+
+    /** Empty when the engine read {@code result} as {@code elements}, else what it read. */
+    private static Optional<String> read(Result result, String what, Element... elements) {
+        return result.equals(new Elements(List.of(elements))) ? Optional.empty()
+            : Optional.of(what + " read as " + result);
+    }
+
+    /** Empty when the engine refused {@code result} for {@code reason}, else what it read. */
+    private static Optional<String> refused(Result result, Reason reason, String what) {
+        return result instanceof Refusal refusal && EngineRefusals.problemOf(refusal).reason() == reason
+            ? Optional.empty() : Optional.of(what + " read as " + result + ", not refused for " + reason);
     }
 
     /**

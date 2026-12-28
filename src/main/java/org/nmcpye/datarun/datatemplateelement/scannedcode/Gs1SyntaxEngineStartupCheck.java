@@ -7,8 +7,11 @@ import org.springframework.stereotype.Component;
 
 /**
  * Stops the server from starting when GS1's Syntax Engine cannot check codes: its native library does not load, or it
- * reads three known codes wrongly ({@link Gs1SyntaxEngine#selfCheckFault}). Without it every upload holding a scanned
- * code would fail; so the deploy fails instead, before the server takes traffic, and the previous image stays.
+ * reads a known code wrongly ({@link Gs1SyntaxEngine#selfCheckFault}). Without it every upload holding a scanned code
+ * would fail one by one; so the start fails instead, before the server takes traffic. A deploy replaces the container
+ * ({@code release-boundary.md}, Release, step 4), so the previous one is gone by then: {@code restart: always} starts
+ * the new one again and again, each start failing the same way, and the API stays down until the previous image is
+ * restored (Rollback).
  */
 @Component
 class Gs1SyntaxEngineStartupCheck {

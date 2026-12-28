@@ -20,6 +20,24 @@ class Gs1SyntaxEngineTest {
         assertThat(Gs1SyntaxEngine.selfCheckFault()).isEmpty();
     }
 
+    /** Requisites are checked only when asked, on each call: an engine keeps its options, so each call sets them. */
+    @Test
+    void requisitesAreCheckedOnlyWhenAskedOnEachCall() {
+        try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {
+            Gs1SyntaxEngine.Result checked = engine.readBracketed("(37)50", true);
+            Gs1SyntaxEngine.Result unchecked = engine.readBracketed("(37)50", false);
+            Gs1SyntaxEngine.Result checkedAgain = engine.readBracketed("(37)50", true);
+
+            assertThat(checked).isEqualTo(new Gs1SyntaxEngine.Refusal(
+                "Required AIs for AI (37) are not satisfied: 00"));
+            assertThat(EngineRefusals.problemOf((Gs1SyntaxEngine.Refusal) checked).reason())
+                .isEqualTo(Reason.REQUIRED_AI);
+            assertThat(unchecked)
+                .isEqualTo(new Gs1SyntaxEngine.Elements(List.of(new Gs1SyntaxEngine.Element("37", "50"))));
+            assertThat(checkedAgain).isEqualTo(checked);
+        }
+    }
+
     @Test
     void itReadsElementStringsInTheInputsOrder() {
         try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {

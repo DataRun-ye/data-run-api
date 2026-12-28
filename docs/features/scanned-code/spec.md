@@ -85,8 +85,10 @@ dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0
   characters, `|` and anything outside ASCII become `^`, one per UTF-16 unit, which the engine takes for its FNC1 and
   refuses in every AI's data, so the code is refused at that AI; not `#`, which CSET 39, (8010)'s, allows), never more
   than its 8191 characters, no element's data over 90 characters, never null, one engine per value on one thread,
-  closed after, never called once closed. The server does not start when the library fails to load or misreads three known codes
-  (`Gs1SyntaxEngineStartupCheck`), so a broken image fails its deploy instead of its uploads.
+  closed after, never called once closed. The server does not start when the library fails to load or reads a known
+  code wrongly (`Gs1SyntaxEngineStartupCheck`: a net, an SSCC, a wrong check digit, a count without the AIs it
+  requires, with requisites checked and not). A broken image fails its start rather than its uploads one by one;
+  since a deploy replaces the container, the API is then down until the previous image is restored.
 
 The engine's messages are English and carry no code; `EngineRefusals` reads the problem from the message of the
 vendored release, and the vectors test runs the engine alone on every vector. A linter rule outside the usual
