@@ -17,7 +17,8 @@ fi
 # Feature switches for this deploy come from the caller's environment, for
 # example DATARUN_ACTIVATION_SCANNED_CODE_CHECK=true. Each deploy rewrites the
 # host .env, so a switch set by hand there does not survive. Only names of the
-# form DATARUN_ACTIVATION_<NAME> with the value true or false are passed on.
+# form DATARUN_ACTIVATION_<NAME> with the value true or false, that the staging
+# compose file passes to the app, are accepted; any other such name stops the deploy.
 activation_lines=""
 while IFS='=' read -r name value; do
     if [[ "$name" =~ ^DATARUN_ACTIVATION_[A-Z0-9_]+$ ]]; then
@@ -25,8 +26,15 @@ while IFS='=' read -r name value; do
             echo "$name must be true or false" >&2
             exit 2
         fi
+        if ! grep -q "^ *- ${name}=" deploy/staging/compose.yml; then
+            echo "$name is not passed to the app by deploy/staging/compose.yml" >&2
+            exit 2
+        fi
         activation_lines+="printf '%s=%s\\n' '$name' '$value'; "
         echo "Staging switch: $name=$value"
+    else
+        echo "$name is not a switch name: DATARUN_ACTIVATION_ then capitals, digits and _" >&2
+        exit 2
     fi
 done < <(env | grep -E '^DATARUN_ACTIVATION_' || true)
 
