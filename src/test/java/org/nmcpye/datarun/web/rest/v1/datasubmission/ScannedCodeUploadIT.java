@@ -42,7 +42,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * never refuse a re-send or an edit of something else. Conflict detection is off, as it is by default, so every
  * re-send reaches the check. A field user's upload is checked as an admin's is, and so is every copy the server keeps
  * apart: a practice upload, one held before its campaign's go-live (a refused one is not held), and a held upload
- * re-sent or released, checked in full, as a new submission is, since a held copy is never compared with.
+ * re-sent or released, checked in full, as a new submission is, since a held copy is never compared with. A release
+ * that a live upload overtook is superseded, whatever codes its held copy holds.
  */
 @IntegrationTest
 @AutoConfigureMockMvc
@@ -278,6 +279,37 @@ class ScannedCodeUploadIT {
                 .containsEntry("reason", "BEFORE_GO_LIVE").containsEntry("state", "HELD"));
             assertThat(seed.heldValue("scUpReHld01", "{formData,main,rows,0,sc_upload_code}")).isEqualTo(RAW_NET);
             assertThat(seed.stored("scUpReHld01")).isZero();
+        } finally {
+            noGoLive();
+        }
+    }
+
+    /**
+     * A release that a live upload of the same submission overtook is superseded, never failed for its held copy's
+     * codes: the held copy, holding a code its field refuses, is set aside, and the real data stays as the live upload
+     * saved it.
+     */
+    @Test
+    void aReleaseALiveUploadOvertookIsSupersededWhateverItsCodes() throws Exception {
+        try {
+            goLiveRules.put(ACTIVITY, null, null, FAR_FUTURE, null, "sc-test");
+            JsonNode held = uploadAs(FIELD_USER, VERSIONED, fieldItem("scUpSuper01", SSCC, NET));
+            assertThat(held.get("created").toString()).isEqualTo("[\"scUpSuper01\"]");
+            seed.heldValueReplaced("scUpSuper01", "{formData,main,rows,0,sc_upload_code}", NET, RAW_NET);
+            noGoLive();
+            JsonNode live = uploadAs(FIELD_USER, VERSIONED, fieldItem("scUpSuper01", SSCC, NET, BALE));
+            assertThat(live.get("created").toString()).as(live.toString()).isEqualTo("[\"scUpSuper01\"]");
+
+            JsonNode released = release("scUpSuper01");
+
+            assertThat(released.get("superseded").toString()).as(released.toString()).isEqualTo("[\"scUpSuper01\"]");
+            assertThat(released.get("failed").isEmpty()).isTrue();
+            assertThat(seed.held("scUpSuper01")).singleElement().satisfies(row -> {
+                assertThat(row).containsEntry("state", "SUPERSEDED");
+                assertThat(row.get("last_release_error")).isNull();
+            });
+            assertThat(seed.storedValue("scUpSuper01", "{main,rows,1,sc_upload_code}")).isEqualTo(BALE);
+            assertThat(seed.storedValue("scUpSuper01", "{main,rows,0,sc_upload_code}")).isEqualTo(NET);
         } finally {
             noGoLive();
         }
