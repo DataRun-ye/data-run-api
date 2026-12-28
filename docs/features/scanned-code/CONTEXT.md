@@ -76,9 +76,11 @@ thing and is accepted by no field.
 product. An empty list is refused at publish.
 
 **`fills`**: what a scan writes beside the scanned field, `{ "count": "<field name>", "entryMethod": "<field name>" }`
-(`ScanFills`). Each names a field of the scanned field's own section by its `name`, as rules name fields. A scanned
-field may sit in a repeated section, where a fill writes into the row the scan fills, or outside any, where it writes
-into the record; a target in another section, a nested one included, is refused at publish.
+(`ScanFills`). Each names a field by its `name`, as rules name fields, in the scanned field's **repeat scope**: the
+target's nearest repeated section is the scanned field's own, or neither has one. A scanned field may sit in a repeated
+section, where a fill writes into the row the scan fills, a plain group inside the row included, or outside any, where
+it writes into the record, in any section outside every repeat. A target in other rows, a repeat nested in the row
+included, or outside the scanned field's rows, is refused at publish.
 
 - **`count`**: a number field that can hold a count (`Number`, `Integer`, `IntegerPositive` or
   `IntegerZeroOrPositive`; not `IntegerNegative`) that gets the counted quantity: the count as packed,

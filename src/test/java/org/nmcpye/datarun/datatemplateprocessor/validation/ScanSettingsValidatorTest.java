@@ -108,28 +108,34 @@ class ScanSettingsValidatorTest {
     void aFillsTargetThatIsNoFieldIsRefused() throws Exception {
         assertThat(problems(form(scan("{\"fills\": {\"count\": \"qty\", \"entryMethod\": \"\"}}")))).containsExactly(
             "barcode: fills.count names `qty`, which is no field of this form",
-            "barcode: fills.entryMethod is empty: name a field of the scanned field's section, or leave it out");
+            "barcode: fills.entryMethod is empty: name a field of the scanned field's repeat scope, or leave it out");
     }
 
     @Test
-    void aFillsTargetOutsideTheScannedFieldsSectionIsRefused() throws Exception {
+    void aFillsTargetOutsideTheScannedFieldsRowsIsRefused() throws Exception {
         assertThat(problems(form(scan("{\"fills\": {\"count\": \"expected\", \"entryMethod\": \"note\"}}"))))
             .containsExactly(
-                "barcode: fills.count names `expected`, which is in section `main`: a fill writes beside the scanned "
-                    + "field, in section `transactions`",
-                "barcode: fills.entryMethod names `note`, which is in section `main`: a fill writes beside the "
-                    + "scanned field, in section `transactions`");
+                "barcode: fills.count names `expected`, which is outside any repeated section: a fill writes beside "
+                    + "the scanned field, in the rows of `transactions`",
+                "barcode: fills.entryMethod names `note`, which is outside any repeated section: a fill writes beside "
+                    + "the scanned field, in the rows of `transactions`");
     }
 
+    /**
+     * A scanned field outside any repeat fills the record: any field outside every repeat, at the top of the form, in
+     * its own section or in another, plain one.
+     */
     @Test
-    void aScannedFieldOutsideAnyRepeatTakesSettingsThatFillItsOwnSection() throws Exception {
+    void aScannedFieldOutsideAnyRepeatFillsAnyFieldOutsideEveryRepeat() throws Exception {
         DataTemplateInstanceDto form = form(null);
+        form.getSections().add(section("delivery", "main", false));
+        form.getFields().add(field("delivered", "delivery", ValueType.IntegerPositive));
         FormDataElementConf header = scanned("header_code", "main");
         header.setScan(scan("""
-            {"accepts": ["LOGISTIC_UNIT"], "fills": {"count": "expected", "entryMethod": "note"}}"""));
+            {"accepts": ["LOGISTIC_UNIT"], "fills": {"count": "delivered", "entryMethod": "note"}}"""));
         form.getFields().add(header);
         FormDataElementConf top = scanned("top_code", null);
-        top.setScan(scan("{\"fills\": {\"count\": \"top_count\"}}"));
+        top.setScan(scan("{\"fills\": {\"count\": \"top_count\", \"entryMethod\": \"note\"}}"));
         form.getFields().add(top);
         form.getFields().add(field("top_count", null, ValueType.Number));
 
@@ -142,26 +148,33 @@ class ScanSettingsValidatorTest {
         FormDataElementConf header = scanned("header_code", "main");
         header.setScan(scan("{\"fills\": {\"count\": \"quantity\"}}"));
         form.getFields().add(header);
-        FormDataElementConf top = scanned("top_code", null);
-        top.setScan(scan("{\"fills\": {\"count\": \"expected\"}}"));
-        form.getFields().add(top);
 
         assertThat(problems(form)).containsExactly(
-            "header_code: fills.count names `quantity`, which is in section `transactions`: a fill writes beside the "
-                + "scanned field, in section `main`",
-            "top_code: fills.count names `expected`, which is in section `main`: a fill writes beside the scanned "
-                + "field, at the top of the form");
+            "header_code: fills.count names `quantity`, which is in the rows of `transactions`: a fill writes beside "
+                + "the scanned field, outside any repeated section");
     }
 
+    /** A plain group inside the row is the row's: a fill writes there, into the row the scan fills. */
     @Test
-    void aFillsTargetInASectionNestedInTheRowIsRefused() throws Exception {
+    void aFillsTargetInAPlainGroupInsideTheRowPasses() throws Exception {
         DataTemplateInstanceDto form = form(scan("{\"fills\": {\"count\": \"nested_quantity\"}}"));
         form.getSections().add(section("details", "transactions", false));
         form.getFields().add(field("nested_quantity", "details", ValueType.IntegerZeroOrPositive));
 
+        assertThat(problems(form)).isEmpty();
+    }
+
+    /** Rows inside the row are other rows: a fill cannot pick one, so it is refused. */
+    @Test
+    void aFillsTargetInARepeatNestedInTheRowIsRefused() throws Exception {
+        DataTemplateInstanceDto form = form(scan("{\"fills\": {\"count\": \"box_quantity\"}}"));
+        form.getSections().add(section("details", "transactions", false));
+        form.getSections().add(section("boxes", "details", true));
+        form.getFields().add(field("box_quantity", "boxes", ValueType.Integer));
+
         assertThat(problems(form)).containsExactly(
-            "barcode: fills.count names `nested_quantity`, which is in section `details`: a fill writes beside the "
-                + "scanned field, in section `transactions`");
+            "barcode: fills.count names `box_quantity`, which is in the rows of `boxes`: a fill writes beside the "
+                + "scanned field, in the rows of `transactions`");
     }
 
     @Test

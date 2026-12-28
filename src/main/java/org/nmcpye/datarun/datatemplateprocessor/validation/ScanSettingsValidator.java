@@ -2,6 +2,7 @@ package org.nmcpye.datarun.datatemplateprocessor.validation;
 
 import org.nmcpye.datarun.datatemplateelement.DataTemplateVersionInterface;
 import org.nmcpye.datarun.datatemplateelement.FormDataElementConf;
+import org.nmcpye.datarun.datatemplateelement.FormSectionConf;
 import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
 import org.nmcpye.datarun.datatemplateelement.scannedcode.CheckDigit;
 import org.nmcpye.datarun.datatemplateelement.scannedcode.CodeLevel;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,10 +41,10 @@ import java.util.stream.Collectors;
  *   <li>an empty {@code levelLabels}, one for a level that is none or that the field does not accept, or one
  *       without a text, with a text without a locale, or with an empty text;</li>
  *   <li>an empty {@code gtins}, or a GTIN that is not 14 digits or whose check digit is wrong;</li>
- *   <li>a {@code fills} target that is no field of the form, is not in the scanned field's own section (a fill
- *       writes beside the scanned field: in the row a scan adds when the section repeats, in the record when it does
- *       not), or has the wrong type: {@code count} a number field that can hold a count (not
- *       {@code IntegerNegative}), {@code entryMethod} a Text field.</li>
+ *   <li>a {@code fills} target that is no field of the form, is not in the scanned field's repeat scope (a fill
+ *       writes beside the scanned field: in the row a scan adds when the field repeats, a plain group inside the row
+ *       included, in the record when it does not), or has the wrong type: {@code count} a number field that can
+ *       hold a count (not {@code IntegerNegative}), {@code entryMethod} a Text field.</li>
  * </ul>
  */
 public final class ScanSettingsValidator implements TemplateValidator {
@@ -61,6 +63,11 @@ public final class ScanSettingsValidator implements TemplateValidator {
         Map<String, FormDataElementConf> fieldsByName = fields.stream().filter(Objects::nonNull)
             .filter(f -> f.getName() != null)
             .collect(Collectors.toMap(FormDataElementConf::getName, Function.identity(), (first, second) -> first));
+        Map<String, FormSectionConf> sectionsByName = (template.getSections() == null
+            ? List.<FormSectionConf>of() : template.getSections()).stream().filter(Objects::nonNull)
+            .filter(section -> section.getName() != null)
+            .collect(Collectors.toMap(FormSectionConf::getName, Function.identity(), (first, second) -> first));
+        RepeatScopes scopes = new RepeatScopes(sectionsByName);
 
         List<FormValidationError> errors = new ArrayList<>();
         for (FormDataElementConf field : fields) {
@@ -68,7 +75,7 @@ public final class ScanSettingsValidator implements TemplateValidator {
                 continue;
             }
             List<String> problems = field.getType() == ValueType.ScannedCode
-                ? problems(field, fieldsByName)
+                ? problems(field, fieldsByName, scopes)
                 : List.of("scan settings are for a ScannedCode field; this field is " + field.getType());
             problems.forEach(problem ->
                 errors.add(new FormValidationError(field.getName(), CONTEXT, new ScanSettingsError(problem))));
@@ -76,7 +83,8 @@ public final class ScanSettingsValidator implements TemplateValidator {
         return errors.isEmpty() ? TemplateValidationResult.valid() : TemplateValidationResult.invalid(errors);
     }
 
-    private static List<String> problems(FormDataElementConf field, Map<String, FormDataElementConf> fieldsByName) {
+    private static List<String> problems(FormDataElementConf field, Map<String, FormDataElementConf> fieldsByName,
+                                         RepeatScopes scopes) {
         ScanSettings scan = field.getScan();
         List<String> problems = new ArrayList<>();
         scan.unknownSettings().forEach(key ->
@@ -101,11 +109,12 @@ public final class ScanSettingsValidator implements TemplateValidator {
         if (fills != null) {
             fills.unknownSettings().forEach(key -> problems.add(
                 "fills has no setting `%s`: its settings are %s".formatted(key, ScanFills.SETTINGS)));
+            String scope = scopes.of(field.getParent());
             fillProblem("count", fills.getCount(), COUNT_TYPES::contains, "a number field that can hold a count ("
                 + COUNT_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")) + ")",
-                field.getParent(), fieldsByName).ifPresent(problems::add);
+                scope, scopes, fieldsByName).ifPresent(problems::add);
             fillProblem("entryMethod", fills.getEntryMethod(), type -> type == ValueType.Text, "a Text field",
-                field.getParent(), fieldsByName).ifPresent(problems::add);
+                scope, scopes, fieldsByName).ifPresent(problems::add);
         }
         return problems;
     }
@@ -159,10 +168,11 @@ public final class ScanSettingsValidator implements TemplateValidator {
     }
 
     /**
-     * @param section the scanned field's section, its parent: null for a field at the top of the form
+     * @param scope the scanned field's repeat scope ({@link RepeatScopes#of}): null for a field outside any repeated
+     *              section
      */
     private static Optional<String> fillProblem(String setting, String name, Predicate<ValueType> type,
-                                                String needs, String section,
+                                                String needs, String scope, RepeatScopes scopes,
                                                 Map<String, FormDataElementConf> fieldsByName) {
         if (name == null) {
             return Optional.empty();
@@ -170,15 +180,16 @@ public final class ScanSettingsValidator implements TemplateValidator {
         String where = "fills." + setting;
         if (name.isBlank()) {
             return Optional.of(
-                "%s is empty: name a field of the scanned field's section, or leave it out".formatted(where));
+                "%s is empty: name a field of the scanned field's repeat scope, or leave it out".formatted(where));
         }
         FormDataElementConf target = fieldsByName.get(name);
         if (target == null) {
             return Optional.of("%s names `%s`, which is no field of this form".formatted(where, name));
         }
-        if (!Objects.equals(section, target.getParent())) {
+        String targetScope = scopes.of(target.getParent());
+        if (!Objects.equals(scope, targetScope)) {
             return Optional.of("%s names `%s`, which is %s: a fill writes beside the scanned field, %s"
-                .formatted(where, name, placeOf(target.getParent()), placeOf(section)));
+                .formatted(where, name, placeOf(targetScope), placeOf(scope)));
         }
         if (target.getType() == null || !type.test(target.getType())) {
             return Optional.of("%s names `%s`, whose type is %s: %s needs %s"
@@ -187,7 +198,32 @@ public final class ScanSettingsValidator implements TemplateValidator {
         return Optional.empty();
     }
 
-    private static String placeOf(String section) {
-        return section == null ? "at the top of the form" : "in section `%s`".formatted(section);
+    private static String placeOf(String scope) {
+        return scope == null ? "outside any repeated section" : "in the rows of `%s`".formatted(scope);
+    }
+
+    /**
+     * A field's repeat scope: its nearest repeated section, the field's own section or one it is nested in; none for a
+     * field outside every repeated section. A fill writes into the row the scan fills, or into the record, so its
+     * target must share the scanned field's scope: the same rows, a plain group inside them included, or none.
+     */
+    private record RepeatScopes(Map<String, FormSectionConf> sectionsByName) {
+
+        /** The repeat scope of a field in {@code section}, by the repeated section's name; null for none. */
+        String of(String section) {
+            Set<String> seen = new HashSet<>();
+            String at = section;
+            while (at != null && seen.add(at)) {
+                FormSectionConf conf = sectionsByName.get(at);
+                if (conf == null) {
+                    return null;
+                }
+                if (Boolean.TRUE.equals(conf.getRepeatable())) {
+                    return at;
+                }
+                at = conf.getParent();
+            }
+            return null;
+        }
     }
 }

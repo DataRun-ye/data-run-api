@@ -12,9 +12,10 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * What a scan fills in: {@code scan.fills} on a scanned-code field. Each names a field of the scanned field's repeated
- * section by its {@code name}, as rules name fields. The phone writes them; the server checks at publish that they
- * exist there and have the right type.
+ * What a scan fills in: {@code scan.fills} on a scanned-code field. Each names a field in the scanned field's repeat
+ * scope by its {@code name}, as rules name fields: the same rows, a plain group inside them included, or, for a field
+ * outside every repeat, the record. The phone writes them; the server checks at publish that they exist there and have
+ * the right type.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class ScanFills implements Serializable {

@@ -104,8 +104,8 @@ class ScanSettingsPublishIT {
             "levelLabels.TRADE_ITEM has an empty text for `ar`: give the word, or leave the locale out",
             "gtins holds `06973325391878`, whose check digit is wrong: it should be 7",
             "fills.count names `sc_publish_entry`, whose type is Text: count needs a number field",
-            "fills.entryMethod names `sc_publish_day`, which is in section `main`: a fill writes beside the scanned "
-                + "field, in section `rows`");
+            "fills.entryMethod names `sc_publish_day`, which is outside any repeated section: a fill writes beside "
+                + "the scanned field, in the rows of `rows`");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM data_template_version WHERE template_uid = 'scFormBad01'",
             Map.of(), Integer.class)).isZero();
     }
