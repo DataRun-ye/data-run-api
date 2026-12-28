@@ -26,6 +26,8 @@ public final class NormalizedCode {
     private static final String CSET82 =
         "!\"%&'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
     private static final String CHECK_IT = "scan it again, or check the code typed from its label";
+    /** The digits of the longest AI, as many as a message quotes of an AI number. */
+    private static final int ECHOED_DIGITS = 4;
 
     private final Map<ApplicationIdentifier, String> elements;
 
@@ -78,7 +80,7 @@ public final class NormalizedCode {
             Optional<ApplicationIdentifier> known = ApplicationIdentifier.of(number);
             if (known.isEmpty()) {
                 return Reading.refused(Reason.UNKNOWN_AI, ("it holds (%s), an AI DataRun does not read: if the label "
-                    + "prints it, tell your system administrator").formatted(number));
+                    + "prints it, tell your system administrator").formatted(echoed(number)));
             }
             ApplicationIdentifier ai = known.get();
             if (previous != null && ai.compareTo(previous) <= 0) {
@@ -122,6 +124,14 @@ public final class NormalizedCode {
     /** The product this code names, the GTIN of {@code (01)} or of {@code (02)}; empty for an SSCC alone. */
     public Optional<String> product() {
         return data(ApplicationIdentifier.GTIN).or(() -> data(ApplicationIdentifier.CONTENT));
+    }
+
+    /**
+     * The AI number as a message quotes it: at most {@value #ECHOED_DIGITS} digits, as many as the longest AI has, then
+     * an ellipsis, so a long run of digits sent in brackets is never echoed whole.
+     */
+    static String echoed(String number) {
+        return number.length() <= ECHOED_DIGITS ? number : number.substring(0, ECHOED_DIGITS) + "…";
     }
 
     private static Reading notElementStrings() {

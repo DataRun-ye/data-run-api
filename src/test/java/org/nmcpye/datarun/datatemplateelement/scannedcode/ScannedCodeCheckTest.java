@@ -176,6 +176,9 @@ class ScannedCodeCheckTest {
             + "printed under the barcode: scan it again, or type it as printed");
         assertThat(words("(01)06973325391877(89)123")).isEqualTo("it holds (89), an AI DataRun does not read: if the "
             + "label prints it, tell your system administrator");
+        assertThat(words("(01)06973325391877(" + "9".repeat(500) + ")1")).as("a long number quoted to 4 digits")
+            .isEqualTo("it holds (9999…), an AI DataRun does not read: if the label prints it, tell your system "
+                + "administrator");
         assertThat(words("(01)06973325391877(11)251200(10)YE522545(21)032561AD7")).as("typed as printed")
             .isEqualTo("(10) comes after (11): DataRun keeps a code with its AIs in order, as the app writes it from "
                 + "the scanned-code release on: update the app, then scan or type it again");
