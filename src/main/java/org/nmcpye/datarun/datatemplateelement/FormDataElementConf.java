@@ -7,7 +7,6 @@ import lombok.Setter;
 import org.nmcpye.datarun.common.enumeration.ValueTypeRendering;
 import org.nmcpye.datarun.datatemplateelement.enumeration.ReferenceType;
 import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
-import org.nmcpye.datarun.datatemplateelement.ScannedCodeProperties;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -45,9 +44,6 @@ public class FormDataElementConf extends AbstractElement implements Serializable
     @Deprecated(since = "V7", forRemoval = true)
     private Map<String, String> constraintMessage;
 
-    private Boolean gs1Enabled;
-
-    private ScannedCodeProperties scannedCodeProperties;
     /**
      * resourceType for ReferenceField type
      */

@@ -19,7 +19,7 @@ public abstract class AbstractFormElementHandler<T extends AbstractElement>
         FormElementHandler<FormDataElementConf> handlerChain = new ValidateValueTypeHandler(source);
         handlerChain
             .linkWith(new CopyMainPropertiesHandler(source))
-            .linkWith(new MigrateDeprecatedPropertiesHandler(source));
+            .linkWith(new MigrateDeprecatedPropertiesHandler());
 
         return handlerChain.process(element);
     }

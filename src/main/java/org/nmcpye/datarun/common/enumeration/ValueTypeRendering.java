@@ -17,6 +17,12 @@ public enum ValueTypeRendering {
     LINEAR_SCALE,
     AUTOCOMPLETE,
     QR_CODE,
+    /**
+     * Nothing sets it. Three published versions store it on their scanned-code field (production, 2026-12-28), and
+     * the stored versions are read with Hibernate's default JSON mapper, which refuses an unknown constant, so it
+     * stays.
+     */
     BAR_CODE,
+    /** Nothing sets it; no published version stores it (production, 2026-12-28). */
     GS1_DATAMATRIX
 }

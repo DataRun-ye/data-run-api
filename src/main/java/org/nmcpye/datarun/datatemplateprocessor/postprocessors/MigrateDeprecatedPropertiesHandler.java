@@ -1,24 +1,16 @@
 package org.nmcpye.datarun.datatemplateprocessor.postprocessors;
 
-import org.nmcpye.datarun.common.enumeration.ValueTypeRendering;
 import org.nmcpye.datarun.datatemplateelement.ElementValidationRule;
 import org.nmcpye.datarun.datatemplateelement.FormDataElementConf;
 import org.nmcpye.datarun.datatemplateelement.enumeration.RuleAction;
-import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
-import org.nmcpye.datarun.jpa.dataelement.DataElement;
-
-import java.util.Optional;
 
 /**
+ * Turns a field's legacy error rule into its validation rule, when the field has no constraint of its own.
+ *
  * @author Hamza Assada 18/03/2025 (7amza.it@gmail.com)
  */
 public class MigrateDeprecatedPropertiesHandler
     extends AbstractFormElementHandler<FormDataElementConf> {
-    private final DataElement source;
-
-    public MigrateDeprecatedPropertiesHandler(DataElement source) {
-        this.source = source;
-    }
 
     @Override
     protected FormDataElementConf handle(FormDataElementConf element) {
@@ -30,17 +22,6 @@ public class MigrateDeprecatedPropertiesHandler
                 .setExpression(errorRule.get().getExpression())
                 .setValidationMessage(errorRule.get().getMessage());
             element.setValidationRule(elementValidationRule);
-        }
-
-        if (source.getValueType() == ValueType.ScannedCode) {
-            element
-                .setValueTypeRendering(Optional.ofNullable(element.getValueTypeRendering())
-                    .orElse(ValueTypeRendering.BAR_CODE));
-
-            if (element.getGs1Enabled() == Boolean.TRUE) {
-                element.setValueTypeRendering(Optional.ofNullable(element.getValueTypeRendering())
-                    .orElse(ValueTypeRendering.GS1_DATAMATRIX));
-            }
         }
 
         return element;
