@@ -474,12 +474,15 @@ public class SubmissionUploads {
     /**
      * Refuses a copy that holds a new scanned code its field does not accept (E4130,
      * {@link TemplateVersionContext#scannedCodeRefusal}). Both routes run it on each copy they write, after its
-     * Reference values: a copy saved, held, released or kept aside as a conflict. Only what is new is checked: a code
-     * is checked unless the stored copy of the same submission already holds it at the same field, so a re-send, or an
-     * edit of something else, never refuses a code the server already holds, whatever conflict detection does. A new
-     * submission, a released one included, is checked in full. A copy answered without being written (an unchanged
-     * re-send that detection answers, a copy equal to the current state) is not checked. While the scanned-code check
-     * is switched off, the form version accepts every code ({@link TemplateVersionResolver}), so nothing is refused.
+     * Reference values: a copy saved, held, released or kept aside as a conflict. Only what is new to the stored
+     * submission is checked: a code is checked unless the stored copy of the same submission already holds it at the
+     * same field, so a re-send, or an edit of something else, never refuses a code the stored submission holds,
+     * whatever conflict detection does. A copy kept apart (held, practice, or kept aside as a conflict) is never
+     * compared with: a new submission is checked in full, and so is a held upload re-sent or released, so a code its
+     * field refuses that a held copy holds (as a server before the scanned-code release kept one) is refused when that
+     * copy comes again. A copy answered without being written (an unchanged re-send that detection answers, a copy
+     * equal to the current state or to the open conflict's) is not checked. While the scanned-code check is switched
+     * off, the form version accepts every code ({@link TemplateVersionResolver}), so nothing is refused.
      *
      * @param stored the stored submission, as the submission lock returned it; null for a new one
      */

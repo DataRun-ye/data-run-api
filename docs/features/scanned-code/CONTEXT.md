@@ -127,4 +127,7 @@ Syntax Dictionary release 2026-01-27 that it embeds; DataRun's rules come on top
 An empty value is not checked: whether a field must hold one is the form's rule. Only what is **new** is checked: a
 value is checked unless the stored copy of the same submission already holds it at the same field, in any row. Values
 are compared per field, never by row: a row's `_id` can change between two copies of a submission. A re-send, or an
-edit of something else, never refuses a code the server already holds; a new submission is checked in full.
+edit of something else, never refuses a code the stored submission holds. A copy the server keeps apart (held,
+practice, or kept aside as a conflict) is never compared with: a new submission is checked in full, and so is a held
+upload re-sent or released, so a refused code a held copy holds from before the scanned-code release is refused when
+that copy comes again.

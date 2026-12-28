@@ -37,11 +37,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * Scanned codes through both upload routes ({@link ScannedCodeSeed}'s form), the scanned-code check switched on (off,
  * {@link ScannedCodeCheckOffIT}): a submission whose codes their fields accept is saved; one holding a code its field
- * refuses is answered E4130 for that item alone, naming the field and its row, and nothing of it is stored. Only what is new is checked: a stored submission's codes, raw ones from apps before
- * the scanned-code release included, never refuse a re-send or an edit of something else. Conflict detection is off,
- * as it is by default, so every re-send reaches the check. A field user's upload is checked as an admin's is, and so is
- * every copy the server keeps apart: a practice upload, one held before its campaign's go-live (a refused one is not
- * held), and a held copy an admin releases, checked in full, as a new submission is.
+ * refuses is answered E4130 for that item alone, naming the field and its row, and nothing of it is stored. Only what
+ * is new to the stored submission is checked: its codes, raw ones from apps before the scanned-code release included,
+ * never refuse a re-send or an edit of something else. Conflict detection is off, as it is by default, so every
+ * re-send reaches the check. A field user's upload is checked as an admin's is, and so is every copy the server keeps
+ * apart: a practice upload, one held before its campaign's go-live (a refused one is not held), and a held upload
+ * re-sent or released, checked in full, as a new submission is, since a held copy is never compared with.
  */
 @IntegrationTest
 @AutoConfigureMockMvc
@@ -127,7 +128,7 @@ class ScannedCodeUploadIT {
 
     /**
      * A record stored with raw codes, re-sent unchanged on either route, with detection off and without row ids (so the
-     * versioned route mints new ones): it is saved as before, never refused for the codes the server already holds.
+     * versioned route mints new ones): it is saved as before, never refused for the codes the stored record holds.
      */
     @Test
     void aStoredRecordReSentUnchangedIsNotRefusedForTheCodesItHolds() throws Exception {
@@ -251,6 +252,32 @@ class ScannedCodeUploadIT {
                 assertThat((String) row.get("last_release_error")).startsWith("E4130");
             });
             assertThat(seed.stored("scUpRel0002")).isOne();
+        } finally {
+            noGoLive();
+        }
+    }
+
+    /**
+     * A held upload re-sent is checked in full, as a new submission is: the held copy is never compared with, so a code
+     * its field refuses that the held copy holds (as a server before the scanned-code release kept one) is refused,
+     * and the held copy stays as it was.
+     */
+    @Test
+    void aHeldUploadReSentIsCheckedInFull() throws Exception {
+        try {
+            goLiveRules.put(ACTIVITY, null, null, FAR_FUTURE, null, "sc-test");
+            JsonNode held = uploadAs(FIELD_USER, VERSIONED, fieldItem("scUpReHld01", SSCC, NET));
+            assertThat(held.get("created").toString()).isEqualTo("[\"scUpReHld01\"]");
+            seed.heldValueReplaced("scUpReHld01", "{formData,main,rows,0,sc_upload_code}", NET, RAW_NET);
+
+            JsonNode again = uploadAs(FIELD_USER, VERSIONED, fieldItem("scUpReHld01", SSCC, RAW_NET));
+
+            assertThat(again.at("/failed/scUpReHld01").asText()).as(again.toString()).startsWith("E4130: The code in "
+                + "`sc_upload_code` (row 1 of `rows`) is not accepted: it is the code as the camera read it");
+            assertThat(seed.held("scUpReHld01")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("reason", "BEFORE_GO_LIVE").containsEntry("state", "HELD"));
+            assertThat(seed.heldValue("scUpReHld01", "{formData,main,rows,0,sc_upload_code}")).isEqualTo(RAW_NET);
+            assertThat(seed.stored("scUpReHld01")).isZero();
         } finally {
             noGoLive();
         }

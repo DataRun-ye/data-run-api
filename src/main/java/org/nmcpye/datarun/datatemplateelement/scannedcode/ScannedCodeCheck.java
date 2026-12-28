@@ -26,7 +26,8 @@ import java.util.Set;
  * <p>Only what is new is checked: a value is not checked when the stored copy of the same submission already holds it
  * at the same field, in any row. Values are compared per field, never by row: rows are matched by nothing, since a
  * row's {@code _id} may change between two copies of a submission. So a re-send, or an edit of something else, never
- * refuses a code the server already holds; a new code, or a code changed, is checked wherever it is.</p>
+ * refuses a code the stored copy holds; a new code, or a code changed, is checked wherever it is. Without a stored
+ * copy every value is checked, whatever copy the server keeps apart (see {@code SubmissionUploads}).</p>
  */
 public final class ScannedCodeCheck {
 

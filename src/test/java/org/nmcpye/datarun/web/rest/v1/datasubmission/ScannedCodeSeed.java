@@ -242,6 +242,12 @@ final class ScannedCodeSeed {
         assertThat(changed).as("the held copy of %s holds %s at %s", uid, from, path).isEqualTo(1);
     }
 
+    /** The held upload's payload value at {@code path}, a Postgres text-array path. */
+    String heldValue(String uid, String path) {
+        return jdbc.queryForObject("SELECT payload #>> CAST(:path AS text[]) FROM held_submission WHERE uid = :uid",
+            Map.of("uid", uid, "path", path), String.class);
+    }
+
     /** The held upload's reason, state and last release error, or empty when nothing is held under the uid. */
     List<Map<String, Object>> held(String uid) {
         return jdbc.queryForList("SELECT reason, state, last_release_error FROM held_submission WHERE uid = :uid",

@@ -506,9 +506,12 @@ held, released or kept aside as a conflict. Only what is new is checked: a
 value is checked unless the stored copy of the same submission already holds
 it at the same field, in any row. Values are compared per field, never by row
 id, since row ids change between copies of a submission. So a re-send, or an
-edit of something else, never refuses a code the server already holds,
-whether conflict detection is on or off; a new submission, a released one
-included, is checked in full. A reader's raw output (`]C1`, `]d2`, a GS
+edit of something else, never refuses a code the stored submission holds,
+whether conflict detection is on or off. A copy kept apart (held, practice, or
+kept aside as a conflict) is never compared with: a new submission is checked
+in full, and so is a held upload re-sent or released, so a refused code that a
+held copy holds from before the release is refused when that copy comes
+again. A reader's raw output (`]C1`, `]d2`, a GS
 character), which apps before the scanned-code release store, is refused when
 new. Measured in production on 2026-12-28: every code stored so far is raw, 4
 in 3 submissions of form `oHpNiSgUOT4` and 6 in 3 of its held uploads (2
