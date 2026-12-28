@@ -169,33 +169,45 @@ class ScannedCodeCheckTest {
             .as("a new submission is checked in full").contains("`barcode` (row 1 of `transactions`)");
     }
 
-    /** What the person reads for each problem of syntax and association: what is wrong, then what to do. */
+    /**
+     * What the person reads for each problem of syntax and association, as GS1's engine finds it: what is wrong, then
+     * what to do.
+     */
     @Test
     void eachProblemSaysWhatIsWrongAndWhatToDo() {
         assertThat(words("0106973325391877")).isEqualTo("it is not written as element strings, (AI) and data, as "
             + "printed under the barcode: scan it again, or type it as printed");
-        assertThat(words("(01)06973325391877(89)123")).isEqualTo("it holds (89), an AI DataRun does not read: if the "
-            + "label prints it, tell your system administrator");
+        assertThat(words("(01)06973325391877(89)123")).isEqualTo("it holds (89), an AI that GS1's dictionary does "
+            + "not hold: if the label prints it, tell your system administrator");
         assertThat(words("(01)06973325391877(" + "9".repeat(500) + ")1")).as("a long number quoted to 4 digits")
-            .isEqualTo("it holds (9999…), an AI DataRun does not read: if the label prints it, tell your system "
-                + "administrator");
+            .isEqualTo("it holds (9999…), an AI that GS1's dictionary does not hold: if the label prints it, tell "
+                + "your system administrator");
         assertThat(words("(01)06973325391877(11)251200(10)YE522545(21)032561AD7")).as("typed as printed")
             .isEqualTo("(10) comes after (11): DataRun keeps a code with its AIs in order, as the app writes it from "
                 + "the scanned-code release on: update the app, then scan or type it again");
         assertThat(words("(01)06973325391877(21)A(21)B")).isEqualTo("it holds (21) twice: " + CHECK_IT);
-        assertThat(words("(01)0697332539187(21)A")).isEqualTo("(01) must have 14 digits: " + CHECK_IT);
-        assertThat(words("(01)06973325391877(21)")).isEqualTo("(21) must have 1 to 20 characters: " + CHECK_IT);
+        assertThat(words("(01)0697332539187(21)A")).isEqualTo("(01) is too short: " + CHECK_IT);
+        assertThat(words("(01)06973325391877(21)")).isEqualTo("(21) is empty: " + CHECK_IT);
+        assertThat(words("(01)06973325391877(21)" + "A".repeat(95))).isEqualTo("(21) is too long: " + CHECK_IT);
+        assertThat(words("(01)06973325391877(21)" + "A".repeat(9000))).as("longer than any label")
+            .isEqualTo("the code is too long for one label: " + CHECK_IT);
         assertThat(words("(01)0697332539187X(21)A")).isEqualTo("(01) may hold digits only: " + CHECK_IT);
         assertThat(words("(01)06973325391877(10)YE 522545(21)A"))
-            .isEqualTo("(10) holds a character no GS1 code holds: " + CHECK_IT);
+            .isEqualTo("(10) holds a character it may not hold: " + CHECK_IT);
+        assertThat(words("(01)06973325391877(10)Y\u00e9(21)A")).as("a character outside ASCII")
+            .isEqualTo("(10) holds a character it may not hold: " + CHECK_IT);
         assertThat(words("(01)06973325391877(11)251300(21)A"))
-            .isEqualTo("(11) is not a date written YYMMDD: " + CHECK_IT);
+            .isEqualTo("(11) is not a valid date or time: " + CHECK_IT);
+        assertThat(words("(01)06973325391877(21)A(7003)2512312460")).as("hour 24")
+            .isEqualTo("(7003) is not a valid date or time: " + CHECK_IT);
+        assertThat(words("(01)06973325391877(21)A(422)000")).as("no country")
+            .isEqualTo("(422) holds a value it may not hold: " + CHECK_IT);
         assertThat(words("(01)06973325391877(21)A(37)50")).isEqualTo("(01) and (37) cannot come in one code: scan "
             + "one label at a time");
-        assertThat(words("(02)06973325391877(10)YE522545(11)251200(37)50")).isEqualTo("(37) comes only with (00) "
-            + "and (02): scan the whole label, or type all of it");
-        assertThat(words("(00)069733253918768274(10)YE522545")).isEqualTo("(10) comes only with (01) or (02): scan "
-            + "the whole label, or type all of it");
+        assertThat(words("(02)06973325391877(10)YE522545(11)251200(37)50")).isEqualTo("(37) comes only with (00): "
+            + "scan the whole label, or type all of it");
+        assertThat(words("(00)069733253918768274(10)YE522545")).isEqualTo("(10) comes only with (01) or (02) or (03) "
+            + "or (8006) or (8026): scan the whole label, or type all of it");
         assertThat(words("(01)06973325391877(10)YE522545")).isEqualTo("it names no single thing: a code here needs "
             + "an SSCC (00), or a GTIN (01) with a serial (21)");
     }

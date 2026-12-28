@@ -18,7 +18,7 @@ public record CodeProblem(Reason reason, String message) {
         RAW_SCAN,
         /** The value is not element strings in brackets, {@code (AI)data}. */
         NOT_ELEMENT_STRINGS,
-        /** An AI that no table here holds. */
+        /** An AI that GS1's Syntax Dictionary, as the engine embeds it, does not hold. */
         UNKNOWN_AI,
         /** An AI comes after a higher one: the value is not normalized. */
         NOT_SORTED,
@@ -28,10 +28,12 @@ public record CodeProblem(Reason reason, String message) {
         BAD_LENGTH,
         /** An AI's data holds a character its format does not allow. */
         BAD_CHARACTER,
-        /** The check digit of {@code (00)}, {@code (01)} or {@code (02)} is wrong. */
+        /** An AI's check digit or check characters are wrong, such as the last digit of a GTIN or an SSCC. */
         CHECK_DIGIT,
-        /** A date AI's data is not a date, YYMMDD with day 00 allowed. */
+        /** An AI's date or time is not one, such as month 13; a date YYMMDD may have day 00. */
         BAD_DATE,
+        /** An AI's data breaks another rule of GS1's dictionary for it, such as a country code that is none. */
+        BAD_VALUE,
         /** Two AIs that may not come together, such as {@code (01)} and {@code (37)}. */
         EXCLUDED_AI,
         /** An AI without the AIs it needs, such as {@code (37)} without {@code (00)} and {@code (02)}. */

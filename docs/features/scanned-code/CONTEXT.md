@@ -102,19 +102,24 @@ does not check it: a record whose counted quantities fall short of it, or exceed
 ## Checks on upload
 
 > **Origin:** the coordinating agent's brief, 2026-12-28; the order and the problem names are engineering's.
+> Reading with GS1's engine on the server, and `BAD_VALUE`, came from the review's finding 2, 2026-12-29.
 
 An upload refuses an item that holds a code its field does not accept (E4130). It names the first **problem** it finds
 (`CodeProblem`), in GS1's order: syntax and check digits, then associations, then the field's settings. Problem names
-are stable: the shared [test vectors](test-vectors.json) give them, for the server's tests and the app's.
+are stable: the shared [test vectors](test-vectors.json) give them, for the server's tests and the app's. GS1's
+Barcode Syntax Engine, release 1.4.1, judges the syntax and the associations on both sides, with every AI of the GS1
+Syntax Dictionary release 2026-01-27 that it embeds; DataRun's rules come on top.
 
 1. The value: `NOT_TEXT`; `RAW_SCAN`, a symbology identifier or a GS character, what a camera returns;
    `NOT_ELEMENT_STRINGS`.
-2. Each element string in turn: `UNKNOWN_AI` (DataRun reads 00, 01, 02, 10, 11, 13, 15, 16, 17, 21, 30 and 37);
-   `NOT_SORTED`; `REPEATED_AI`; `BAD_LENGTH`; `BAD_CHARACTER`; `CHECK_DIGIT` (00, 01, 02); `BAD_DATE` (YYMMDD, day
-   `00` allowed).
-3. The associations, as the GS1 Syntax Dictionary gives them: `EXCLUDED_AI`, `(01)` with `(02)` or `(37)`; then
-   `REQUIRED_AI`: `(02)` needs `(37)`, `(37)` needs `(00)` and `(02)`, `(21)` needs `(01)`, and `(10)`, the dates and
-   `(30)` need `(01)` or `(02)`.
+2. Each element string in turn, the engine reading it alone: `UNKNOWN_AI`, an AI the dictionary does not hold; then
+   DataRun's order, `NOT_SORTED` and `REPEATED_AI`; then its data: `BAD_LENGTH` (also no data, or more than 90
+   characters, which no AI holds); `BAD_CHARACTER`; `CHECK_DIGIT` (check digits and check characters); `BAD_DATE` (a
+   date or a time, YYMMDD with day `00` allowed); `BAD_VALUE`, any other rule the dictionary sets for the AI's data,
+   such as a country code that is none.
+3. The associations, as the dictionary gives them: `EXCLUDED_AI`, such as `(01)` with `(02)` or `(37)`; then
+   `REQUIRED_AI`, such as `(37)` without `(00)` and `(02)`, or `(21)` without `(01)`. A code longer than one label
+   holds (8191 characters, or more than 64 AIs) is `BAD_LENGTH`.
 4. The field: `NO_INSTANCE`, a code that names no single thing; `LEVEL_NOT_ACCEPTED`; `PRODUCT_NOT_ACCEPTED`.
 
 An empty value is not checked: whether a field must hold one is the form's rule. Only what is **new** is checked: a

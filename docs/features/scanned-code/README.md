@@ -1,7 +1,8 @@
 # Scanned code
 
 Status: designed 2026-12-28; the server part is built: the field's settings, checked at publish, and the check of
-codes on upload (E4130). The app part and the duplicate list are not. The owner accepted the design's direction the
+codes on upload (E4130), with GS1's Syntax Engine through its JNI binding ([spec, the server's
+engine](spec.md#the-servers-engine)). The app part and the duplicate list are not. The owner accepted the design's direction the
 same day ([spec.md](spec.md), status line). Built in V1 for the ITN 2026 campaign: the app's scan field, its settings
 on the server, and the receipt form that uses it.
 
@@ -21,10 +22,10 @@ stores whatever the camera returns ([what it does today](research/2026-12-28-cur
 | [research/2026-12-28-gs1-engine-ffi-spike.md](research/2026-12-28-gs1-engine-ffi-spike.md) | Feasibility of GS1's engine in the app, with verbatim results on the real labels. |
 | [research/2026-12-28-current-state.md](research/2026-12-28-current-state.md) | What the app, the server and the forms do today, measured. |
 
-Every vector was run through GS1's Syntax Engine 1.4.1 (`ec595ff`, the spike's) as an AI element string on
-2026-12-28. It accepted each valid vector and each refused only for a DataRun rule: `NOT_SORTED`, an AI repeated with
-the same value, `NO_INSTANCE` and the field's settings. It refused every other vector. Where its reason differs, it
-says "Failed to parse AI data" for `RAW_SCAN` and `NOT_ELEMENT_STRINGS`.
+The server's vectors test runs GS1's Syntax Engine 1.4.1 alone on every vector, besides the server's check: it accepts
+each valid vector and each refused only for a DataRun rule (`NOT_SORTED`, an AI repeated with the same value,
+`NO_INSTANCE`, the field's settings), and refuses every other for the vector's reason, but empty data at the end, which
+it cannot parse at all ("Failed to parse AI data"). A raw scan is never given to it as element strings.
 
 Research is evidence, not authority. There are no ADRs yet: the parser choice rests on the spike, and becomes an ADR
 once the engine runs on a device.

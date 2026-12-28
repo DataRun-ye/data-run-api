@@ -1,0 +1,81 @@
+package org.nmcpye.datarun.datatemplateelement.scannedcode;
+
+import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.datatemplateelement.scannedcode.CodeProblem.Reason;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The engine as the server uses it: what it is given, what it answers, and how its messages read as problems. The
+ * native library is the one {@code process-classes} compiled, found through {@code java.library.path}.
+ */
+class Gs1SyntaxEngineTest {
+
+    @Test
+    void itReadsKnownCodesAsGs1Does() {
+        assertThat(Gs1SyntaxEngine.selfCheckFault()).isEmpty();
+    }
+
+    @Test
+    void itReadsElementStringsInTheInputsOrder() {
+        try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {
+            assertThat(engine.readBracketed("(01)06973325391877(21)A1(10)B\\(1", false)).isEqualTo(
+                new Gs1SyntaxEngine.Elements(List.of(new Gs1SyntaxEngine.Element("01", "06973325391877"),
+                    new Gs1SyntaxEngine.Element("21", "A1"), new Gs1SyntaxEngine.Element("10", "B(1"))));
+        }
+    }
+
+    /** What the engine would misread becomes a character no GS1 data holds, refused where it stands. */
+    @Test
+    void controlCharactersTheCompositeSeparatorAndNonAsciiBecomeACharacterNoCodeHolds() {
+        assertThat(Gs1SyntaxEngine.forEngine("A\u0000B|C\u00e9D\u0645E~\u007f")).isEqualTo("A#B#C#D#E~#");
+        try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {
+            assertThat(engine.readBracketed("(10)A|B", false)).isEqualTo(new Gs1SyntaxEngine.Refusal(
+                "AI (10): A non-CSET 82 character was found where a CSET 82 character is expected."));
+        }
+    }
+
+    @Test
+    void itIsNeverGivenMoreThanItReads() {
+        try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {
+            assertThat(engine.readBracketed("(10)" + "A".repeat(Gs1SyntaxEngine.MAX_INPUT), false))
+                .isEqualTo(new Gs1SyntaxEngine.Refusal("Maximum data length is 8191 characters"));
+        }
+    }
+
+    @Test
+    void aClosedEngineIsNeverCalled() {
+        Gs1SyntaxEngine engine = Gs1SyntaxEngine.open();
+        engine.close();
+        engine.close();
+
+        assertThatThrownBy(() -> engine.readBracketed("(00)069733253918768274", true))
+            .isInstanceOf(IllegalStateException.class);
+    }
+
+    /** Messages no vector meets, as the engine's tr_EN.h and its linters give them. */
+    @Test
+    void eachMessageNamesItsProblem() {
+        Map<String, Reason> messages = Map.ofEntries(
+            Map.entry("Too many AIs", Reason.BAD_LENGTH),
+            Map.entry("No known AI is a prefix of: 9999...", Reason.UNKNOWN_AI),
+            Map.entry("Multiple instances of AI (21) have different values", Reason.REPEATED_AI),
+            Map.entry("Serial component must be present for AI (8003) when used with AI (8030)", Reason.REQUIRED_AI),
+            Map.entry("AI (8007): The IBAN is invalid since the check characters are incorrect.", Reason.CHECK_DIGIT),
+            Map.entry("AI (8013): The alphanumeric check-character pair are incorrect.", Reason.CHECK_DIGIT),
+            Map.entry("AI (401): The GS1 Company Prefix is invalid.", Reason.BAD_CHARACTER),
+            Map.entry("AI (8008): The time contains an illegal minute.", Reason.BAD_DATE),
+            Map.entry("AI (4307): A valid ISO 3166 two-character country code is required.", Reason.BAD_VALUE),
+            Map.entry("AI (7006): The date is too short.", Reason.BAD_LENGTH),
+            Map.entry("AI (01) data has incorrect length", Reason.BAD_LENGTH),
+            Map.entry("Failed to parse AI data", Reason.NOT_ELEMENT_STRINGS),
+            Map.entry("Something no release says", Reason.NOT_ELEMENT_STRINGS));
+
+        messages.forEach((message, reason) -> assertThat(
+            EngineRefusals.problemOf(new Gs1SyntaxEngine.Refusal(message)).reason()).as(message).isEqualTo(reason));
+    }
+}

@@ -46,7 +46,7 @@ the record? It was asked from practice first, and only then compared with today'
 | D4 | Record scanned or typed | not recorded (DIGIT); recorded | Recorded, in a read-only field: typed codes are where reuse hides (Nigeria). |
 | D5 | Duplicate scope | the record; the phone; the activity | The activity, per movement kind (a net received may later be returned). The phone blocks within the record and against its own records. Across phones, a server-side check lists duplicates for the operations room; the upload is never refused for it, since a refusal strands field work and V1 has no supervisor tool ([tracker item 32](https://github.com/DataRun-ye/datarun-work/issues/32), private). |
 | D6 | What a field accepts | a free regex (DIGIT); an AI list (today); levels and products | Levels (bale, net) and an optional product list (GTINs), typed and checked when the form is published, sent to phones. Unknown AIs are refused with a reason. These replace the server's `ScannedCodeProperties`, `gs1Enabled` and the `BAR_CODE`/`GS1_DATAMATRIX` rendering, which no app reads [M]; `GS1_DATAMATRIX` is gone, and `BAR_CODE` stays readable, since three stored versions hold it [M]. |
-| D7 | Parser | GS1 Syntax Engine through FFI; a Dart validator driven by GS1's dictionary; patch `gs1_barcode_parser` | The GS1 Syntax Engine (Apache-2.0): feasible by the spike (Linux run; Android arm64 and armv7 built, not yet run on a device; a Dart build hook compiles it). The Dart validator is the fallback (600-900 lines for these labels' subset). The patch is out: no check digits, no associations, the day-00 error [M]. |
+| D7 | Parser | GS1 Syntax Engine through FFI; a Dart validator driven by GS1's dictionary; patch `gs1_barcode_parser` | The GS1 Syntax Engine (Apache-2.0): feasible by the spike (Linux run; Android arm64 and armv7 built, not yet run on a device; a Dart build hook compiles it). The Dart validator is the fallback (600-900 lines for these labels' subset). The patch is out: no check digits, no associations, the day-00 error [M]. **Server:** the same engine, release 1.4.1, through its own JNI binding, so both sides accept exactly the same element strings; DataRun's rules (normalized, one thing, levels, `gtins`) stay in Java on top. See [the server's engine](#the-servers-engine). |
 | D8 | Camera | defaults (today); configured | Formats limited to what the field accepts (Code 128, DataMatrix); 1920×1080 analysis set explicitly; every code of a frame considered; no window a long code cannot fit inside; continuous scanning; torch. Settled by a bench on real labels and low-end phones. |
 | D9 | Tracing to households | not now; a serial per net at hand-out | Not now (Nigeria: 74% of nets scanned, small hem labels, low light). V1 keeps the SSCC and batch at team receipt, and serials for loose nets. |
 
@@ -59,6 +59,34 @@ the record? It was asked from practice first, and only then compared with today'
 - The engine keeps day `00` as text; showing it ("Dec 2025") and comparing dates are the app's job.
 - A GS1-128 scan that lost a separator can merge `(10)` and `(21)` into one long lot. No parser catches it; the
   accepted levels do for nets (a net without `(21)` is refused).
+
+## The server's engine
+
+Decided 2026-12-29 after measuring (step 0 of the review's finding 2); the fallback, a Java validator driven by GS1's
+dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0.14) and in the production base image
+(`eclipse-temurin:17-jre-focal`, Ubuntu 20.04, glibc 2.31, Java 17.0.15, uid 1000):
+
+- **Binding:** the tag's `src/java` holds the JNI binding (`GS1Encoder`, 26 native methods, `AutoCloseable`, no
+  finalizer) and its 19 tests; no Maven artifact exists, so it is vendored with the engine
+  ([third_party/gs1-syntax-engine](../../../third_party/gs1-syntax-engine/README.md)), as the app vendors its copy.
+- **Build:** one `cc` run over 47 C files, about 1.5 s and 52 MB, in `process-classes`, only when a source changed:
+  a 281 KB stripped library, libc only, GLIBC_2.14 at most. The image carries it in `/app/native`. The host needs `cc`
+  and the JDK's JNI headers.
+- **Runs:** the upstream binding's 19 tests pass against the release build (`-DNDEBUG`). The laptop's library loads in
+  the production image and reads the probe codes the same.
+- **Speed:** a new engine per read about 9-15 µs, one reused about 1.2-1.5 µs: an engine per value costs nothing next
+  to an upload.
+- **Fault risk:** a native fault stops the whole server, and with `restart: always` a poisoned upload sent again could
+  stop it again. The upstream AI-data fuzzer ran 120 s with ASan and UBSan, asserts on, over 16.9 million inputs:
+  no fault. The wrapper (`Gs1SyntaxEngine`) keeps to what the native code needs: printable ASCII only (control
+  characters, `|` and anything outside ASCII become `#`, which no GS1 data holds), never more than its 8191
+  characters, no element's data over 90 characters, never null, one engine per value on one thread, closed after,
+  never called once closed. The server does not start when the library fails to load or misreads three known codes
+  (`Gs1SyntaxEngineStartupCheck`), so a broken image fails its deploy instead of its uploads.
+
+The engine's messages are English and carry no code; `EngineRefusals` reads the problem from the message of the
+vendored release, and the vectors test runs the engine alone on every vector. A linter rule outside the usual
+problems (a country code that is none, for example) is `BAD_VALUE`.
 
 ## Settings on the field
 

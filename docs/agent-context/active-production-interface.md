@@ -484,10 +484,10 @@ a `ScannedCode` value its field does not accept is refused for that item
 alone with E4130, "The code in <field> (row <n> of <section>) is not
 accepted: <what is wrong and what to do>", and nothing of it is stored. A
 value must be a normalized code, its element strings in brackets sorted by AI
-(`(01)06973325391877(10)YE522545(11)251200(21)032561AD7`), checked as GS1
-checks it (`NormalizedCode`: the AIs 00, 01, 02, 10, 11, 13, 15, 16, 17, 21,
-30 and 37 only; their lengths, characters, check digits and dates; the GS1
-Syntax Dictionary's exclusions and requisites), that names one thing (an
+(`(01)06973325391877(10)YE522545(11)251200(21)032561AD7`), checked by GS1's
+Barcode Syntax Engine 1.4.1, the app's, through its JNI binding
+(`NormalizedCode`, `Gs1SyntaxEngine`: every AI of the GS1 Syntax Dictionary
+2026-01-27, its data's rules, the exclusions and requisites), that names one thing (an
 SSCC, or a GTIN with a serial) of a level and a product the field's `scan`
 accepts (`ScannedCodeCheck`). An empty or null value is not checked. The
 check runs after the Reference values, on every copy an upload writes: saved,

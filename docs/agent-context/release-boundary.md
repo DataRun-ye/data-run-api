@@ -44,7 +44,9 @@ Status: ACTIVE
   a C compiler (`cc`) and the JDK's JNI headers; the library is built for the
   host's architecture (amd64) and needs glibc 2.14 or later (the base image
   has 2.31). The image carries it, with the engine's licence, in `/app/native`,
-  and the entrypoint passes `-Djava.library.path=/app/native`.
+  and the entrypoint passes `-Djava.library.path=/app/native`. The server
+  fails to start when the library does not load or reads a known code wrongly
+  (`Gs1SyntaxEngineStartupCheck`).
 
 ## Gate
 
