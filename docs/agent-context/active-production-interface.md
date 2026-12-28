@@ -247,6 +247,17 @@ canonical projection generation exactly once. The stored template
 version remains the product/form-runtime contract; generated element metadata
 supports extraction and is not a second template authority.
 
+A `ScannedCode` field may carry `scan`, its settings (`accepts`, `gtins`,
+`fills`; their meaning is the [scanned-code glossary](../features/scanned-code/CONTEXT.md#settings-on-the-field)).
+Publishing checks them on the processed fields, whose types and names are their
+data elements' (`ScanSettingsValidator`, run by
+`FormTemplateProcessor.processMetadata`), and refuses the version with `E1111`,
+400, naming each field and problem; nothing is stored. Phones receive `scan`
+with the field from `formTemplateVersions`; apps before the scanned-code release
+ignore it. The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are
+no longer read or served, and publishing sets no rendering: three stored
+versions keep `valueTypeRendering: BAR_CODE`, which stays readable.
+
 `canonical_element` is the projection metadata consumed by the active ETL and
 pivot/export path, including nested-repeat ancestry and option-set identity.
 The duplicate `template_element` writer, JPA entity ownership, and cache were

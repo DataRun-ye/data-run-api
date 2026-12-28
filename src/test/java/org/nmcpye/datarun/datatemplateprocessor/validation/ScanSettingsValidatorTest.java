@@ -1,0 +1,216 @@
+package org.nmcpye.datarun.datatemplateprocessor.validation;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.nmcpye.datarun.datatemplateelement.FormDataElementConf;
+import org.nmcpye.datarun.datatemplateelement.FormSectionConf;
+import org.nmcpye.datarun.datatemplateelement.enumeration.ValueType;
+import org.nmcpye.datarun.datatemplateelement.scannedcode.ScanSettings;
+import org.nmcpye.datarun.datatemplateprocessor.validation.validators.FormValidationError;
+import org.nmcpye.datarun.datatemplateprocessor.validation.validators.ScanSettingsError;
+import org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateValidationResult;
+import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The publish check of scan settings, on a processed version shaped as the ITN receipt form: a header, and a repeated
+ * section {@code transactions} holding the scanned field, a quantity and the entry method. Names are invented.
+ */
+class ScanSettingsValidatorTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private final ScanSettingsValidator validator = new ScanSettingsValidator();
+
+    @Test
+    void settingsThatNameTheRowsFieldsAndRealGtinsPass() throws Exception {
+        TemplateValidationResult result = validator.validate(form(scan("""
+            {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"], "gtins": ["06973325391877"],
+             "fills": {"count": "quantity", "entryMethod": "entry_method"}}""")));
+
+        assertThat(result.isValid()).as(result.toString()).isTrue();
+    }
+
+    @Test
+    void emptyOrAbsentSettingsPass() throws Exception {
+        assertThat(validator.validate(form(scan("{}"))).isValid()).isTrue();
+        assertThat(validator.validate(form(scan("{\"accepts\": []}"))).isValid()).isTrue();
+        assertThat(validator.validate(form(null)).isValid()).isTrue();
+    }
+
+    @Test
+    void settingsOnAnotherTypeOfFieldAreRefused() throws Exception {
+        DataTemplateInstanceDto form = form(null);
+        field(form, "quantity").setScan(scan("{}"));
+
+        assertThat(problems(form)).containsExactly(
+            "quantity: scan settings are for a ScannedCode field; this field is Integer");
+    }
+
+    @Test
+    void anUnknownLevelIsRefusedByName() throws Exception {
+        assertThat(problems(form(scan("{\"accepts\": [\"TRADE_ITEM\", \"BALE\"]}")))).containsExactly(
+            "barcode: accepts holds `BALE`, which is no level: the levels are LOGISTIC_UNIT and TRADE_ITEM");
+    }
+
+    @Test
+    void aMalformedGtinOrAWrongCheckDigitIsRefused() throws Exception {
+        assertThat(problems(form(scan("{\"gtins\": [\"76402178\", \"0697332539187X\", \"06973325391878\"]}"))))
+            .containsExactly(
+                "barcode: gtins holds `76402178`, which is not a GTIN: a GTIN here has 14 digits",
+                "barcode: gtins holds `0697332539187X`, which is not a GTIN: a GTIN here has 14 digits",
+                "barcode: gtins holds `06973325391878`, whose check digit is wrong: it should be 7");
+        assertThat(problems(form(scan("{\"gtins\": []}")))).containsExactly(
+            "barcode: gtins is empty: leave it out to accept any product");
+    }
+
+    @Test
+    void aKeyTheSettingsDoNotHaveIsRefusedByName() throws Exception {
+        assertThat(problems(form(scan("{\"gtin\": [\"06973325391877\"], \"fills\": {\"quantity\": \"quantity\"}}"))))
+            .containsExactly(
+                "barcode: scan has no setting `gtin`: its settings are accepts, gtins and fills",
+                "barcode: fills has no setting `quantity`: its settings are count and entryMethod");
+    }
+
+    @Test
+    void aFillsTargetThatIsNoFieldIsRefused() throws Exception {
+        assertThat(problems(form(scan("{\"fills\": {\"count\": \"qty\", \"entryMethod\": \"\"}}")))).containsExactly(
+            "barcode: fills.count names `qty`, which is no field of this form",
+            "barcode: fills.entryMethod is empty: name a field of the scanned field's section, or leave it out");
+    }
+
+    @Test
+    void aFillsTargetOutsideTheScannedFieldsSectionIsRefused() throws Exception {
+        assertThat(problems(form(scan("{\"fills\": {\"count\": \"expected\", \"entryMethod\": \"note\"}}"))))
+            .containsExactly(
+                "barcode: fills.count names `expected`, which is in section `main`: a fill writes beside the scanned "
+                    + "field, in section `transactions`",
+                "barcode: fills.entryMethod names `note`, which is in section `main`: a fill writes beside the "
+                    + "scanned field, in section `transactions`");
+    }
+
+    @Test
+    void aScannedFieldOutsideAnyRepeatTakesSettingsThatFillItsOwnSection() throws Exception {
+        DataTemplateInstanceDto form = form(null);
+        FormDataElementConf header = scanned("header_code", "main");
+        header.setScan(scan("""
+            {"accepts": ["LOGISTIC_UNIT"], "fills": {"count": "expected", "entryMethod": "note"}}"""));
+        form.getFields().add(header);
+        FormDataElementConf top = scanned("top_code", null);
+        top.setScan(scan("{\"fills\": {\"count\": \"top_count\"}}"));
+        form.getFields().add(top);
+        form.getFields().add(field("top_count", null, ValueType.Number));
+
+        assertThat(validator.validate(form).isValid()).as(validator.validate(form).toString()).isTrue();
+    }
+
+    @Test
+    void aFillsTargetInARepeatIsRefusedForAScannedFieldOutsideIt() throws Exception {
+        DataTemplateInstanceDto form = form(null);
+        FormDataElementConf header = scanned("header_code", "main");
+        header.setScan(scan("{\"fills\": {\"count\": \"quantity\"}}"));
+        form.getFields().add(header);
+        FormDataElementConf top = scanned("top_code", null);
+        top.setScan(scan("{\"fills\": {\"count\": \"expected\"}}"));
+        form.getFields().add(top);
+
+        assertThat(problems(form)).containsExactly(
+            "header_code: fills.count names `quantity`, which is in section `transactions`: a fill writes beside the "
+                + "scanned field, in section `main`",
+            "top_code: fills.count names `expected`, which is in section `main`: a fill writes beside the scanned "
+                + "field, at the top of the form");
+    }
+
+    @Test
+    void aFillsTargetInASectionNestedInTheRowIsRefused() throws Exception {
+        DataTemplateInstanceDto form = form(scan("{\"fills\": {\"count\": \"nested_quantity\"}}"));
+        form.getSections().add(section("details", "transactions", false));
+        form.getFields().add(field("nested_quantity", "details", ValueType.IntegerZeroOrPositive));
+
+        assertThat(problems(form)).containsExactly(
+            "barcode: fills.count names `nested_quantity`, which is in section `details`: a fill writes beside the "
+                + "scanned field, in section `transactions`");
+    }
+
+    @Test
+    void aFillsTargetOfTheWrongTypeIsRefused() throws Exception {
+        assertThat(problems(form(scan("{\"fills\": {\"count\": \"entry_method\", \"entryMethod\": \"quantity\"}}"))))
+            .containsExactly(
+                "barcode: fills.count names `entry_method`, whose type is Text: count needs a number field (Number or "
+                    + "an Integer type)",
+                "barcode: fills.entryMethod names `quantity`, whose type is Integer: entryMethod needs a Text field");
+    }
+
+    @Test
+    void storedSettingsKeepWhatWasSentAndDropUnknownKeys() throws Exception {
+        String sent = """
+            {"accepts":["TRADE_ITEM"],"gtins":["06973325391877"],"fills":{"count":"quantity","later":1},"unique":"x"}""";
+
+        ScanSettings read = new ObjectMapper().findAndRegisterModules().readValue(sent, ScanSettings.class);
+
+        assertThat(read.unknownSettings()).containsExactly("unique");
+        assertThat(read.getFills().unknownSettings()).containsExactly("later");
+        assertThat(JSON.writeValueAsString(read))
+            .isEqualTo("{\"accepts\":[\"TRADE_ITEM\"],\"gtins\":[\"06973325391877\"],\"fills\":{\"count\":\"quantity\"}}");
+    }
+
+    private List<String> problems(DataTemplateInstanceDto form) {
+        TemplateValidationResult result = validator.validate(form);
+        List<String> problems = new ArrayList<>();
+        for (Object error : result.getErrors()) {
+            FormValidationError formError = (FormValidationError) error;
+            assertThat(formError.contextType()).isEqualTo("scan");
+            problems.add(formError.sourceElement() + ": "
+                + ((ScanSettingsError) formError.elementValidationError()).message());
+        }
+        return problems;
+    }
+
+    private static ScanSettings scan(String json) throws Exception {
+        return JSON.readValue(json, ScanSettings.class);
+    }
+
+    /** A processed receipt form: the header {@code main}, and the row {@code transactions}. */
+    private static DataTemplateInstanceDto form(ScanSettings barcodeScan) {
+        List<FormSectionConf> sections = new ArrayList<>(List.of(
+            section("main", null, false),
+            section("transactions", "main", true)));
+        FormDataElementConf barcode = scanned("barcode", "transactions");
+        barcode.setScan(barcodeScan);
+        List<FormDataElementConf> fields = new ArrayList<>(List.of(
+            field("expected", "main", ValueType.Integer),
+            field("note", "main", ValueType.Text),
+            barcode,
+            field("quantity", "transactions", ValueType.Integer),
+            field("entry_method", "transactions", ValueType.Text)));
+        return new DataTemplateInstanceDto("scForm00001", null, null, "receipt", null, null, null, fields, sections);
+    }
+
+    private static FormDataElementConf scanned(String name, String parent) {
+        return field(name, parent, ValueType.ScannedCode);
+    }
+
+    private static FormDataElementConf field(String name, String parent, ValueType type) {
+        FormDataElementConf field = new FormDataElementConf();
+        field.setId(("sc" + name + "00000000000").substring(0, 11));
+        field.setName(name);
+        field.setParent(parent);
+        field.setType(type);
+        return field;
+    }
+
+    private static FormDataElementConf field(DataTemplateInstanceDto form, String name) {
+        return form.getFields().stream().filter(f -> name.equals(f.getName())).findFirst().orElseThrow();
+    }
+
+    private static FormSectionConf section(String name, String parent, boolean repeatable) {
+        FormSectionConf section = new FormSectionConf();
+        section.setName(name);
+        section.setParent(parent);
+        section.setRepeatable(repeatable);
+        return section;
+    }
+}

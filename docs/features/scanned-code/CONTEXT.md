@@ -1,8 +1,8 @@
 # Scanned code
 
 The words of the scanned-code field: what a scan reads, what it stores and what it counts. Status: LIVING, started
-2026-12-28 with the [design](spec.md). The standard words are GS1's and keep GS1's meaning; the working names at the
-end are settled here before code uses them.
+2026-12-28 with the [design](spec.md). The standard words are GS1's and keep GS1's meaning; the field's settings at the
+end are settled here.
 
 - Sources: GS1 General Specifications and the GS1 Barcode Syntax Dictionary, through the
   [practice research](research/2026-12-28-gs1-barcode-practice.md).
@@ -47,7 +47,31 @@ Its contents are given by `(02)` GTIN of contents and `(37)` count, valid only t
 
 **Count as packed**: the `(37)` value; what a bale held when packed. **Counted quantity**: what was found.
 
-## Working names (not in the code yet)
+## Settings on the field
 
-`accepts`, `products`, `unique`, `fills`, entry method: the field settings and the scanned-or-typed record in the
-[design](spec.md#settings-on-the-field-working-names).
+> **Origin:** settled by the coordinating agent, 2026-12-28, from the [design](spec.md)'s working names: `products`
+> became `gtins`; `unique` waits for the duplicate research ([#48](https://github.com/DataRun-ye/data-run-api/issues/48)).
+
+**`scan`**: a `ScannedCode` field's settings, an optional object on the field (`ScanSettings` in code). Checked when a
+version is published, sent to phones with the field, and read again when an upload's codes are checked. A key it does
+not have is refused at publish by name.
+
+**`accepts`**: the levels the field accepts, a list of `LOGISTIC_UNIT` and `TRADE_ITEM` (`CodeLevel`). Empty or absent:
+both.
+
+**Level**: what a code names. A code that holds `(00)` names a **logistic unit**; `(02)` and `(37)` may come with it,
+only together. Otherwise a code that holds `(01)` and `(21)` names a **trade item**. Any other code names no single
+thing and is accepted by no field.
+
+**`gtins`**: the products the field accepts, a list of 14-digit GTINs with valid check digits. When present, a code's
+`(01)` or `(02)` must be one of them; a code that names no product (an SSCC alone) is not judged by them. Absent: any
+product. An empty list is refused at publish.
+
+**`fills`**: what a scan writes beside the scanned field, `{ "count": "<field name>", "entryMethod": "<field name>" }`
+(`ScanFills`). Each names a field of the scanned field's own section by its `name`, as rules name fields. A scanned
+field may sit in a repeated section, where a fill writes into the row the scan fills, or outside any, where it writes
+into the record; a target in another section, a nested one included, is refused at publish.
+
+- **`count`**: a number field (`Number` or an `Integer` type) that gets the counted quantity: the count as packed,
+  `(37)`, when a logistic unit's code holds it, and 1 for a trade item.
+- **`entryMethod`**: a `Text` field that gets how the code was entered: `SCANNED` or `TYPED`.

@@ -6,6 +6,8 @@ import org.nmcpye.datarun.common.feedback.ErrorCode;
 import org.nmcpye.datarun.common.feedback.ErrorMessage;
 import org.nmcpye.datarun.datatemplateelement.FormDataElementConf;
 import org.nmcpye.datarun.datatemplateprocessor.validation.DefaultTemplateValidator;
+import org.nmcpye.datarun.datatemplateprocessor.validation.ScanSettingsValidator;
+import org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateValidationException;
 import org.nmcpye.datarun.jpa.dataelement.DataElement;
 import org.nmcpye.datarun.jpa.dataelement.repository.DataElementRepository;
 import org.nmcpye.datarun.datatemplateelement.DataTemplateVersionInterface;
@@ -25,6 +27,8 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class FormTemplateProcessor {
     protected final Logger log = LoggerFactory.getLogger(FormTemplateProcessor.class);
+
+    private static final ScanSettingsValidator SCAN_SETTINGS = new ScanSettingsValidator();
 
     private final DataElementRepository dataElementRepository;
 
@@ -52,8 +56,21 @@ public class FormTemplateProcessor {
         final var dataElements = dataElementRepository.findAllByUidIn(fieldUids);
         validateElementsDataElement(formTemplate, dataElements);
 
-        return new TemplateElementProcessor(formTemplate).process(dataElements)
+        final var processed = new TemplateElementProcessor(formTemplate).process(dataElements)
             .get();
+        requireValidScanSettings(processed);
+        return processed;
+    }
+
+    /**
+     * The scan settings are judged on the processed fields, whose types and names are their data elements', as phones
+     * receive them ({@link ScanSettingsValidator}); a refusal answers as the other template validators' do (E1111).
+     */
+    private static void requireValidScanSettings(DataTemplateVersionInterface processed) {
+        final var result = SCAN_SETTINGS.validate(processed);
+        if (!result.isValid()) {
+            throw new TemplateValidationException(result);
+        }
     }
 
     private <T extends DataTemplateVersionInterface> void validateElementsDataElement(T formTemplate, Collection<DataElement> dataTemplateElements) {

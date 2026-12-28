@@ -59,10 +59,11 @@ the record? It was asked from practice first, and only then compared with today'
 - A GS1-128 scan that lost a separator can merge `(10)` and `(21)` into one long lot. No parser catches it; the
   accepted levels do for nets (a net without `(21)` is refused).
 
-## Settings on the field (working names)
+## Settings on the field
 
-`accepts` (levels: bale, net), `products` (GTINs, optional), `unique` (scope: the activity, per movement kind),
-`fills` (count to a number field, entry method to a field).
+Settled in [CONTEXT.md](CONTEXT.md#settings-on-the-field): `scan` with `accepts` (levels: logistic unit, trade item),
+`gtins` (was `products`; optional) and `fills` (`count` to a number field, `entryMethod` to a Text field). `unique`
+(scope: the activity, per movement kind) waits for the duplicate research.
 
 ## Outside V1
 
