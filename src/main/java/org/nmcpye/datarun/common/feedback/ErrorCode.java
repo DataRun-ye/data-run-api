@@ -105,6 +105,10 @@ public enum ErrorCode {
     // the failure's own message can quote SQL or submitted values.
     E4129("Server error: this submission was not saved. Send it again later; if it keeps failing, tell your system "
         + "administrator."),
+    // An upload item holding a scanned code its field does not accept (ScannedCodeCheck): {0} names the field, with its
+    // row when it repeats, and {1} says what is wrong and what to do. Of the code, it quotes at most an AI number or the
+    // product GTIN.
+    E4130("The code in {0} is not accepted: {1}"),
 
     /* Users */
     E6201("User account not found"),

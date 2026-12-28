@@ -254,7 +254,7 @@ data elements' (`ScanSettingsValidator`, run by
 `FormTemplateProcessor.processMetadata`), and refuses the version with `E1111`,
 400, naming each field and problem; nothing is stored. Phones receive `scan`
 with the field from `formTemplateVersions`; apps before the scanned-code release
-ignore it. The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are
+ignore it. Uploads check each code against it (E4130, under Submission). The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are
 no longer read or served, and publishing sets no rendering: three stored
 versions keep `valueTypeRendering: BAR_CODE`, which stays readable.
 
@@ -477,6 +477,28 @@ leads them; with the codes it shows the server's English text until it maps
 E4128 and E4129 to its own messages. A held release that fails on a missing
 version records `E4128` in `last_release_error`, where it recorded
 `IllegalQueryException`.
+
+Both routes check scanned codes (DataRun-ye/data-run-api#48): an item holding
+a `ScannedCode` value its field does not accept is refused for that item
+alone with E4130, "The code in <field> (row <n> of <section>) is not
+accepted: <what is wrong and what to do>", and nothing of it is stored. A
+value must be a normalized code, its element strings in brackets sorted by AI
+(`(01)06973325391877(10)YE522545(11)251200(21)032561AD7`), checked as GS1
+checks it (`NormalizedCode`: the AIs 00, 01, 02, 10, 11, 13, 15, 16, 17, 21,
+30 and 37 only; their lengths, characters, check digits and dates; the GS1
+Syntax Dictionary's exclusions and requisites), that names one thing (an
+SSCC, or a GTIN with a serial) of a level and a product the field's `scan`
+accepts (`ScannedCodeCheck`). An empty or null value is not checked. The
+check runs after the Reference values, on every copy an upload writes: saved,
+held, released or kept aside as a conflict. A copy that writes nothing (a
+re-send that changes nothing, a copy equal to the current state) is not
+checked, and stored submissions are never re-read. A reader's raw output
+(`]C1`, `]d2`, a GS character), which apps before the scanned-code release
+store, is refused. Measured in production on 2026-12-28: every code stored so
+far is raw, 4 in 3 submissions of form `oHpNiSgUOT4` and 6 in 3 of its held
+uploads (2 practice, 1 discarded; its 29 other held uploads hold none), so a
+changed copy of those submissions, or a release of those uploads, is refused
+until their codes are scanned again.
 
 `DataSubmissionService` receives canonical submissions and a result summary,
 not a security principal; authorization must complete before persistence.

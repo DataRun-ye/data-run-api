@@ -96,6 +96,8 @@ class SubmissionUploadsTest {
     private SubmissionLock submissionLock;
     private AssignmentLock assignmentLock;
     private ConflictDetection conflictDetection;
+    private static final String CHECK_DIGIT_WORDS =
+        "the check digit of (01) is wrong: scan it again, or check the code typed from its label";
     private SubmissionUploads service;
     private TemplateVersionContext templateContext;
     private DataTemplateInstanceDto template;
@@ -643,6 +645,44 @@ class SubmissionUploadsTest {
         assertTrue(summary.getFailed().get("secondSub1").contains("invalid reference"));
         verify(transactionManager, times(2)).commit(transactionStatus);
         verify(transactionManager, times(1)).rollback(transactionStatus);
+    }
+
+    /**
+     * A scanned code its field does not accept refuses that item alone with E4130, after its Reference values were
+     * resolved, and nothing of it is saved. The words after the code are the version's ({@code ScannedCodeCheck}).
+     */
+    @Test
+    void aScannedCodeItsFieldDoesNotAcceptIsRefusedAfterItsReferencesAndNothingIsSaved() {
+        DataSubmissionUploadV1Dto request = stubbedRequest("firstSub01");
+        when(templateContext.scannedCodeRefusal(same(entity("firstSub01").getFormData()))).thenReturn(Optional.of(
+            new TemplateVersionContext.ScannedCodeRefusal("`barcode` (row 2 of `transactions`)", CHECK_DIGIT_WORDS)));
+
+        EntitySaveSummaryVM summary = upload(List.of(request, stubbedRequest("secondSub1")));
+
+        assertEquals("E4130: The code in `barcode` (row 2 of `transactions`) is not accepted: " + CHECK_DIGIT_WORDS,
+            summary.getFailed().get("firstSub01"));
+        assertEquals(List.of("secondSub1"), summary.getCreated());
+        var ordered = inOrder(resolver, templateContext);
+        ordered.verify(resolver).resolve(submissionWithUid("firstSub01"), any(), any(), any());
+        ordered.verify(templateContext).scannedCodeRefusal(same(entity("firstSub01").getFormData()));
+        verify(submissionService, never()).upsert(submissionWithUid("firstSub01"), any(), any(), any());
+    }
+
+    /** The legacy route refuses such a code too, before the save. */
+    @Test
+    void theLegacyRouteRefusesAScannedCodeItsFieldDoesNotAccept() {
+        DataSubmission refused = submission("firstSub01");
+        legacyLookups();
+        when(templateContext.scannedCodeRefusal(same(refused.getFormData()))).thenReturn(Optional.of(
+            new TemplateVersionContext.ScannedCodeRefusal("`barcode`", CHECK_DIGIT_WORDS)));
+
+        EntitySaveSummaryVM summary = service.saveLegacy(List.of(refused, submission("secondSub1")),
+            SubmissionActor.of(user));
+
+        assertEquals("E4130: The code in `barcode` is not accepted: " + CHECK_DIGIT_WORDS,
+            summary.getFailed().get("firstSub01"));
+        assertEquals(List.of("secondSub1"), summary.getCreated());
+        verify(submissionService, never()).upsert(same(refused), any(), any(), any());
     }
 
     @Test

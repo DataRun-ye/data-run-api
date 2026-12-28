@@ -1,10 +1,14 @@
 package org.nmcpye.datarun.jpa.datatemplate;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import lombok.AccessLevel;
 import lombok.Getter;
 import org.nmcpye.datarun.datatemplateelement.AbstractElement;
+import org.nmcpye.datarun.datatemplateelement.scannedcode.ScannedCodeCheck;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Immutable runtime view of one published template version.
@@ -13,9 +17,30 @@ import java.util.Map;
 public final class TemplateVersionContext {
     private final DataTemplateInstanceDto template;
     private final Map<String, AbstractElement> elementsByPath;
+    @Getter(AccessLevel.NONE)
+    private final ScannedCodeCheck scannedCodes;
+
+    /**
+     * A scanned code its field does not accept.
+     *
+     * @param where  the field by name, with its row when it repeats, e.g. {@code `barcode` (row 3 of `transactions`)}
+     * @param reason what is wrong and what to do, in plain words
+     */
+    public record ScannedCodeRefusal(String where, String reason) {
+    }
 
     public TemplateVersionContext(DataTemplateInstanceDto template) {
         this.template = template;
         this.elementsByPath = Map.copyOf(template.getAllElementPathMap());
+        this.scannedCodes = ScannedCodeCheck.forFields(template.getFields());
+    }
+
+    /**
+     * The first scanned code in a submission's form data that its field does not accept
+     * ({@link ScannedCodeCheck}), or empty when this version's fields accept them all.
+     */
+    public Optional<ScannedCodeRefusal> scannedCodeRefusal(JsonNode formData) {
+        return scannedCodes.firstRefusal(formData)
+            .map(refusal -> new ScannedCodeRefusal(refusal.where(), refusal.problem().message()));
     }
 }

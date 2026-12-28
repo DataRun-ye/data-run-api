@@ -270,6 +270,12 @@ public class SubmissionUploads {
                     if (!conflict.keepsAsideOnRefusal(accessRefusal(refusal))) {
                         throw refusal;
                     }
+                    try {
+                        checkScannedCodes(submission, template);
+                    } catch (ErrorCodeException codeRefusal) {
+                        // Refused for access, as without detection, when the copy could not be kept aside.
+                        throw refusal;
+                    }
                     conflict.keepAside();
                     return answeredUpdated(submission, summary);
                 }
@@ -283,12 +289,14 @@ public class SubmissionUploads {
                 }
                 ConflictCheck.Outcome outcome = conflict.afterChecks();
                 if (outcome != ConflictCheck.Outcome.APPLY) {
-                    // The legacy route checks no Reference value: nothing else to refuse.
+                    // The legacy route checks no Reference value: only a copy kept aside has its codes checked.
                     if (outcome == ConflictCheck.Outcome.KEEP_ASIDE) {
+                        checkScannedCodes(submission, template);
                         conflict.keepAside();
                     }
                     return answeredUpdated(submission, summary);
                 }
+                checkScannedCodes(submission, template);
                 submissionService.upsert(submission, stored, summary, revision);
                 return IntakeDecision.save();
             },
@@ -327,8 +335,9 @@ public class SubmissionUploads {
             }
             try {
                 checkReferences(submission, assignment, template, request);
+                checkScannedCodes(submission, template);
             } catch (ErrorCodeException referenceRefusal) {
-                // Refused for access today, before its Reference values were read: it stays refused so.
+                // Refused for access today, before its Reference values or codes were read: it stays refused so.
                 throw refusal;
             }
             conflict.keepAside();
@@ -351,6 +360,7 @@ public class SubmissionUploads {
         if (outcome != ConflictCheck.Outcome.APPLY) {
             checkReferences(submission, assignment, template, request);
             if (outcome == ConflictCheck.Outcome.KEEP_ASIDE) {
+                checkScannedCodes(submission, template);
                 conflict.keepAside();
             }
             return answeredUpdated(submission, summary);
@@ -368,6 +378,7 @@ public class SubmissionUploads {
             assignment,
             template.getTemplate(),
             request.getReferenceDefinitions());
+        checkScannedCodes(submission, template);
         submissionService.upsert(submission, stored, summary, revision);
         return decision;
     }
@@ -458,6 +469,18 @@ public class SubmissionUploads {
                                  DataSubmissionUploadV1Dto request) {
         generateMissingRepeatIds(submission, template);
         referenceResolver.check(submission, assignment, template.getTemplate(), request.getReferenceDefinitions());
+    }
+
+    /**
+     * Refuses a copy that holds a scanned code its field does not accept (E4130,
+     * {@link TemplateVersionContext#scannedCodeRefusal}). Both routes run it on each copy they write, after its
+     * Reference values: a copy saved, held, released or kept aside as a conflict. A copy that writes nothing (a re-send
+     * that changes nothing, a copy equal to the current state) is not checked, nor are stored submissions.
+     */
+    private static void checkScannedCodes(DataSubmission submission, TemplateVersionContext template) {
+        template.scannedCodeRefusal(submission.getFormData()).ifPresent(refusal -> {
+            throw new DomainValidationException(ErrorCode.E4130, refusal.where(), refusal.reason());
+        });
     }
 
     /** The upload item is answered {@code updated}, as an unchanged re-send always was, and nothing is written. */
