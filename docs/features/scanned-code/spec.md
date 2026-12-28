@@ -70,6 +70,14 @@ Settled in [CONTEXT.md](CONTEXT.md#settings-on-the-field): `scan` with `accepts`
 read without its content symbol, passes them; its level and its check digit still apply. Its count is not in the
 code, since `(37)` is valid only with `(02)`: it comes from the row's count field.
 
+## Outside now
+
+No setting accepts a code that is not GS1 element strings, such as a QR code's plain text or an EAN-13 read as such,
+nor a class code, a GTIN alone, which names a kind of thing rather than one thing: an upload refuses them
+(`NOT_ELEMENT_STRINGS`, `NO_INSTANCE`), and so does the phone. When a form needs one, the exit is a level for it in
+`accepts`, with its own checks and its own duplicate rule (class codes are counted, not deduplicated), not a looser
+field.
+
 ## Outside V1
 
 The two-sided hand-over (issue and confirmed receipt linked), goods in transit, the daily balance and counterparties as
