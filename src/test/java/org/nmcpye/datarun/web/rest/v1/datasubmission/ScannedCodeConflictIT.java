@@ -29,15 +29,16 @@ import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.SSCC
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Scanned codes with conflict detection switched on ({@link ScannedCodeSeed}'s form, its field user's records): a copy
- * that would be kept aside is checked first, on both routes, so a conflict never keeps a code its field refuses. After
- * a server-side edit, a copy holding a new refused code is answered E4130 and nothing is kept aside; one whose codes
- * pass is kept aside. After a move out of the uploader's reach, a copy holding a new refused code keeps the access
- * refusal it has without detection, and nothing is kept aside.
+ * Scanned codes with conflict detection and the scanned-code check switched on ({@link ScannedCodeSeed}'s form, its
+ * field user's records): a copy that would be kept aside is checked first, on both routes, so a conflict never keeps a
+ * code its field refuses. After a server-side edit, a copy holding a new refused code is answered E4130 and nothing is
+ * kept aside; one whose codes pass is kept aside. After a move out of the uploader's reach, a copy holding a new refused
+ * code keeps the access refusal it has without detection, and nothing is kept aside.
  */
 @IntegrationTest
 @AutoConfigureMockMvc
-@TestPropertySource(properties = "datarun.activation.conflict-detection=true")
+@TestPropertySource(properties = {"datarun.activation.conflict-detection=true",
+    "datarun.activation.scanned-code-check=true"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ScannedCodeConflictIT {
 

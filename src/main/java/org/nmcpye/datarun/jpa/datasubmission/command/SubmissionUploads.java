@@ -478,7 +478,8 @@ public class SubmissionUploads {
      * is checked unless the stored copy of the same submission already holds it at the same field, so a re-send, or an
      * edit of something else, never refuses a code the server already holds, whatever conflict detection does. A new
      * submission, a released one included, is checked in full. A copy answered without being written (an unchanged
-     * re-send that detection answers, a copy equal to the current state) is not checked.
+     * re-send that detection answers, a copy equal to the current state) is not checked. While the scanned-code check
+     * is switched off, the form version accepts every code ({@link TemplateVersionResolver}), so nothing is refused.
      *
      * @param stored the stored submission, as the submission lock returned it; null for a new one
      */

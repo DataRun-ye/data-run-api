@@ -793,7 +793,7 @@ public final class ConflictRehearsal implements AutoCloseable {
 
     private static TemplateVersionContext context(String formVersion, List<FormSectionConf> sections) {
         return new TemplateVersionContext(
-            new DataTemplateInstanceDto(null, formVersion, null, null, null, null, null, List.of(), sections));
+            new DataTemplateInstanceDto(null, formVersion, null, null, null, null, null, List.of(), sections), false);
     }
 
     /** Before any connection: a database is named, and neither it nor the host is production's. */

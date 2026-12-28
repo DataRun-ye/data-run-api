@@ -38,6 +38,12 @@ public final class ScannedCodeCheck {
     private record Field(String name, List<String> keys, ScanSettings scan) {
     }
 
+    /**
+     * The check of no field: it accepts every value without reading it, so it never opens an engine. Uploads use it
+     * while the scanned-code check is off ({@link ScannedCodeCheckSwitch}).
+     */
+    public static final ScannedCodeCheck NONE = new ScannedCodeCheck(List.of());
+
     private final List<Field> fields;
 
     private ScannedCodeCheck(List<Field> fields) {

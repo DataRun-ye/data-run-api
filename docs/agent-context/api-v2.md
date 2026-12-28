@@ -291,9 +291,12 @@ Deploying a release and turning on what it brings are separate steps
   requires. E0 declares none: the later steps declare theirs with the
   glossary's words, and the activation order the design note sets becomes
   their requirements, so a feature cannot be turned on before what makes it
-  safe. Declared so far: the feed's `submission-feed` (`FeedActivation`) and
+  safe. Declared so far: the feed's `submission-feed` (`FeedActivation`),
   submission review's `conflict-detection` (`ConflictDetectionSwitch`, step
-  S2), which the upload routes read; neither requires another.
+  S2), which the upload routes read, and the scanned-code field's
+  `scanned-code-check` (`ScannedCodeCheckSwitch`, its spec's D10), which form
+  versions' upload check and the engine's startup check read; none requires
+  another.
 - `ActivationSwitches` reads `datarun.activation.<name>` once at startup.
   Nothing is on by default, anywhere. A switch whose requirement is off stays
   off (ERROR line); a value other than true or false, or a setting no switch
@@ -303,9 +306,10 @@ Deploying a release and turning on what it brings are separate steps
 - In production a switch is set in the host environment, for example
   `DATARUN_ACTIVATION_SOME_FEATURE=true` passed by `compose.yml`, and the
   container recreated; setting it back to false is the rollback. Both compose
-  files pass `DATARUN_ACTIVATION_CONFLICT_DETECTION` (false unless set, as in
-  each `.env.example`); another switch is added to the service's
-  `environment` list the same way before it can be turned on.
+  files pass `DATARUN_ACTIVATION_CONFLICT_DETECTION` and
+  `DATARUN_ACTIVATION_SCANNED_CODE_CHECK` (false unless set, as in each
+  `.env.example`); another switch is added to the service's `environment`
+  list the same way before it can be turned on.
 - A v2 handler calls `requireMethod` for a whole method behind a switch (404
   `method-not-enabled`) or `requireOperation` for one kind of operation in a
   request (422 `operation-not-enabled`); either names its switch.

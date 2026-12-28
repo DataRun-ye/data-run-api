@@ -50,9 +50,18 @@ Status: ACTIVE
   `-Djava.library.path=/app/native`. Outside the image, the JVM finds it the
   same way: `java -Djava.library.path=target/native -jar
   target/data-run-api-<version>.jar`; the tests and `spring-boot:run` pass it
-  themselves. The server
-  fails to start when the library does not load or reads a known code wrongly
-  (`Gs1SyntaxEngineStartupCheck`).
+  themselves.
+- The library is loaded only while the scanned-code check is on
+  (`DATARUN_ACTIVATION_SCANNED_CODE_CHECK`, off unless true; spec D10 in
+  `docs/features/scanned-code/`). On, the server fails to start when the
+  library does not load or reads a known code wrongly
+  (`Gs1SyntaxEngineStartupCheck`); since step 4 below replaces the container,
+  `restart: always` then restarts the failing one until the previous image is
+  restored or the switch is set back to false. Off, no native code is loaded or
+  run, so setting it to false and recreating the container is the incident
+  switch for the native code. 6.6.0 adds the variable to
+  `deploy/production/compose.yml`: until the host's copy is replaced (step 3),
+  the check cannot be switched on.
 
 ## Gate
 

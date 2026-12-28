@@ -104,7 +104,9 @@ does not check it: a record whose counted quantities fall short of it, or exceed
 > **Origin:** the coordinating agent's brief, 2026-12-28; the order and the problem names are engineering's.
 > Reading with GS1's engine on the server, and `BAD_VALUE`, came from the review's finding 2, 2026-12-29.
 
-An upload refuses an item that holds a code its field does not accept (E4130). It names the first **problem** it finds
+An upload refuses an item that holds a code its field does not accept (E4130), while the **scanned-code check** is
+on: the activation switch `scanned-code-check` ([spec, D10](spec.md#decisions)). Off, as it is unless set, uploads keep
+scanned values as sent and the engine is not loaded; publishing checks the settings either way. It names the first **problem** it finds
 (`CodeProblem`), in GS1's order: syntax and check digits, then associations, then the field's settings. Problem names
 are stable: the shared [test vectors](test-vectors.json) give them, for the server's tests and the app's. GS1's
 Barcode Syntax Engine, release 1.4.1, judges the syntax and the associations on both sides, with every AI of the GS1

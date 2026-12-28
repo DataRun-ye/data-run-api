@@ -5,6 +5,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import org.nmcpye.datarun.datatemplateelement.AbstractElement;
 import org.nmcpye.datarun.datatemplateelement.scannedcode.ScannedCodeCheck;
+import org.nmcpye.datarun.datatemplateelement.scannedcode.ScannedCodeCheckSwitch;
 import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 
 import java.util.Map;
@@ -29,15 +30,22 @@ public final class TemplateVersionContext {
     public record ScannedCodeRefusal(String where, String reason) {
     }
 
-    public TemplateVersionContext(DataTemplateInstanceDto template) {
+    /**
+     * @param scannedCodesChecked whether uploads check this version's scanned codes, as the scanned-code check's switch
+     *                            says ({@link ScannedCodeCheckSwitch}); when not, every code is accepted as sent and none
+     *                            is read
+     */
+    public TemplateVersionContext(DataTemplateInstanceDto template, boolean scannedCodesChecked) {
         this.template = template;
         this.elementsByPath = Map.copyOf(template.getAllElementPathMap());
-        this.scannedCodes = ScannedCodeCheck.forFields(template.getFields());
+        this.scannedCodes = scannedCodesChecked ? ScannedCodeCheck.forFields(template.getFields())
+            : ScannedCodeCheck.NONE;
     }
 
     /**
      * The first new scanned code in a submission's form data that its field does not accept
-     * ({@link ScannedCodeCheck}), or empty when this version's fields accept them all.
+     * ({@link ScannedCodeCheck}), or empty when this version's fields accept them all, or when scanned codes are not
+     * checked.
      *
      * @param stored the form data of the stored copy of the same submission, whose codes at a field are not checked
      *               again there; null for a new submission

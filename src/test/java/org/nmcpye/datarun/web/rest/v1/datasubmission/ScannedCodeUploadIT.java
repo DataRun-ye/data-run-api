@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -34,9 +35,9 @@ import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.SSCC
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * Scanned codes through both upload routes ({@link ScannedCodeSeed}'s form): a submission whose codes their fields
- * accept is saved; one holding a code its field refuses is answered E4130 for that item alone, naming the field and its
- * row, and nothing of it is stored. Only what is new is checked: a stored submission's codes, raw ones from apps before
+ * Scanned codes through both upload routes ({@link ScannedCodeSeed}'s form), the scanned-code check switched on (off,
+ * {@link ScannedCodeCheckOffIT}): a submission whose codes their fields accept is saved; one holding a code its field
+ * refuses is answered E4130 for that item alone, naming the field and its row, and nothing of it is stored. Only what is new is checked: a stored submission's codes, raw ones from apps before
  * the scanned-code release included, never refuse a re-send or an edit of something else. Conflict detection is off,
  * as it is by default, so every re-send reaches the check. A field user's upload is checked as an admin's is, and so is
  * every copy the server keeps apart: a practice upload, one held before its campaign's go-live (a refused one is not
@@ -44,6 +45,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  */
 @IntegrationTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "datarun.activation.scanned-code-check=true")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ScannedCodeUploadIT {
 

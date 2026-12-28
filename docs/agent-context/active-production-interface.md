@@ -255,7 +255,9 @@ data elements' (`ScanSettingsValidator`, run by
 option set's codes read by the uid the field names), and refuses the version with `E1111`,
 400, naming each field and problem; nothing is stored. Phones receive `scan`
 with the field from `formTemplateVersions`; apps before the scanned-code release
-ignore it. Uploads check each code against it (E4130, under Submission). The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are
+ignore it. While the scanned-code check is on, uploads check each code against
+it (E4130, under Submission); publishing checks the settings either way, with
+no engine. The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are
 no longer read or served, and publishing sets no rendering: three stored
 versions keep `valueTypeRendering: BAR_CODE`, which stays readable.
 
@@ -479,7 +481,16 @@ E4128 and E4129 to its own messages. A held release that fails on a missing
 version records `E4128` in `last_release_error`, where it recorded
 `IllegalQueryException`.
 
-Both routes check scanned codes (DataRun-ye/data-run-api#48): an item holding
+Since 6.6.0 both routes can check scanned codes (DataRun-ye/data-run-api#48),
+behind the activation switch `scanned-code-check`
+(`DATARUN_ACTIVATION_SCANNED_CODE_CHECK`, `ScannedCodeCheckSwitch`), off
+unless set to true ([spec, D10](../features/scanned-code/spec.md#decisions)).
+Off, every scanned value is kept as sent, as before 6.6.0, and no native code
+is loaded or run: no engine, no startup self-check. The check refuses the raw
+codes app 6.1.x stores, so it goes on, on the owner's go, once the app that
+stores normalized codes is out as a forced update; set back to false, the
+container recreated, it is the rollback and the incident switch for the native
+code. On, an item holding
 a `ScannedCode` value its field does not accept is refused for that item
 alone with E4130, "The code in <field> (row <n> of <section>) is not
 accepted: <what is wrong and what to do>", and nothing of it is stored. A

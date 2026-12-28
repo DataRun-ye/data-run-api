@@ -1,7 +1,7 @@
 # Scanned-code field: design
 
-Status: designed 2026-12-28; the server part is built (settings checked at publish, codes checked on upload), the app
-part and the duplicate list are not. The owner accepted the direction on 2026-12-28 ("the direction match what i
+Status: designed 2026-12-28; the server part is built (settings checked at publish, codes checked on upload behind
+its switch, D10), the app part and the duplicate list are not. The owner accepted the direction on 2026-12-28 ("the direction match what i
 want"), in reply to the decisions D1-D9 below as first presented, including D5 (cross-phone duplicates listed, uploads
 never refused for them) and D9 (no per-net scanning at households now). The details under each decision are
 engineering's working choices. Names in `code` that are not live in the code yet are working names, settled in
@@ -49,6 +49,11 @@ the record? It was asked from practice first, and only then compared with today'
 | D7 | Parser | GS1 Syntax Engine through FFI; a Dart validator driven by GS1's dictionary; patch `gs1_barcode_parser` | The GS1 Syntax Engine (Apache-2.0): feasible by the spike (Linux run; Android arm64 and armv7 built, not yet run on a device; a Dart build hook compiles it). The Dart validator is the fallback (600-900 lines for these labels' subset). The patch is out: no check digits, no associations, the day-00 error [M]. **Server:** the same engine, release 1.4.1, through its own JNI binding, so both sides accept exactly the same element strings; DataRun's rules (normalized, one thing, levels, `gtins`) stay in Java on top. See [the server's engine](#the-servers-engine). |
 | D8 | Camera | defaults (today); configured | Formats limited to what the field accepts (Code 128, DataMatrix); 1920×1080 analysis set explicitly; every code of a frame considered; no window a long code cannot fit inside; continuous scanning; torch. Settled by a bench on real labels and low-end phones. |
 | D9 | Tracing to households | not now; a serial per net at hand-out | Not now (Nigeria: 74% of nets scanned, small hem labels, low light). V1 keeps the SSCC and batch at team receipt, and serials for loose nets. |
+| D10 | When uploads start refusing codes | at deploy; behind an activation switch | Behind the switch `scanned-code-check` (`DATARUN_ACTIVATION_SCANNED_CODE_CHECK`), off unless set to true, as every switch is ([api-v2.md](../../agent-context/api-v2.md#activation-switches)). The owner set no compatibility constraint for this redesign when the work began, so the check refuses the raw codes app 6.1.x stores (`RAW_SCAN`); the switch gates that break. Off, uploads keep scanned values as sent and no native code loads or runs: no engine, no startup self-check. Publishing checks the field's settings either way: none of its checks needs the engine. The switch goes on, on the owner's go, once the new app is out as a forced update. It is also the incident switch for the native path: set back to false, the container recreated, no native code runs. |
+
+D10 came from the independent review of the server part, 2026-12-29 (its finding A), as the coordinating agent decided
+it; the owner has not yet reviewed it. What the owner set at the start, no compatibility constraint, is as the
+coordinating agent recorded it.
 
 ## Engine wrapper rules (from the spike)
 
@@ -80,7 +85,8 @@ dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0
 - **Speed:** a new engine per read about 9-15 µs, one reused about 1.2-1.5 µs: an engine per value costs nothing next
   to an upload.
 - **Fault risk:** a native fault stops the whole server, and so does a failed assert, which aborts the process; with
-  `restart: always` a poisoned upload sent again could stop it again. The upstream AI-data fuzzer ran 120 s with ASan and UBSan, asserts on, over 16.9 million inputs:
+  `restart: always` a poisoned upload sent again could stop it again. Switching the check off (D10) stops every native
+  call: then no upload, and no start, runs the engine. The upstream AI-data fuzzer ran 120 s with ASan and UBSan, asserts on, over 16.9 million inputs:
   no fault. The wrapper (`Gs1SyntaxEngine`) keeps to what the native code needs: printable ASCII only (control
   characters, `|` and anything outside ASCII become `^`, one per UTF-16 unit, which the engine takes for its FNC1 and
   refuses in every AI's data, so the code is refused at that AI; not `#`, which CSET 39, (8010)'s, allows), never more
