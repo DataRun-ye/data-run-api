@@ -17,6 +17,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.BALE;
 import static org.nmcpye.datarun.web.rest.v1.datasubmission.ScannedCodeSeed.FIELD_ASSIGNMENT;
@@ -32,8 +34,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * Scanned codes with conflict detection and the scanned-code check switched on ({@link ScannedCodeSeed}'s form, its
  * field user's records): a copy that would be kept aside is checked first, on both routes, so a conflict never keeps a
  * code its field refuses. After a server-side edit, a copy holding a new refused code is answered E4130 and nothing is
- * kept aside; one whose codes pass is kept aside. After a move out of the uploader's reach, a copy holding a new refused
- * code keeps the access refusal it has without detection, and nothing is kept aside.
+ * kept aside; one whose codes pass is kept aside. After a move out of the uploader's reach, a copy holding a new
+ * refused code keeps the access refusal it has without detection, and nothing is kept aside. While a conflict is open,
+ * another copy holding a new refused code is answered E4130 and the kept copy stays; one whose codes pass replaces it.
  */
 @IntegrationTest
 @AutoConfigureMockMvc
@@ -118,6 +121,41 @@ class ScannedCodeConflictIT {
         assertThat(keptAside.get("updated").toString()).as(keptAside.toString()).isEqualTo("[\"" + uid + "\"]");
         assertThat(seed.conflicts(uid)).singleElement().satisfies(conflict -> assertThat(conflict)
             .containsEntry("state", "OPEN").containsEntry("cause", "SERVER_SIDE_CHANGE"));
+    }
+
+    /**
+     * While the uploader's conflict is open, another copy replaces the kept one only once its codes pass: one holding a
+     * new refused code is answered E4130 and the kept copy stays as it was; one whose codes pass replaces it.
+     */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {VERSIONED, LEGACY})
+    void whileAConflictIsOpenAnotherCopyReplacesTheKeptOneOnlyOnceItsCodesPass(String route) throws Exception {
+        String uid = uid("scCfOpn", route);
+        storedByTheFieldUser(uid);
+        seed.edit(uid, "admin", 5);
+        JsonNode first = upload(route, item(uid, SSCC, NET, BALE));
+        assertThat(first.get("updated").toString()).as(first.toString()).isEqualTo("[\"" + uid + "\"]");
+        Map<String, Object> kept = seed.conflicts(uid).get(0);
+
+        JsonNode refused = upload(route, item(uid, SSCC, NET, BALE, RAW_NET));
+
+        assertThat(refused.at("/failed/" + uid).asText()).as(refused.toString()).startsWith("E4130: The code in "
+            + "`sc_upload_code` (row 3 of `rows`) is not accepted: it is the code as the camera read it");
+        assertThat(seed.conflicts(uid)).singleElement().satisfies(conflict -> {
+            assertThat(conflict).containsEntry("state", "OPEN").containsEntry("version", kept.get("version"))
+                .containsEntry("resend_count", kept.get("resend_count"));
+            assertThat(String.valueOf(conflict.get("phone_copy"))).isEqualTo(String.valueOf(kept.get("phone_copy")));
+        });
+
+        JsonNode replaced = upload(route, item(uid, SSCC, NET, BALE, SSCC));
+
+        assertThat(replaced.get("updated").toString()).as(replaced.toString()).isEqualTo("[\"" + uid + "\"]");
+        assertThat(seed.conflicts(uid)).singleElement().satisfies(conflict -> {
+            assertThat(conflict).containsEntry("state", "OPEN")
+                .containsEntry("version", (Long) kept.get("version") + 1);
+            assertThat(String.valueOf(conflict.get("phone_copy"))).isNotEqualTo(String.valueOf(kept.get("phone_copy")));
+        });
+        assertThat(seed.storedValue(uid, "{main,rows,1}")).as("the submission stays as the server has it").isNull();
     }
 
     /** The field user's record, stored before this release: a bale's SSCC in the header and one net in its rows. */
