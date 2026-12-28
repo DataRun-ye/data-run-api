@@ -82,7 +82,7 @@ into the record; a target in another section, a nested one included, is refused 
 
 An upload refuses an item that holds a code its field does not accept (E4130). It names the first **problem** it finds
 (`CodeProblem`), in GS1's order: syntax and check digits, then associations, then the field's settings. Problem names
-are stable, for tests on both sides.
+are stable: the shared [test vectors](test-vectors.json) give them, for the server's tests and the app's.
 
 1. The value: `NOT_TEXT`; `RAW_SCAN`, a symbology identifier or a GS character, what a camera returns;
    `NOT_ELEMENT_STRINGS`.

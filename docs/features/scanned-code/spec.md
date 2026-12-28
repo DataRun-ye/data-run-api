@@ -1,6 +1,7 @@
 # Scanned-code field: design
 
-Status: designed 2026-12-28, not built. The owner accepted the direction on 2026-12-28 ("the direction match what i
+Status: designed 2026-12-28; the server part is built (settings checked at publish, codes checked on upload), the app
+part and the duplicate list are not. The owner accepted the direction on 2026-12-28 ("the direction match what i
 want"), in reply to the decisions D1-D9 below as first presented, including D5 (cross-phone duplicates listed, uploads
 never refused for them) and D9 (no per-net scanning at households now). The details under each decision are
 engineering's working choices. Names in `code` that are not live in the code yet are working names, settled in
@@ -64,6 +65,10 @@ the record? It was asked from practice first, and only then compared with today'
 Settled in [CONTEXT.md](CONTEXT.md#settings-on-the-field): `scan` with `accepts` (levels: logistic unit, trade item),
 `gtins` (was `products`; optional) and `fills` (`count` to a number field, `entryMethod` to a Text field). `unique`
 (scope: the activity, per movement kind) waits for the duplicate research.
+
+`gtins` judge a code only by the GTIN it carries, `(01)` or `(02)`. A code with `(00)` alone, a bale typed by hand or
+read without its content symbol, passes them; its level and its check digit still apply. Its count is not in the
+code, since `(37)` is valid only with `(02)`: it comes from the row's count field.
 
 ## Outside V1
 

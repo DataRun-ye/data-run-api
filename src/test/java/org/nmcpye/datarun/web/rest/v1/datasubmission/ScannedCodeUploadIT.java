@@ -106,12 +106,16 @@ class ScannedCodeUploadIT {
 
     @Test
     void codesTheirFieldsAcceptAreSavedAsSent() throws Exception {
-        JsonNode answer = upload(VERSIONED, item("scUpGood001", SSCC, NET, BALE));
+        JsonNode answer = upload(VERSIONED, item("scUpGood001", SSCC, NET, BALE, SSCC));
 
         assertThat(answer.get("created").toString()).isEqualTo("[\"scUpGood001\"]");
         assertThat(jdbc.queryForObject("""
                 SELECT form_data #>> '{main,rows,1,sc_upload_code}' FROM data_submission WHERE uid = 'scUpGood001'""",
             Map.of(), String.class)).isEqualTo(BALE);
+        assertThat(jdbc.queryForObject("""
+                SELECT form_data #>> '{main,rows,2,sc_upload_code}' FROM data_submission WHERE uid = 'scUpGood001'""",
+            Map.of(), String.class)).as("a bale read without its content symbol: no GTIN, so gtins do not judge it")
+            .isEqualTo(SSCC);
     }
 
     @Test

@@ -63,7 +63,7 @@ public final class NormalizedCode {
                 return notElementStrings();
             }
             String number = value.substring(at + 1, close);
-            if (number.length() < 2 || number.length() > 4 || !CheckDigit.isDigits(number)) {
+            if (!CheckDigit.isDigits(number)) {
                 return notElementStrings();
             }
             StringBuilder data = new StringBuilder();
