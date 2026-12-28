@@ -38,6 +38,13 @@ Status: ACTIVE
     `/etc/datarun-production/runtime-password` on that VM.
 - Production secrets remain in the host environment. They are not committed or
   printed.
+- The build compiles native code: GS1's Barcode Syntax Engine and its JNI
+  binding, vendored in `third_party/gs1-syntax-engine`, become
+  `target/native/libgs1encoders.so` in `process-classes`. The build host needs
+  a C compiler (`cc`) and the JDK's JNI headers; the library is built for the
+  host's architecture (amd64) and needs glibc 2.14 or later (the base image
+  has 2.31). The image carries it, with the engine's licence, in `/app/native`,
+  and the entrypoint passes `-Djava.library.path=/app/native`.
 
 ## Gate
 

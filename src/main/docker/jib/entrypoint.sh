@@ -39,4 +39,4 @@ file_env 'SPRING_DATA_MONGODB_PASSWORD'
 file_env 'SPRING_DATA_MONGODB_URI'
 file_env 'JHIPSTER_REGISTRY_PASSWORD'
 
-exec java ${JAVA_OPTS} -noverify -XX:+AlwaysPreTouch -Djava.security.egd=file:/dev/./urandom -cp /app/resources/:/app/classes/:/app/libs/* "org.nmcpye.datarun.DataRunApiApp"  "$@"
+exec java ${JAVA_OPTS} -noverify -XX:+AlwaysPreTouch -Djava.security.egd=file:/dev/./urandom -Djava.library.path=/app/native -cp /app/resources/:/app/classes/:/app/libs/* "org.nmcpye.datarun.DataRunApiApp"  "$@"

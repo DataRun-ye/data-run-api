@@ -26,7 +26,10 @@
         <maven.compiler.source>${java.version}</maven.compiler.source>
         <maven.compiler.target>${java.version}</maven.compiler.target>
         <start-class>org.nmcpye.datarun.DataRunApiApp</start-class>
-        <argLine>-Djava.security.egd=file:/dev/./urandom -Xmx1G</argLine>
+        <!-- GS1's Syntax Engine, vendored, and its native library as the build compiles it (third_party/gs1-syntax-engine) -->
+        <gs1-syntax-engine.dir>${project.basedir}/third_party/gs1-syntax-engine</gs1-syntax-engine.dir>
+        <native.dir>${project.build.directory}/native</native.dir>
+        <argLine>-Djava.security.egd=file:/dev/./urandom -Xmx1G -Djava.library.path=${native.dir}</argLine>
         <m2e.apt.activation>jdt_apt</m2e.apt.activation>
         <run.addResources>false</run.addResources>
         <spring-boot.version>${project.parent.version}</spring-boot.version>
@@ -447,6 +450,69 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
             <plugin>
+                <!-- The Java binding of GS1's Syntax Engine, compiled with the server's classes -->
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>gs1-syntax-engine-binding</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>add-source</goal>
+                        </goals>
+                        <configuration>
+                            <sources>
+                                <source>${gs1-syntax-engine.dir}/src/java</source>
+                            </sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!--
+                Compiles GS1's Syntax Engine and its JNI binding with the host's C compiler into the library the
+                binding loads, target/native/libgs1encoders.so, when a source or this file changed; puts the engine's
+                licence beside it and in the jar. Needs cc and the JDK's JNI headers (third_party/gs1-syntax-engine).
+                -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>gs1-syntax-engine-native</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target xmlns:unless="ant:unless">
+                                <mkdir dir="${native.dir}"/>
+                                <uptodate property="gs1.native.uptodate" targetfile="${native.dir}/libgs1encoders.so">
+                                    <srcfiles dir="${gs1-syntax-engine.dir}/src" includes="**/*.c,**/*.h,**/*.inc"/>
+                                    <srcfiles file="${project.basedir}/pom.xml"/>
+                                </uptodate>
+                                <apply executable="cc" parallel="true" failonerror="true" unless:set="gs1.native.uptodate">
+                                    <arg line="-O2 -DNDEBUG -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIC"/>
+                                    <arg line="-fvisibility=hidden -DGS1_LINTER_ERR_STR_EN -Wall"/>
+                                    <arg value="-I${gs1-syntax-engine.dir}/src/c-lib"/>
+                                    <arg value="-I${gs1-syntax-engine.dir}/src/c-lib/syntax"/>
+                                    <arg value="-I${java.home}/include"/>
+                                    <arg value="-I${java.home}/include/linux"/>
+                                    <arg line="-shared -s -Wl,--as-needed -Wl,-z,relro -Wl,-z,now"/>
+                                    <arg value="-o"/>
+                                    <arg value="${native.dir}/libgs1encoders.so"/>
+                                    <fileset dir="${gs1-syntax-engine.dir}/src/c-lib" includes="*.c syntax/*.c"/>
+                                    <fileset dir="${gs1-syntax-engine.dir}/src/java" includes="gs1encoders_wrap.c"/>
+                                </apply>
+                                <copy file="${gs1-syntax-engine.dir}/LICENSE"
+                                      tofile="${native.dir}/LICENSE-gs1-syntax-engine.txt"/>
+                                <copy file="${gs1-syntax-engine.dir}/LICENSE"
+                                      todir="${project.build.outputDirectory}/META-INF/third-party/gs1-syntax-engine"/>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>com.diffplug.spotless</groupId>
                 <artifactId>spotless-maven-plugin</artifactId>
             </plugin>
@@ -705,6 +771,7 @@
                     <artifactId>spring-boot-maven-plugin</artifactId>
                     <configuration>
                         <mainClass>${start-class}</mainClass>
+                        <jvmArguments>-Djava.library.path=${native.dir}</jvmArguments>
                         <!--
                         Enable the line below to have remote debugging of your application on port 5005
                         <jvmArguments>-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005</jvmArguments>
@@ -770,7 +837,14 @@
                             <user>1000</user>
                         </container>
                         <extraDirectories>
-                            <paths>src/main/docker/jib</paths>
+                            <paths>
+                                <path>src/main/docker/jib</path>
+                                <!-- GS1's Syntax Engine, as process-classes compiled it, with its licence -->
+                                <path>
+                                    <from>${native.dir}</from>
+                                    <into>/app/native</into>
+                                </path>
+                            </paths>
                             <permissions>
                                 <permission>
                                     <file>/entrypoint.sh</file>
