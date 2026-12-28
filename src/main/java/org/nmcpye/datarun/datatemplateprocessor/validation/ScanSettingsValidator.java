@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -33,6 +34,8 @@ import java.util.stream.Collectors;
  *   <li>settings on a field that is not {@code ScannedCode};</li>
  *   <li>a key the settings, or their {@code fills}, do not have;</li>
  *   <li>an {@code accepts} value that is no {@link CodeLevel};</li>
+ *   <li>an empty {@code levelLabels}, one for a level that is none or that the field does not accept, or one
+ *       without a text, with a text without a locale, or with an empty text;</li>
  *   <li>an empty {@code gtins}, or a GTIN that is not 14 digits or whose check digit is wrong;</li>
  *   <li>a {@code fills} target that is no field of the form, is not in the scanned field's own section (a fill
  *       writes beside the scanned field: in the row a scan adds when the section repeats, in the record when it does
@@ -43,6 +46,8 @@ public final class ScanSettingsValidator implements TemplateValidator {
 
     private static final String CONTEXT = "scan";
     private static final int GTIN_LENGTH = 14;
+    private static final String LEVELS =
+        Arrays.stream(CodeLevel.values()).map(Enum::name).collect(Collectors.joining(" and "));
 
     @Override
     public <T extends DataTemplateVersionInterface> TemplateValidationResult validate(T template) {
@@ -73,11 +78,11 @@ public final class ScanSettingsValidator implements TemplateValidator {
         if (scan.getAccepts() != null) {
             for (String level : scan.getAccepts()) {
                 if (CodeLevel.named(level).isEmpty()) {
-                    problems.add("accepts holds `%s`, which is no level: the levels are %s".formatted(level,
-                        Arrays.stream(CodeLevel.values()).map(Enum::name).collect(Collectors.joining(" and "))));
+                    problems.add("accepts holds `%s`, which is no level: the levels are %s".formatted(level, LEVELS));
                 }
             }
         }
+        levelLabelProblems(scan).forEach(problems::add);
         if (scan.getGtins() != null) {
             if (scan.getGtins().isEmpty()) {
                 problems.add("gtins is empty: leave it out to accept any product");
@@ -95,6 +100,42 @@ public final class ScanSettingsValidator implements TemplateValidator {
             fillProblem("entryMethod", fills.getEntryMethod(), type -> type == ValueType.Text, "a Text field",
                 field.getParent(), fieldsByName).ifPresent(problems::add);
         }
+        return problems;
+    }
+
+    private static List<String> levelLabelProblems(ScanSettings scan) {
+        Map<String, Map<String, String>> labels = scan.getLevelLabels();
+        if (labels == null) {
+            return List.of();
+        }
+        if (labels.isEmpty()) {
+            return List.of("levelLabels is empty: leave it out to use the app's own words");
+        }
+        List<String> problems = new ArrayList<>();
+        Set<CodeLevel> accepted = scan.acceptedLevels();
+        labels.forEach((level, label) -> {
+            Optional<CodeLevel> named = CodeLevel.named(level);
+            if (named.isEmpty()) {
+                problems.add("levelLabels names `%s`, which is no level: the levels are %s".formatted(level, LEVELS));
+            } else if (!accepted.contains(named.get())) {
+                problems.add(("levelLabels names %s, which accepts leaves out: label only the levels the field "
+                    + "accepts").formatted(level));
+            }
+            if (label == null || label.isEmpty()) {
+                problems.add("levelLabels.%s has no text: give one word per locale, or leave the level out"
+                    .formatted(level));
+                return;
+            }
+            label.forEach((locale, text) -> {
+                if (locale.isBlank()) {
+                    problems.add(("levelLabels.%s has a text without a locale: key each text by its locale, such "
+                        + "as ar or en").formatted(level));
+                } else if (text == null || text.isBlank()) {
+                    problems.add("levelLabels.%s has an empty text for `%s`: give the word, or leave the locale out"
+                        .formatted(level, locale));
+                }
+            });
+        });
         return problems;
     }
 

@@ -51,6 +51,7 @@ Its contents are given by `(02)` GTIN of contents and `(37)` count, valid only t
 
 > **Origin:** settled by the coordinating agent, 2026-12-28, from the [design](spec.md)'s working names: `products`
 > became `gtins`; `unique` waits for the duplicate research ([#48](https://github.com/DataRun-ye/data-run-api/issues/48)).
+> `levelLabels` came from the scan-flow design the same day; its name and its place beside `accepts` are engineering's.
 
 **`scan`**: a `ScannedCode` field's settings, an optional object on the field (`ScanSettings` in code). Checked when a
 version is published, sent to phones with the field, and read again when an upload's codes are checked. A key it does
@@ -58,6 +59,13 @@ not have is refused at publish by name.
 
 **`accepts`**: the levels the field accepts, a list of `LOGISTIC_UNIT` and `TRADE_ITEM` (`CodeLevel`). Empty or absent:
 both.
+
+**`levelLabels`**: the word the app shows for each level, e.g. «بندل …8274» or «ليس ملصق بندل»: a map from a level to
+a label, the label as an element's is, locale to text: `{ "LOGISTIC_UNIT": { "ar": "بندل", "en": "Bale" } }`. One
+singular word per locale: the app puts numbers after a label and a colon («بندل: 12»), so no plural is needed. Each key
+must be a level the field accepts, and each text non-blank; an empty map is refused at publish. Absent, or for a level
+it leaves out: the app's own generic words. It sits beside `accepts`, not inside it, so `accepts` stays a list of
+names, and a level's words can be given when `accepts` is left out (both levels).
 
 **Level**: what a code names. A code that holds `(00)` names a **logistic unit**; `(02)` and `(37)` may come with it,
 only together. Otherwise a code that holds `(01)` and `(21)` names a **trade item**. Any other code names no single

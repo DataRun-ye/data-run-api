@@ -247,8 +247,8 @@ canonical projection generation exactly once. The stored template
 version remains the product/form-runtime contract; generated element metadata
 supports extraction and is not a second template authority.
 
-A `ScannedCode` field may carry `scan`, its settings (`accepts`, `gtins`,
-`fills`; their meaning is the [scanned-code glossary](../features/scanned-code/CONTEXT.md#settings-on-the-field)).
+A `ScannedCode` field may carry `scan`, its settings (`accepts`, `levelLabels`,
+`gtins`, `fills`; their meaning is the [scanned-code glossary](../features/scanned-code/CONTEXT.md#settings-on-the-field)).
 Publishing checks them on the processed fields, whose types and names are their
 data elements' (`ScanSettingsValidator`, run by
 `FormTemplateProcessor.processMetadata`), and refuses the version with `E1111`,

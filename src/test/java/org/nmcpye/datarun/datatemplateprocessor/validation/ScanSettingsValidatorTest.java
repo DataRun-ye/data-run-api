@@ -28,8 +28,9 @@ class ScanSettingsValidatorTest {
     @Test
     void settingsThatNameTheRowsFieldsAndRealGtinsPass() throws Exception {
         TemplateValidationResult result = validator.validate(form(scan("""
-            {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"], "gtins": ["06973325391877"],
-             "fills": {"count": "quantity", "entryMethod": "entry_method"}}""")));
+            {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"],
+             "levelLabels": {"LOGISTIC_UNIT": {"ar": "بندل", "en": "Bale"}, "TRADE_ITEM": {"ar": "ناموسية"}},
+             "gtins": ["06973325391877"], "fills": {"count": "quantity", "entryMethod": "entry_method"}}""")));
 
         assertThat(result.isValid()).as(result.toString()).isTrue();
     }
@@ -57,6 +58,34 @@ class ScanSettingsValidatorTest {
     }
 
     @Test
+    void anyLevelMayHaveWordsWhenAcceptsIsLeftOut() throws Exception {
+        assertThat(validator.validate(form(scan("""
+            {"levelLabels": {"LOGISTIC_UNIT": {"ar": "بندل"}, "TRADE_ITEM": {"ar": "ناموسية"}}}"""))).isValid())
+            .isTrue();
+    }
+
+    @Test
+    void levelLabelsForNoLevelOrALevelLeftOutOrWithoutWordsAreRefused() throws Exception {
+        assertThat(problems(form(scan("""
+            {"accepts": ["LOGISTIC_UNIT"],
+             "levelLabels": {"TRADE_ITEM": {"ar": "ناموسية"}, "BALE": {"ar": "بالة"},
+                             "LOGISTIC_UNIT": {"ar": " ", "": "Bale"}}}"""))))
+            .containsExactly(
+                "barcode: levelLabels names TRADE_ITEM, which accepts leaves out: label only the levels the field "
+                    + "accepts",
+                "barcode: levelLabels names `BALE`, which is no level: the levels are LOGISTIC_UNIT and TRADE_ITEM",
+                "barcode: levelLabels.LOGISTIC_UNIT has an empty text for `ar`: give the word, or leave the locale out",
+                "barcode: levelLabels.LOGISTIC_UNIT has a text without a locale: key each text by its locale, such as "
+                    + "ar or en");
+        assertThat(problems(form(scan("{\"levelLabels\": {}}")))).containsExactly(
+            "barcode: levelLabels is empty: leave it out to use the app's own words");
+        assertThat(problems(form(scan("{\"levelLabels\": {\"TRADE_ITEM\": {}, \"LOGISTIC_UNIT\": null}}"))))
+            .containsExactly(
+                "barcode: levelLabels.TRADE_ITEM has no text: give one word per locale, or leave the level out",
+                "barcode: levelLabels.LOGISTIC_UNIT has no text: give one word per locale, or leave the level out");
+    }
+
+    @Test
     void aMalformedGtinOrAWrongCheckDigitIsRefused() throws Exception {
         assertThat(problems(form(scan("{\"gtins\": [\"76402178\", \"0697332539187X\", \"06973325391878\"]}"))))
             .containsExactly(
@@ -71,7 +100,7 @@ class ScanSettingsValidatorTest {
     void aKeyTheSettingsDoNotHaveIsRefusedByName() throws Exception {
         assertThat(problems(form(scan("{\"gtin\": [\"06973325391877\"], \"fills\": {\"quantity\": \"quantity\"}}"))))
             .containsExactly(
-                "barcode: scan has no setting `gtin`: its settings are accepts, gtins and fills",
+                "barcode: scan has no setting `gtin`: its settings are accepts, levelLabels, gtins and fills",
                 "barcode: fills has no setting `quantity`: its settings are count and entryMethod");
     }
 
@@ -147,14 +176,16 @@ class ScanSettingsValidatorTest {
     @Test
     void storedSettingsKeepWhatWasSentAndDropUnknownKeys() throws Exception {
         String sent = """
-            {"accepts":["TRADE_ITEM"],"gtins":["06973325391877"],"fills":{"count":"quantity","later":1},"unique":"x"}""";
+            {"accepts":["TRADE_ITEM"],"levelLabels":{"TRADE_ITEM":{"ar":"ناموسية"}},"gtins":["06973325391877"],\
+            "fills":{"count":"quantity","later":1},"unique":"x"}""";
 
         ScanSettings read = new ObjectMapper().findAndRegisterModules().readValue(sent, ScanSettings.class);
 
         assertThat(read.unknownSettings()).containsExactly("unique");
         assertThat(read.getFills().unknownSettings()).containsExactly("later");
         assertThat(JSON.writeValueAsString(read))
-            .isEqualTo("{\"accepts\":[\"TRADE_ITEM\"],\"gtins\":[\"06973325391877\"],\"fills\":{\"count\":\"quantity\"}}");
+            .isEqualTo("{\"accepts\":[\"TRADE_ITEM\"],\"levelLabels\":{\"TRADE_ITEM\":{\"ar\":\"ناموسية\"}},"
+                + "\"gtins\":[\"06973325391877\"],\"fills\":{\"count\":\"quantity\"}}");
     }
 
     private List<String> problems(DataTemplateInstanceDto form) {

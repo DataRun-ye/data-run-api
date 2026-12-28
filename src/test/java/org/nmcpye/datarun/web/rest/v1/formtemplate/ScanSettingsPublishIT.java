@@ -56,7 +56,9 @@ class ScanSettingsPublishIT {
     @Test
     void goodSettingsAreStoredAndServedToPhonesWithTheField() throws Exception {
         String scan = """
-            {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"], "gtins": ["06973325391877"],
+            {"accepts": ["LOGISTIC_UNIT", "TRADE_ITEM"],
+             "levelLabels": {"LOGISTIC_UNIT": {"ar": "بندل", "en": "Bale"}, "TRADE_ITEM": {"ar": "ناموسية"}},
+             "gtins": ["06973325391877"],
              "fills": {"count": "sc_publish_quantity", "entryMethod": "sc_publish_entry"}}""";
 
         MvcResult published = publish("scFormGood1", scan, "rows", true);
@@ -89,7 +91,7 @@ class ScanSettingsPublishIT {
     @Test
     void badSettingsAreRefusedWithEachProblemAndNothingIsStored() throws Exception {
         MvcResult refused = publish("scFormBad01", """
-            {"accepts": ["BALE"], "gtins": ["06973325391878"],
+            {"accepts": ["BALE"], "levelLabels": {"TRADE_ITEM": {"ar": ""}}, "gtins": ["06973325391878"],
              "fills": {"count": "sc_publish_entry", "entryMethod": "sc_publish_day"}}""", "rows", true);
 
         assertThat(refused.getResponse().getStatus()).isEqualTo(400);
@@ -98,6 +100,8 @@ class ScanSettingsPublishIT {
         assertThat(error.get("message").asText()).contains(
             "Element: sc_publish_code",
             "accepts holds `BALE`, which is no level: the levels are LOGISTIC_UNIT and TRADE_ITEM",
+            "levelLabels names TRADE_ITEM, which accepts leaves out: label only the levels the field accepts",
+            "levelLabels.TRADE_ITEM has an empty text for `ar`: give the word, or leave the locale out",
             "gtins holds `06973325391878`, whose check digit is wrong: it should be 7",
             "fills.count names `sc_publish_entry`, whose type is Text: count needs a number field",
             "fills.entryMethod names `sc_publish_day`, which is in section `main`: a fill writes beside the scanned "

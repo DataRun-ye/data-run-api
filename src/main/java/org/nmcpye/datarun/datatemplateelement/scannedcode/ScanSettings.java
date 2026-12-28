@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,12 +30,20 @@ public class ScanSettings implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /** The settings' names, as the publish check lists them. */
-    public static final String SETTINGS = "accepts, gtins and fills";
+    public static final String SETTINGS = "accepts, levelLabels, gtins and fills";
 
     /** The levels the field accepts, {@link CodeLevel} names; none or empty: both. */
     @Getter
     @Setter
     private List<String> accepts;
+
+    /**
+     * The word the app shows for each level, keyed by {@link CodeLevel} name, each as an element's label is: locale to
+     * text, one singular word per locale. Only accepted levels may have one. Absent: the app's own words.
+     */
+    @Getter
+    @Setter
+    private Map<String, Map<String, String>> levelLabels;
 
     /**
      * The products the field accepts, 14-digit GTINs: a code's {@code (01)} or {@code (02)} must be one of them. A code
