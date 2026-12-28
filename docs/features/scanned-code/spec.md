@@ -49,10 +49,10 @@ the record? It was asked from practice first, and only then compared with today'
 | D7 | Parser | GS1 Syntax Engine through FFI; a Dart validator driven by GS1's dictionary; patch `gs1_barcode_parser` | The GS1 Syntax Engine (Apache-2.0): feasible by the spike (Linux run; Android arm64 and armv7 built, not yet run on a device; a Dart build hook compiles it). The Dart validator is the fallback (600-900 lines for these labels' subset). The patch is out: no check digits, no associations, the day-00 error [M]. **Server:** the same engine, release 1.4.1, through its own JNI binding, so both sides accept exactly the same element strings; DataRun's rules (normalized, one thing, levels, `gtins`) stay in Java on top. See [the server's engine](#the-servers-engine). |
 | D8 | Camera | defaults (today); configured | Formats limited to what the field accepts (Code 128, DataMatrix); 1920×1080 analysis set explicitly; every code of a frame considered; no window a long code cannot fit inside; continuous scanning; torch. Settled by a bench on real labels and low-end phones. |
 | D9 | Tracing to households | not now; a serial per net at hand-out | Not now (Nigeria: 74% of nets scanned, small hem labels, low light). V1 keeps the SSCC and batch at team receipt, and serials for loose nets. |
-| D10 | When uploads start refusing codes | at deploy; behind an activation switch | Behind the switch `scanned-code-check` (`DATARUN_ACTIVATION_SCANNED_CODE_CHECK`), off unless set to true, as every switch is ([api-v2.md](../../agent-context/api-v2.md#activation-switches)). The owner set no compatibility constraint for this redesign when the work began, so the check refuses the raw codes app 6.1.x stores (`RAW_SCAN`); the switch gates that break. Off, uploads keep scanned values as sent and no native code loads or runs: no engine, no startup self-check. Publishing checks the field's settings either way: none of its checks needs the engine. The switch goes on, on the owner's go, once the new app is out as a forced update. It is also the incident switch for the native path: set back to false, the container recreated, no native code runs. |
+| D10 | When uploads start refusing codes | at deploy; behind an activation switch | Behind the switch `scanned-code-check` (`DATARUN_ACTIVATION_SCANNED_CODE_CHECK`), off unless set to true, as every switch is ([api-v2.md](../../agent-context/api-v2.md#activation-switches)). The check refuses the raw codes app 6.1.x stores (`RAW_SCAN`), since D1 stores normalized codes. The owner set no compatibility constraint for this redesign when the work began, so that break is allowed; the switch decides when it happens. Off, uploads keep scanned values as sent and no native code loads or runs: no engine, no startup self-check. Publishing checks the field's settings either way: none of its checks needs the engine. The switch goes on, on the owner's go, once the new app is out as a forced update and 6.1.x uploads that hold scanned codes have stopped arriving. A forced update does not empty a phone's unsent records: a raw code still stored on a phone after the update is new to the server, so the new app asks for that label to be scanned again rather than sending it. It is also the incident switch for the native path: set back to false, the container recreated, no native code runs. |
 
-D10 came from the independent review of the server part, 2026-12-29 (its finding A), as the coordinating agent decided
-it; the owner has not yet reviewed it. What the owner set at the start, no compatibility constraint, is as the
+D10 came from the independent review of the server part, 2026-12-29 (its finding A). It is the coordinating agent's
+decision, put to the owner for the go at release. What the owner set at the start, no compatibility constraint, is as the
 coordinating agent recorded it.
 
 ## Engine wrapper rules (from the spike)
@@ -94,7 +94,7 @@ dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0
   closed after, never called once closed. The server does not start when the library fails to load or reads a known
   code wrongly (`Gs1SyntaxEngineStartupCheck`: a net, an SSCC, a wrong check digit, a count without the AIs it
   requires, with requisites checked and not). A broken image fails its start rather than its uploads one by one;
-  since a deploy replaces the container, the API is then down until the previous image is restored.
+  since a deploy replaces the container, the API is then down until the previous image is restored or the switch is set back to false.
 
 The engine's messages are English and carry no code; `EngineRefusals` reads the problem from the message of the
 vendored release, and the vectors test runs the engine alone on every vector. A linter rule outside the usual
@@ -104,7 +104,7 @@ problems (a country code that is none, for example) is `BAD_VALUE`.
 
 Settled in [CONTEXT.md](CONTEXT.md#settings-on-the-field): `scan` with `accepts` (levels: logistic unit, trade item),
 `levelLabels` (the app's word for each level, per locale; optional), `gtins` (was `products`; optional) and `fills`
-(`count` to a number field; `entryMethod` to a Text field, or to a SelectOne whose options are coded `SCANNED` and
+(`count` to a whole-number field that is never negative; `entryMethod` to a Text field, or to a SelectOne whose options are coded `SCANNED` and
 `TYPED`, so summaries can filter typed codes); and `expectedCount` (a number field outside every repeat, such as the
 waybill's count, that the app's counter shows: «603 من 607»; optional, not checked on upload). `unique` (scope: the
 activity, per movement kind) waits for the duplicate research.

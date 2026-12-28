@@ -112,7 +112,18 @@ Use the second command alone when the image has not changed. Each deploy
 rewrites the staging host's `.env`, so a feature switch is set for the deploy
 in the caller's environment, as `true` or `false`; for example
 `DATARUN_ACTIVATION_SCANNED_CODE_CHECK=true DATARUN_STAGING_REHEARSAL=true
-scripts/staging/rehearse.sh`. Switches not set stay off. To baseline
+scripts/staging/rehearse.sh`. Switches not set stay off.
+
+A release that adds or changes code behind a switch rehearses it both ways:
+first with the switch on, checking what it turns on (for the scanned-code
+check: the start log line "GS1's Syntax Engine 1.4.1 loaded", and one upload
+refused with E4130), then deployed again with it off, as production starts.
+Otherwise the first run of that code would be production's.
+
+Turning a switch on in production, on the owner's go: keep the host `.env` as
+the rollback copy, set the switch to `true` in `.env`, recreate the `app`
+service, and watch health and the start log. If the app is not healthy, set it
+back to `false` and recreate the service again. To baseline
 staging against production without building, set `DATARUN_API_IMAGE` to the
 image production is running and rehearse; Liquibase then has nothing to apply.
 

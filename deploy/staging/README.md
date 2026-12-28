@@ -29,6 +29,14 @@ DATARUN_STAGING_REHEARSAL=true scripts/staging/rehearse.sh
 
 When reusing the same candidate, run only the second command.
 
+A feature switch is set for one deploy in the caller's environment, as `true`
+or `false`, for example
+`DATARUN_ACTIVATION_SCANNED_CODE_CHECK=true DATARUN_STAGING_REHEARSAL=true scripts/staging/rehearse.sh`.
+Each deploy rewrites the host's `.env`, so a value edited there by hand does
+not survive. A switch the staging compose file does not pass stops the deploy.
+Code behind a switch is rehearsed both ways: on, then deployed again off
+(`docs/agent-context/release-boundary.md`).
+
 On success, staging remains running for mobile and administrator testing until
 the next explicit rehearsal. On failure, stop and report the final error; do
 not continue with later commands or diagnose database/container internals.

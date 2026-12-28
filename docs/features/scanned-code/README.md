@@ -15,7 +15,7 @@ stores whatever the camera returns ([what it does today](research/2026-12-28-cur
 
 | File | Role |
 | --- | --- |
-| [spec.md](spec.md) | The design: what practice settles, decisions D1-D9 with their options, settings, what stays outside V1, the form configuration it implies, a walk-through. |
+| [spec.md](spec.md) | The design: what practice settles, decisions D1-D10 with their options, settings, what stays outside V1, the form configuration it implies, a walk-through. |
 | [CONTEXT.md](CONTEXT.md) | The glossary. New code and docs use these words. |
 | [test-vectors.json](test-vectors.json) | Shared test vectors: inputs, with a field's `scan` where it matters, each valid or refused for a [problem](CONTEXT.md#checks-on-upload). The server's tests read it ([ScannedCodeVectorsTest](../../../src/test/java/org/nmcpye/datarun/datatemplateelement/scannedcode/ScannedCodeVectorsTest.java)), and the app's are to. |
 | [research/2026-12-28-gs1-barcode-practice.md](research/2026-12-28-gs1-barcode-practice.md) | GS1 practice: representation, checks, packaging levels, typed entry, configuration in mature products, scanning on phones. |
