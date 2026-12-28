@@ -19,6 +19,8 @@ if ! command -v readelf >/dev/null 2>&1; then
     exit 1
 fi
 
+export LC_ALL=C
+
 header=$(readelf --file-header "$library")
 class=$(printf '%s\n' "$header" | sed -n 's/^ *Class: *//p')
 machine=$(printf '%s\n' "$header" | sed -n 's/^ *Machine: *//p')
@@ -27,11 +29,25 @@ if [ "$class" != "ELF64" ] || [ "$machine" != "Advanced Micro Devices X86-64" ];
     exit 1
 fi
 
-newest_needed=$(readelf --version-info --wide "$library" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' \
-    | sort -u -V | tail -n 1)
+# The only shared library it may need is glibc's libc, which the image has.
+dynamic=$(readelf --dynamic --wide "$library")
+needed=$(printf '%s\n' "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u | tr '\n' ' ')
+if [ "$needed" != "libc.so.6 " ]; then
+    echo "$library needs [${needed% }]: only libc.so.6 is allowed" >&2
+    exit 1
+fi
+
+# A library linked against glibc names at least one GLIBC_ version; none means it was not (musl, or a failed read).
+versions=$(readelf --version-info --wide "$library")
+newest_needed=$(printf '%s\n' "$versions" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -u -V \
+    | tail -n 1)
+if [ -z "$newest_needed" ]; then
+    echo "$library names no glibc symbol version: it was not linked against glibc" >&2
+    exit 1
+fi
 newest=$(printf '%s\n%s\n' "$newest_needed" "$newest_allowed" | sort -V | tail -n 1)
 if [ "$newest" != "$newest_allowed" ]; then
     echo "$library needs glibc $newest_needed, newer than the production image's $newest_allowed" >&2
     exit 1
 fi
-echo "$library: x86-64, needs glibc ${newest_needed:-(none)}, the production image has $newest_allowed"
+echo "$library: x86-64, needs libc.so.6 with glibc $newest_needed, the production image has $newest_allowed"
