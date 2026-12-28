@@ -168,9 +168,26 @@ class ScanSettingsValidatorTest {
     void aFillsTargetOfTheWrongTypeIsRefused() throws Exception {
         assertThat(problems(form(scan("{\"fills\": {\"count\": \"entry_method\", \"entryMethod\": \"quantity\"}}"))))
             .containsExactly(
-                "barcode: fills.count names `entry_method`, whose type is Text: count needs a number field (Number or "
-                    + "an Integer type)",
+                "barcode: fills.count names `entry_method`, whose type is Text: count needs a number field that can "
+                    + "hold a count (Number, Integer, IntegerPositive, IntegerZeroOrPositive)",
                 "barcode: fills.entryMethod names `quantity`, whose type is Integer: entryMethod needs a Text field");
+    }
+
+    /** A count is positive: every number type that holds one may take it, and a negative-only type may not. */
+    @Test
+    void aCountGoesOnlyToANumberTypeThatCanHoldIt() throws Exception {
+        for (ValueType type : List.of(ValueType.Number, ValueType.Integer, ValueType.IntegerPositive,
+            ValueType.IntegerZeroOrPositive)) {
+            DataTemplateInstanceDto form = form(scan("{\"fills\": {\"count\": \"quantity\"}}"));
+            field(form, "quantity").setType(type);
+            assertThat(problems(form)).as(type.name()).isEmpty();
+        }
+        DataTemplateInstanceDto negative = form(scan("{\"fills\": {\"count\": \"quantity\"}}"));
+        field(negative, "quantity").setType(ValueType.IntegerNegative);
+
+        assertThat(problems(negative)).containsExactly("barcode: fills.count names `quantity`, whose type is "
+            + "IntegerNegative: count needs a number field that can hold a count (Number, Integer, IntegerPositive, "
+            + "IntegerZeroOrPositive)");
     }
 
     @Test

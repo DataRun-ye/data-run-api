@@ -14,6 +14,8 @@ import org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateVa
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,13 +41,17 @@ import java.util.stream.Collectors;
  *   <li>an empty {@code gtins}, or a GTIN that is not 14 digits or whose check digit is wrong;</li>
  *   <li>a {@code fills} target that is no field of the form, is not in the scanned field's own section (a fill
  *       writes beside the scanned field: in the row a scan adds when the section repeats, in the record when it does
- *       not), or has the wrong type: {@code count} a number field, {@code entryMethod} a Text field.</li>
+ *       not), or has the wrong type: {@code count} a number field that can hold a count (not
+ *       {@code IntegerNegative}), {@code entryMethod} a Text field.</li>
  * </ul>
  */
 public final class ScanSettingsValidator implements TemplateValidator {
 
     private static final String CONTEXT = "scan";
     private static final int GTIN_LENGTH = 14;
+    /** The number types a counted quantity fits: every one that holds a positive whole number. */
+    private static final Set<ValueType> COUNT_TYPES = Collections.unmodifiableSet(EnumSet.of(
+        ValueType.Number, ValueType.Integer, ValueType.IntegerPositive, ValueType.IntegerZeroOrPositive));
     private static final String LEVELS =
         Arrays.stream(CodeLevel.values()).map(Enum::name).collect(Collectors.joining(" and "));
 
@@ -95,7 +101,8 @@ public final class ScanSettingsValidator implements TemplateValidator {
         if (fills != null) {
             fills.unknownSettings().forEach(key -> problems.add(
                 "fills has no setting `%s`: its settings are %s".formatted(key, ScanFills.SETTINGS)));
-            fillProblem("count", fills.getCount(), ValueType::isNumeric, "a number field (Number or an Integer type)",
+            fillProblem("count", fills.getCount(), COUNT_TYPES::contains, "a number field that can hold a count ("
+                + COUNT_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")) + ")",
                 field.getParent(), fieldsByName).ifPresent(problems::add);
             fillProblem("entryMethod", fills.getEntryMethod(), type -> type == ValueType.Text, "a Text field",
                 field.getParent(), fieldsByName).ifPresent(problems::add);

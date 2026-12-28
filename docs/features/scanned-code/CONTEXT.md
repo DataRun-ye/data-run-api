@@ -80,7 +80,8 @@ product. An empty list is refused at publish.
 field may sit in a repeated section, where a fill writes into the row the scan fills, or outside any, where it writes
 into the record; a target in another section, a nested one included, is refused at publish.
 
-- **`count`**: a number field (`Number` or an `Integer` type) that gets the counted quantity: the count as packed,
+- **`count`**: a number field that can hold a count (`Number`, `Integer`, `IntegerPositive` or
+  `IntegerZeroOrPositive`; not `IntegerNegative`) that gets the counted quantity: the count as packed,
   `(37)`, when a logistic unit's code holds it, and 1 for a trade item.
 - **`entryMethod`**: a `Text` field that gets how the code was entered: `SCANNED` or `TYPED`.
 
