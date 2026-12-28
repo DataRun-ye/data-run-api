@@ -22,7 +22,5 @@ public enum ValueTypeRendering {
      * the stored versions are read with Hibernate's default JSON mapper, which refuses an unknown constant, so it
      * stays.
      */
-    BAR_CODE,
-    /** Nothing sets it; no published version stores it (production, 2026-12-28). */
-    GS1_DATAMATRIX
+    BAR_CODE
 }
