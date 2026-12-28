@@ -14,6 +14,22 @@ if [[ ! -f "$manifest" ]]; then
     exit 2
 fi
 
+# Feature switches for this deploy come from the caller's environment, for
+# example DATARUN_ACTIVATION_SCANNED_CODE_CHECK=true. Each deploy rewrites the
+# host .env, so a switch set by hand there does not survive. Only names of the
+# form DATARUN_ACTIVATION_<NAME> with the value true or false are passed on.
+activation_lines=""
+while IFS='=' read -r name value; do
+    if [[ "$name" =~ ^DATARUN_ACTIVATION_[A-Z0-9_]+$ ]]; then
+        if [[ "$value" != "true" && "$value" != "false" ]]; then
+            echo "$name must be true or false" >&2
+            exit 2
+        fi
+        activation_lines+="printf '%s=%s\\n' '$name' '$value'; "
+        echo "Staging switch: $name=$value"
+    fi
+done < <(env | grep -E '^DATARUN_ACTIVATION_' || true)
+
 scp \
     "$manifest" \
     deploy/staging/compose.yml \
@@ -45,6 +61,7 @@ ssh "$staging_api_ssh" "
         printf 'STAGING_DATABASE_USERNAME=datarun_staging\\n'
         printf 'STAGING_DATABASE_PASSWORD=%s\\n' \"\$database_password\"
         printf 'DATARUN_JWT_BASE64_SECRET=%s\\n' \"\$jwt_secret\"
+        $activation_lines
     } > '$runtime_dir/.env'
     chmod 0600 '$runtime_dir/.env'
 

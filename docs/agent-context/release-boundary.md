@@ -108,7 +108,11 @@ scripts/staging/publish-candidate.sh
 DATARUN_STAGING_REHEARSAL=true scripts/staging/rehearse.sh
 ```
 
-Use the second command alone when the image has not changed. To baseline
+Use the second command alone when the image has not changed. Each deploy
+rewrites the staging host's `.env`, so a feature switch is set for the deploy
+in the caller's environment, as `true` or `false`; for example
+`DATARUN_ACTIVATION_SCANNED_CODE_CHECK=true DATARUN_STAGING_REHEARSAL=true
+scripts/staging/rehearse.sh`. Switches not set stay off. To baseline
 staging against production without building, set `DATARUN_API_IMAGE` to the
 image production is running and rehearse; Liquibase then has nothing to apply.
 
