@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>settings on a field that is not {@code ScannedCode};</li>
  *   <li>a key the settings, or their {@code fills}, do not have;</li>
- *   <li>an {@code accepts} value that is no {@link CodeLevel};</li>
+ *   <li>an empty {@code accepts}, or a value of it that is no {@link CodeLevel};</li>
  *   <li>an empty {@code levelLabels}, one for a level that is none or that the field does not accept, or one
  *       without a text, with a text without a locale, or with an empty text;</li>
  *   <li>an empty {@code gtins}, or a GTIN that is not 14 digits or whose check digit is wrong;</li>
@@ -90,6 +90,9 @@ public final class ScanSettingsValidator implements TemplateValidator {
         scan.unknownSettings().forEach(key ->
             problems.add("scan has no setting `%s`: its settings are %s".formatted(key, ScanSettings.SETTINGS)));
         if (scan.getAccepts() != null) {
+            if (scan.getAccepts().isEmpty()) {
+                problems.add("accepts is empty: leave it out to accept both levels");
+            }
             for (String level : scan.getAccepts()) {
                 if (CodeLevel.named(level).isEmpty()) {
                     problems.add("accepts holds `%s`, which is no level: the levels are %s".formatted(level, LEVELS));

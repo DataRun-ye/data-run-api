@@ -38,8 +38,14 @@ class ScanSettingsValidatorTest {
     @Test
     void emptyOrAbsentSettingsPass() throws Exception {
         assertThat(validator.validate(form(scan("{}"))).isValid()).isTrue();
-        assertThat(validator.validate(form(scan("{\"accepts\": []}"))).isValid()).isTrue();
         assertThat(validator.validate(form(null)).isValid()).isTrue();
+    }
+
+    /** An empty list says nothing a field can accept, as an empty gtins does: refused, to be left out instead. */
+    @Test
+    void anEmptyAcceptsIsRefused() throws Exception {
+        assertThat(problems(form(scan("{\"accepts\": []}"))))
+            .containsExactly("barcode: accepts is empty: leave it out to accept both levels");
     }
 
     @Test

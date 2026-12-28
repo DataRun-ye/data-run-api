@@ -32,7 +32,7 @@ public class ScanSettings implements Serializable {
     /** The settings' names, as the publish check lists them. */
     public static final String SETTINGS = "accepts, levelLabels, gtins and fills";
 
-    /** The levels the field accepts, {@link CodeLevel} names; none or empty: both. */
+    /** The levels the field accepts, {@link CodeLevel} names; absent: both. An empty list is refused at publish. */
     @Getter
     @Setter
     private List<String> accepts;
@@ -72,8 +72,8 @@ public class ScanSettings implements Serializable {
     }
 
     /**
-     * The levels accepted: both when {@link #accepts} names none. A name that is no level (a publish refuses it)
-     * counts for none.
+     * The levels accepted: both when {@link #accepts} is absent, or empty (which a publish refuses). A name that is no
+     * level (which a publish refuses) counts for none.
      */
     public Set<CodeLevel> acceptedLevels() {
         if (accepts == null || accepts.isEmpty()) {

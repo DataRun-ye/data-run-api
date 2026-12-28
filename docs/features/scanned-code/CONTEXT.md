@@ -57,8 +57,8 @@ Its contents are given by `(02)` GTIN of contents and `(37)` count, valid only t
 version is published, sent to phones with the field, and read again when an upload's codes are checked. A key it does
 not have is refused at publish by name.
 
-**`accepts`**: the levels the field accepts, a list of `LOGISTIC_UNIT` and `TRADE_ITEM` (`CodeLevel`). Empty or absent:
-both.
+**`accepts`**: the levels the field accepts, a list of `LOGISTIC_UNIT` and `TRADE_ITEM` (`CodeLevel`). Absent: both.
+An empty list is refused at publish.
 
 **`levelLabels`**: the word the app shows for each level, e.g. «بندل …8274» or «ليس ملصق بندل»: a map from a level to
 a label, the label as an element's is, locale to text: `{ "LOGISTIC_UNIT": { "ar": "بندل", "en": "Bale" } }`. One
