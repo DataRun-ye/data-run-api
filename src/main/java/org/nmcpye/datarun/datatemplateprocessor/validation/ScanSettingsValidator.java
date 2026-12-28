@@ -44,8 +44,9 @@ import java.util.stream.Collectors;
  *   <li>a {@code fills} target that is no field of the form, is not in the scanned field's repeat scope (a fill
  *       writes beside the scanned field: in the row a scan adds when the field repeats, a plain group inside the row
  *       included, in the record when it does not), or has the wrong type: {@code count} a number field that can
- *       hold a count (not {@code IntegerNegative}), {@code entryMethod} a Text field, or a SelectOne field whose
- *       option set holds options coded {@code SCANNED} and {@code TYPED} ({@link ScanFills#ENTRY_METHODS});</li>
+ *       hold a count ({@code IntegerPositive} or {@code IntegerZeroOrPositive}), {@code entryMethod} a Text field,
+ *       or a SelectOne field whose option set holds options coded {@code SCANNED} and {@code TYPED}
+ *       ({@link ScanFills#ENTRY_METHODS});</li>
  *   <li>an {@code expectedCount} that is empty, is no field of the form, is inside a repeated section, or is not a
  *       number field that can hold a count.</li>
  * </ul>
@@ -54,9 +55,12 @@ public final class ScanSettingsValidator implements TemplateValidator {
 
     private static final String CONTEXT = "scan";
     private static final int GTIN_LENGTH = 14;
-    /** The number types a counted quantity fits: every one that holds a positive whole number. */
+    /**
+     * The number types a count fits, a counted quantity or an expected count: the whole numbers that are never
+     * negative. {@code Number} holds fractions, and {@code Integer} and {@code Number} negatives, which no count is.
+     */
     private static final Set<ValueType> COUNT_TYPES = Collections.unmodifiableSet(EnumSet.of(
-        ValueType.Number, ValueType.Integer, ValueType.IntegerPositive, ValueType.IntegerZeroOrPositive));
+        ValueType.IntegerPositive, ValueType.IntegerZeroOrPositive));
     private static final String LEVELS =
         Arrays.stream(CodeLevel.values()).map(Enum::name).collect(Collectors.joining(" and "));
     private static final String ENTRY_METHOD_CODES = String.join(" and ", ScanFills.ENTRY_METHODS);

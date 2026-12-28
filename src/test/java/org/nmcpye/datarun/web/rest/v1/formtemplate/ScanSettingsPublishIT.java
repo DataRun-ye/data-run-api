@@ -48,7 +48,7 @@ class ScanSettingsPublishIT {
     @BeforeEach
     void dataElements() {
         dataElement("scDeCode001", "sc_publish_code", "ScannedCode");
-        dataElement("scDeQty0001", "sc_publish_quantity", "Integer");
+        dataElement("scDeQty0001", "sc_publish_quantity", "IntegerZeroOrPositive");
         dataElement("scDeEntry01", "sc_publish_entry", "Text");
         dataElement("scDeDay0001", "sc_publish_day", "Date");
         dataElement("scDeEntSel1", "sc_publish_entry_choice", "SelectOne");
@@ -154,13 +154,13 @@ class ScanSettingsPublishIT {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"uid": "scFormBad02", "name": "sc not scanned",
-                     "fields": [{"id": "scDeQty0001", "parent": "main", "type": "Integer", "scan": {}}],
+                     "fields": [{"id": "scDeQty0001", "parent": "main", "type": "IntegerZeroOrPositive", "scan": {}}],
                      "sections": [{"name": "main"}]}"""))
             .andReturn();
 
         assertThat(refused.getResponse().getStatus()).isEqualTo(400);
         assertThat(JSON.readTree(refused.getResponse().getContentAsString()).at("/error/message").asText())
-            .contains("scan settings are for a ScannedCode field; this field is Integer");
+            .contains("scan settings are for a ScannedCode field; this field is IntegerZeroOrPositive");
     }
 
     /**
@@ -177,7 +177,7 @@ class ScanSettingsPublishIT {
                        {"id": "scDeDay0001", "parent": "main", "type": "Date"},
                        {"id": "scDeExpect1", "parent": "main", "type": "IntegerZeroOrPositive"},
                        {"id": "scDeCode001", "parent": "%s", "type": "ScannedCode", "scan": %s},
-                       {"id": "scDeQty0001", "parent": "%s", "type": "Integer"},
+                       {"id": "scDeQty0001", "parent": "%s", "type": "IntegerZeroOrPositive"},
                        {"id": "scDeEntry01", "parent": "%s", "type": "Text"}],
                      "sections": [{"name": "main"},
                                   {"name": "%s", "parent": "main", "repeatable": %s}]}"""

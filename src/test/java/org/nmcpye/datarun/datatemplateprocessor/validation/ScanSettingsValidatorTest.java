@@ -63,7 +63,7 @@ class ScanSettingsValidatorTest {
         field(form, "quantity").setScan(scan("{}"));
 
         assertThat(problems(form)).containsExactly(
-            "quantity: scan settings are for a ScannedCode field; this field is Integer");
+            "quantity: scan settings are for a ScannedCode field; this field is IntegerZeroOrPositive");
     }
 
     @Test
@@ -153,7 +153,7 @@ class ScanSettingsValidatorTest {
         FormDataElementConf top = scanned("top_code", null);
         top.setScan(scan("{\"fills\": {\"count\": \"top_count\", \"entryMethod\": \"note\"}}"));
         form.getFields().add(top);
-        form.getFields().add(field("top_count", null, ValueType.Number));
+        form.getFields().add(field("top_count", null, ValueType.IntegerZeroOrPositive));
 
         assertThat(validator.validate(form).isValid()).as(validator.validate(form).toString()).isTrue();
     }
@@ -186,7 +186,7 @@ class ScanSettingsValidatorTest {
         DataTemplateInstanceDto form = form(scan("{\"fills\": {\"count\": \"box_quantity\"}}"));
         form.getSections().add(section("details", "transactions", false));
         form.getSections().add(section("boxes", "details", true));
-        form.getFields().add(field("box_quantity", "boxes", ValueType.Integer));
+        form.getFields().add(field("box_quantity", "boxes", ValueType.IntegerZeroOrPositive));
 
         assertThat(problems(form)).containsExactly(
             "barcode: fills.count names `box_quantity`, which is in the rows of `boxes`: a fill writes beside the "
@@ -198,9 +198,9 @@ class ScanSettingsValidatorTest {
         assertThat(problems(form(scan("{\"fills\": {\"count\": \"entry_method\", \"entryMethod\": \"quantity\"}}"))))
             .containsExactly(
                 "barcode: fills.count names `entry_method`, whose type is Text: count needs a number field that can "
-                    + "hold a count (Number, Integer, IntegerPositive, IntegerZeroOrPositive)",
-                "barcode: fills.entryMethod names `quantity`, whose type is Integer: entryMethod needs a Text field, "
-                    + "or a SelectOne field whose options are coded SCANNED and TYPED");
+                    + "hold a count (IntegerPositive, IntegerZeroOrPositive)",
+                "barcode: fills.entryMethod names `quantity`, whose type is IntegerZeroOrPositive: entryMethod needs "
+                    + "a Text field, or a SelectOne field whose options are coded SCANNED and TYPED");
     }
 
     /** A two-value choice: as a SelectOne, its options coded as the entry methods, other options left alone. */
@@ -243,17 +243,17 @@ class ScanSettingsValidatorTest {
     @Test
     void anExpectedCountThatIsEmptyNoFieldInARepeatOrNotACountIsRefused() throws Exception {
         assertThat(problems(form(scan("{\"expectedCount\": \" \"}")))).containsExactly("barcode: expectedCount is "
-            + "empty: name a number field that can hold a count (Number, Integer, IntegerPositive, "
-            + "IntegerZeroOrPositive) outside every repeated section, or leave it out");
+            + "empty: name a number field that can hold a count (IntegerPositive, IntegerZeroOrPositive) outside "
+            + "every repeated section, or leave it out");
         assertThat(problems(form(scan("{\"expectedCount\": \"waybill\"}")))).containsExactly(
             "barcode: expectedCount names `waybill`, which is no field of this form");
         assertThat(problems(form(scan("{\"expectedCount\": \"quantity\"}")))).containsExactly("barcode: "
             + "expectedCount names `quantity`, which is in the rows of `transactions`: the expected count is the "
-            + "record's, in a number field that can hold a count (Number, Integer, IntegerPositive, "
-            + "IntegerZeroOrPositive) outside every repeated section");
+            + "record's, in a number field that can hold a count (IntegerPositive, IntegerZeroOrPositive) outside "
+            + "every repeated section");
         assertThat(problems(form(scan("{\"expectedCount\": \"note\"}")))).containsExactly("barcode: expectedCount "
-            + "names `note`, whose type is Text: expectedCount needs a number field that can hold a count (Number, "
-            + "Integer, IntegerPositive, IntegerZeroOrPositive) outside every repeated section");
+            + "names `note`, whose type is Text: expectedCount needs a number field that can hold a count "
+            + "(IntegerPositive, IntegerZeroOrPositive) outside every repeated section");
     }
 
     /** A SelectMulti holds a list, not one code: refused for its type. */
@@ -268,21 +268,33 @@ class ScanSettingsValidatorTest {
             + "TYPED");
     }
 
-    /** A count is positive: every number type that holds one may take it, and a negative-only type may not. */
+    /**
+     * A count is a whole number, never negative: a counted quantity and an expected count go only to a type that holds
+     * nothing else. {@code Number} holds fractions, and it and {@code Integer} hold negatives.
+     */
     @Test
-    void aCountGoesOnlyToANumberTypeThatCanHoldIt() throws Exception {
-        for (ValueType type : List.of(ValueType.Number, ValueType.Integer, ValueType.IntegerPositive,
-            ValueType.IntegerZeroOrPositive)) {
-            DataTemplateInstanceDto form = form(scan("{\"fills\": {\"count\": \"quantity\"}}"));
+    void aCountGoesOnlyToAWholeNumberThatIsNeverNegative() throws Exception {
+        for (ValueType type : List.of(ValueType.IntegerPositive, ValueType.IntegerZeroOrPositive)) {
+            DataTemplateInstanceDto form = form(scan(
+                "{\"fills\": {\"count\": \"quantity\"}, \"expectedCount\": \"expected\"}"));
             field(form, "quantity").setType(type);
+            field(form, "expected").setType(type);
             assertThat(problems(form)).as(type.name()).isEmpty();
         }
-        DataTemplateInstanceDto negative = form(scan("{\"fills\": {\"count\": \"quantity\"}}"));
-        field(negative, "quantity").setType(ValueType.IntegerNegative);
+        for (ValueType type : List.of(ValueType.Number, ValueType.Integer, ValueType.IntegerNegative,
+            ValueType.Percentage, ValueType.UnitInterval)) {
+            DataTemplateInstanceDto form = form(scan(
+                "{\"fills\": {\"count\": \"quantity\"}, \"expectedCount\": \"expected\"}"));
+            field(form, "quantity").setType(type);
+            field(form, "expected").setType(type);
 
-        assertThat(problems(negative)).containsExactly("barcode: fills.count names `quantity`, whose type is "
-            + "IntegerNegative: count needs a number field that can hold a count (Number, Integer, IntegerPositive, "
-            + "IntegerZeroOrPositive)");
+            assertThat(problems(form)).as(type.name()).containsExactly(
+                ("barcode: fills.count names `quantity`, whose type is %s: count needs a number field that can hold "
+                    + "a count (IntegerPositive, IntegerZeroOrPositive)").formatted(type),
+                ("barcode: expectedCount names `expected`, whose type is %s: expectedCount needs a number field that "
+                    + "can hold a count (IntegerPositive, IntegerZeroOrPositive) outside every repeated section")
+                    .formatted(type));
+        }
     }
 
     @Test
@@ -324,10 +336,10 @@ class ScanSettingsValidatorTest {
         FormDataElementConf barcode = scanned("barcode", "transactions");
         barcode.setScan(barcodeScan);
         List<FormDataElementConf> fields = new ArrayList<>(List.of(
-            field("expected", "main", ValueType.Integer),
+            field("expected", "main", ValueType.IntegerPositive),
             field("note", "main", ValueType.Text),
             barcode,
-            field("quantity", "transactions", ValueType.Integer),
+            field("quantity", "transactions", ValueType.IntegerZeroOrPositive),
             field("entry_method", "transactions", ValueType.Text)));
         return new DataTemplateInstanceDto("scForm00001", null, null, "receipt", null, null, null, fields, sections);
     }

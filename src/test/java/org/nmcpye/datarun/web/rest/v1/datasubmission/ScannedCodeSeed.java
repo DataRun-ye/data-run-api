@@ -99,7 +99,7 @@ final class ScannedCodeSeed {
                 ON CONFLICT DO NOTHING""");
             dataElement("scDeUpHead1", "sc_upload_delivery", "ScannedCode");
             dataElement("scDeUpCode1", "sc_upload_code", "ScannedCode");
-            dataElement("scDeUpQty01", "sc_upload_quantity", "Integer");
+            dataElement("scDeUpQty01", "sc_upload_quantity", "IntegerZeroOrPositive");
         });
         Integer published = jdbc.queryForObject("SELECT count(*) FROM data_template_version WHERE template_uid = :form",
             Map.of("form", FORM), Integer.class);
@@ -114,7 +114,7 @@ final class ScannedCodeSeed {
                             "scan": {"accepts": ["LOGISTIC_UNIT"]}},
                            {"id": "scDeUpCode1", "parent": "rows", "type": "ScannedCode",
                             "scan": {"gtins": ["06973325391877"], "fills": {"count": "sc_upload_quantity"}}},
-                           {"id": "scDeUpQty01", "parent": "rows", "type": "Integer"}],
+                           {"id": "scDeUpQty01", "parent": "rows", "type": "IntegerZeroOrPositive"}],
                          "sections": [{"name": "main"}, {"name": "rows", "parent": "main", "repeatable": true}]}"""))
                 .andReturn();
             assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
