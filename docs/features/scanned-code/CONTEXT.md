@@ -27,8 +27,9 @@ DataMatrix, `]Q3` QR). It is never stored.
 **Element string**: an AI and its data. A code's value is its element strings.
 
 **Normalized code**: the element strings in printed form, sorted by AI, e.g.
-`(01)06973325391877(10)YE522545(11)251200(21)032561AD7`. This is the stored value. _Avoid_: raw code (that is what a
-camera returns, quirks included).
+`(01)06973325391877(10)YE522545(11)251200(21)032561AD7`. AIs sort as text, character by character, on the server and
+in the app alike, not as numbers: `(240)` comes before `(37)`. This is the stored value. _Avoid_: raw code (that is
+what a camera returns, quirks included).
 
 **HRI** (human-readable interpretation): the text printed under a symbol, AIs in brackets. It is what a person types
 when a symbol cannot be read.
