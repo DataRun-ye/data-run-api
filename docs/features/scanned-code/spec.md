@@ -79,9 +79,10 @@ dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0
 - **Fault risk:** a native fault stops the whole server, and with `restart: always` a poisoned upload sent again could
   stop it again. The upstream AI-data fuzzer ran 120 s with ASan and UBSan, asserts on, over 16.9 million inputs:
   no fault. The wrapper (`Gs1SyntaxEngine`) keeps to what the native code needs: printable ASCII only (control
-  characters, `|` and anything outside ASCII become `#`, which no GS1 data holds), never more than its 8191
-  characters, no element's data over 90 characters, never null, one engine per value on one thread, closed after,
-  never called once closed. The server does not start when the library fails to load or misreads three known codes
+  characters, `|` and anything outside ASCII become `^`, one per UTF-16 unit, which the engine takes for its FNC1 and
+  refuses in every AI's data, so the code is refused at that AI; not `#`, which CSET 39, (8010)'s, allows), never more
+  than its 8191 characters, no element's data over 90 characters, never null, one engine per value on one thread,
+  closed after, never called once closed. The server does not start when the library fails to load or misreads three known codes
   (`Gs1SyntaxEngineStartupCheck`), so a broken image fails its deploy instead of its uploads.
 
 The engine's messages are English and carry no code; `EngineRefusals` reads the problem from the message of the

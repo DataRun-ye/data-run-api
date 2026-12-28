@@ -20,8 +20,8 @@ import java.util.Optional;
  *   <li>every option is set on every call, since an instance keeps them;</li>
  *   <li>after a refusal its message is read from the binding's exception, before any other call clears it;</li>
  *   <li>the input is never null, never longer than the engine's own limit ({@value #MAX_INPUT} characters), and
- *       printable ASCII only: a character the engine would misread ({@link #forEngine}) becomes {@code #}, which no GS1
- *       data allows, so the engine refuses it where it stands, and what it echoes back is ASCII too;</li>
+ *       printable ASCII only: a character the engine would misread ({@link #forEngine}) becomes {@code ^}, which the
+ *       engine refuses in every AI's data, so it refuses the code at that AI, and what it echoes back is ASCII too;</li>
  *   <li>no call follows {@link #close}.</li>
  * </ul>
  * The engine runs with its embedded AI table, GS1 Syntax Dictionary release 2026-01-27; unknown AIs are refused.
@@ -30,6 +30,9 @@ final class Gs1SyntaxEngine implements AutoCloseable {
 
     /** The longest input the engine reads, its {@code MAX_DATA}. */
     static final int MAX_INPUT = 8191;
+
+    /** What {@link #forEngine} gives the engine for a character it would misread. */
+    static final char MISREAD = '^';
 
     /** What the engine read, or why it refused the input. */
     sealed interface Result permits Elements, Refusal {
@@ -134,16 +137,19 @@ final class Gs1SyntaxEngine implements AutoCloseable {
     }
 
     /**
-     * {@code text} as the engine can read it: a character it would misread becomes {@code #}, which no GS1 data
-     * allows, so the engine finds the same problem at the same place. Those are control characters, {@code |}, which
-     * it reads as a composite symbol's separator, and every character outside ASCII, whose UTF-8 bytes it would read
-     * one by one and echo back cut.
+     * {@code text} as the engine can read it: a character it would misread becomes {@link #MISREAD}, {@code ^}, one
+     * for each UTF-16 unit. Those are control characters, {@code |}, which it reads as a composite symbol's separator,
+     * and every character outside ASCII, whose UTF-8 bytes it would read one by one and echo back cut. The engine
+     * takes {@code ^} for its own FNC1 and refuses it in the data of every AI ({@code gs1_aiValLengthContentCheck}),
+     * after the data's length, so a code holding such a character is refused at that AI: for a bad character, or for
+     * a wrong length when the data is too long or too short as well. Not {@code #}: CSET 39, which (8010) uses, allows
+     * it.
      */
     static String forEngine(String text) {
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            out.append(c < 0x20 || c == '|' || c > 0x7E ? '#' : c);
+            out.append(c < 0x20 || c == '|' || c > 0x7E ? MISREAD : c);
         }
         return out.toString();
     }

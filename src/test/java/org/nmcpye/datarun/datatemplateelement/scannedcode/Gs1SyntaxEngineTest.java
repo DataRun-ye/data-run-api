@@ -29,14 +29,34 @@ class Gs1SyntaxEngineTest {
         }
     }
 
-    /** What the engine would misread becomes a character no GS1 data holds, refused where it stands. */
+    /** What the engine would misread becomes {@code ^}, one for each UTF-16 unit, which it refuses in any AI's data. */
     @Test
-    void controlCharactersTheCompositeSeparatorAndNonAsciiBecomeACharacterNoCodeHolds() {
-        assertThat(Gs1SyntaxEngine.forEngine("A\u0000B|C\u00e9D\u0645E~\u007f")).isEqualTo("A#B#C#D#E~#");
+    void controlCharactersTheCompositeSeparatorAndNonAsciiBecomeACharacterTheEngineRefuses() {
+        assertThat(Gs1SyntaxEngine.forEngine("A\u0000B|C\u00e9D\u0645E~\u007f\ud83d\ude00"))
+            .isEqualTo("A^B^C^D^E~^^^");
         try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {
-            assertThat(engine.readBracketed("(10)A|B", false)).isEqualTo(new Gs1SyntaxEngine.Refusal(
-                "AI (10): A non-CSET 82 character was found where a CSET 82 character is expected."));
+            Gs1SyntaxEngine.Result refused = engine.readBracketed("(10)A|B", false);
+
+            assertThat(refused).isEqualTo(new Gs1SyntaxEngine.Refusal("AI (10) contains illegal ^ character"));
+            assertThat(EngineRefusals.problemOf((Gs1SyntaxEngine.Refusal) refused).reason())
+                .isEqualTo(Reason.BAD_CHARACTER);
         }
+    }
+
+    /**
+     * Refused wherever it stands, in every AI's data: in (8010) too, whose character set, CSET 39, allows {@code #},
+     * so a code holding a character outside ASCII there was accepted while {@code #} stood for it.
+     */
+    @Test
+    void aCharacterTheEngineWouldMisreadIsRefusedInAnyAisData() {
+        try (Gs1SyntaxEngine engine = Gs1SyntaxEngine.open()) {
+            assertThat(engine.readBracketed("(8010)0697332#", false)).as("CSET 39 allows #")
+                .isInstanceOf(Gs1SyntaxEngine.Elements.class);
+            assertThat(engine.readBracketed("(8010)0697332\u00e9", false))
+                .isEqualTo(new Gs1SyntaxEngine.Refusal("AI (8010) contains illegal ^ character"));
+        }
+        assertThat(ScannedCodeCheck.problemOf("(00)069733253918768274(8010)0697332\u00e9", null)
+            .map(CodeProblem::reason)).contains(Reason.BAD_CHARACTER);
     }
 
     @Test
