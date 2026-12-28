@@ -473,6 +473,7 @@
                 Compiles GS1's Syntax Engine and its JNI binding with the host's C compiler into the library the
                 binding loads, target/native/libgs1encoders.so, when a source or this file changed; puts the engine's
                 licence beside it and in the jar. Needs cc and the JDK's JNI headers (third_party/gs1-syntax-engine).
+                The engine's assert() calls stay on (no NDEBUG), as upstream builds, tests and fuzzes it.
                 -->
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
@@ -491,7 +492,7 @@
                                     <srcfiles file="${project.basedir}/pom.xml"/>
                                 </uptodate>
                                 <apply executable="cc" parallel="true" failonerror="true" unless:set="gs1.native.uptodate">
-                                    <arg line="-O2 -DNDEBUG -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIC"/>
+                                    <arg line="-O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIC"/>
                                     <arg line="-fvisibility=hidden -DGS1_LINTER_ERR_STR_EN -Wall"/>
                                     <arg value="-I${gs1-syntax-engine.dir}/src/c-lib"/>
                                     <arg value="-I${gs1-syntax-engine.dir}/src/c-lib/syntax"/>

@@ -55,7 +55,7 @@ the record? It was asked from practice first, and only then compared with today'
 - A DataMatrix from ML Kit is passed as `]d2` + the raw value without its leading GS; the raw value as it comes is
   refused, and `setDataStr(raw)` silently returns no data. To be confirmed on a device.
 - Each result is copied before the next call; the error is read first; options are set on every call; one engine
-  instance per isolate; release builds use `-DNDEBUG`.
+  instance per isolate; builds keep the engine's asserts on (no `-DNDEBUG`), as upstream builds, tests and fuzzes it.
 - The engine keeps day `00` as text; showing it ("Dec 2025") and comparing dates are the app's job.
 - A GS1-128 scan that lost a separator can merge `(10)` and `(21)` into one long lot. No parser catches it; the
   accepted levels do for nets (a net without `(21)` is refused).
@@ -70,14 +70,15 @@ dictionary, was not needed. Measured [M] on the build laptop (gcc 13.3, JDK 17.0
   finalizer) and its 19 tests; no Maven artifact exists, so it is vendored with the engine
   ([third_party/gs1-syntax-engine](../../../third_party/gs1-syntax-engine/README.md)), as the app vendors its copy.
 - **Build:** one `cc` run over 47 C files, about 1.5 s and 52 MB, in `process-classes`, only when a source changed:
-  a 281 KB stripped library, libc only, GLIBC_2.14 at most. The image carries it in `/app/native`. The host needs `cc`
-  and the JDK's JNI headers.
-- **Runs:** the upstream binding's 19 tests pass against the release build (`-DNDEBUG`). The laptop's library loads in
-  the production image and reads the probe codes the same.
+  a 298 KB stripped library, libc only, GLIBC_2.14 at most. The engine's asserts stay on (no `-DNDEBUG`), as upstream
+  builds, tests and fuzzes it. The image carries it in `/app/native`. The host needs `cc` and the JDK's JNI headers.
+- **Runs:** the upstream binding's 19 tests passed when measured, against a build with `-DNDEBUG`; the server's engine
+  tests and the shared vectors pass against the build with asserts on. The laptop's library loads in the
+  production image and reads the probe codes the same.
 - **Speed:** a new engine per read about 9-15 µs, one reused about 1.2-1.5 µs: an engine per value costs nothing next
   to an upload.
-- **Fault risk:** a native fault stops the whole server, and with `restart: always` a poisoned upload sent again could
-  stop it again. The upstream AI-data fuzzer ran 120 s with ASan and UBSan, asserts on, over 16.9 million inputs:
+- **Fault risk:** a native fault stops the whole server, and so does a failed assert, which aborts the process; with
+  `restart: always` a poisoned upload sent again could stop it again. The upstream AI-data fuzzer ran 120 s with ASan and UBSan, asserts on, over 16.9 million inputs:
   no fault. The wrapper (`Gs1SyntaxEngine`) keeps to what the native code needs: printable ASCII only (control
   characters, `|` and anything outside ASCII become `^`, one per UTF-16 unit, which the engine takes for its FNC1 and
   refuses in every AI's data, so the code is refused at that AI; not `#`, which CSET 39, (8010)'s, allows), never more

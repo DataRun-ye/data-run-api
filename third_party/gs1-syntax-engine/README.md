@@ -17,8 +17,9 @@ both sides accept exactly the same element strings.
   - `CHANGES`, `LICENSE`.
 - **Build:** `pom.xml` compiles the C files and the binding's `gs1encoders_wrap.c` with the host's `cc` into
   `target/native/libgs1encoders.so`, the name the binding loads, in `process-classes`, and compiles the binding's
-  classes with the server's. Release flags: `-O2 -DNDEBUG`, hardening (`-D_FORTIFY_SOURCE=2`,
-  `-fstack-protector-strong`, full RELRO), hidden symbols but the API, stripped. Tests and `spring-boot:run` find the
+  classes with the server's. Flags: `-O2` with the engine's asserts on (no `-DNDEBUG`), as upstream builds, tests and
+  fuzzes it; hardening (`-D_FORTIFY_SOURCE=2`, `-fstack-protector-strong`, full RELRO), hidden symbols but the API,
+  stripped. Tests and `spring-boot:run` find the
   library through `-Djava.library.path=target/native`; the image through `/app/native` (`src/main/docker/jib`).
 - **Updating:** replace the files from a newer tag, the same subset, in one commit that names the tag and commit, run the
   shared test vectors, and update the phone app's copy in step.
