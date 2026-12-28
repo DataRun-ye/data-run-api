@@ -85,7 +85,10 @@ included, or outside the scanned field's rows, is refused at publish.
 - **`count`**: a number field that can hold a count (`Number`, `Integer`, `IntegerPositive` or
   `IntegerZeroOrPositive`; not `IntegerNegative`) that gets the counted quantity: the count as packed,
   `(37)`, when a logistic unit's code holds it, and 1 for a trade item.
-- **`entryMethod`**: a `Text` field that gets how the code was entered: `SCANNED` or `TYPED`.
+- **`entryMethod`**: a field that gets how the code was entered, the code `SCANNED` or `TYPED`: a `Text` field, or a
+  `SelectOne` field whose option set holds an option, not deleted, coded with each (other options may stay), so that
+  summaries can filter typed codes and the app shows the option's name. The value stored is the same code either way.
+  A `SelectOne` without both codes is refused at publish.
 
 ## Checks on upload
 

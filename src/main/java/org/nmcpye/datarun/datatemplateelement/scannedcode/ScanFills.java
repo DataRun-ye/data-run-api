@@ -9,6 +9,7 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -25,6 +26,9 @@ public class ScanFills implements Serializable {
     /** The settings' names, as the publish check lists them. */
     public static final String SETTINGS = "count and entryMethod";
 
+    /** How a code was entered, the value an {@link #entryMethod} field gets: read from a symbol, or typed. */
+    public static final List<String> ENTRY_METHODS = List.of("SCANNED", "TYPED");
+
     /**
      * A number field that gets the counted quantity: the count as packed, {@code (37)}, for a logistic unit, and 1
      * for a trade item. Changed by hand for an opened or short bale.
@@ -33,7 +37,11 @@ public class ScanFills implements Serializable {
     @Setter
     private String count;
 
-    /** A Text field that gets how the code was entered: {@code SCANNED} or {@code TYPED}. */
+    /**
+     * A field that gets how the code was entered, {@code SCANNED} or {@code TYPED} ({@link #ENTRY_METHODS}): a Text
+     * field, or a SelectOne field whose option set holds an option coded with each, so that summaries can filter by it
+     * and phones show the option's name. The value is the same code either way.
+     */
     @Getter
     @Setter
     private String entryMethod;

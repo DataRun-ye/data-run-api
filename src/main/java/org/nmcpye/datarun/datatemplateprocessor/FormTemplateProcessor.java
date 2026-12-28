@@ -10,6 +10,8 @@ import org.nmcpye.datarun.datatemplateprocessor.validation.ScanSettingsValidator
 import org.nmcpye.datarun.datatemplateprocessor.validation.validators.TemplateValidationException;
 import org.nmcpye.datarun.jpa.dataelement.DataElement;
 import org.nmcpye.datarun.jpa.dataelement.repository.DataElementRepository;
+import org.nmcpye.datarun.jpa.option.Option;
+import org.nmcpye.datarun.jpa.option.repository.OptionRepository;
 import org.nmcpye.datarun.datatemplateelement.DataTemplateVersionInterface;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,17 +30,22 @@ import java.util.stream.Collectors;
 public class FormTemplateProcessor {
     protected final Logger log = LoggerFactory.getLogger(FormTemplateProcessor.class);
 
-    private static final ScanSettingsValidator SCAN_SETTINGS = new ScanSettingsValidator();
-
     private final DataElementRepository dataElementRepository;
 
     private final DefaultTemplateValidator validator;
 
+    /** The scan settings' publish check; it reads an entry method's option set by the uid its field names. */
+    private final ScanSettingsValidator scanSettings;
+
     public FormTemplateProcessor(DataElementRepository dataElementRepository,
-                                 DefaultTemplateValidator validator) {
+                                 DefaultTemplateValidator validator,
+                                 OptionRepository optionRepository) {
 
         this.dataElementRepository = dataElementRepository;
         this.validator = validator;
+        this.scanSettings = new ScanSettingsValidator(optionSet ->
+            optionRepository.findByOptionSetIdIncludingDeleted(optionSet, false).stream()
+                .map(Option::getCode).collect(Collectors.toSet()));
     }
 
     public <T extends DataTemplateVersionInterface> T validate(T formTemplate) {
@@ -66,8 +73,8 @@ public class FormTemplateProcessor {
      * The scan settings are judged on the processed fields, whose types and names are their data elements', as phones
      * receive them ({@link ScanSettingsValidator}); a refusal answers as the other template validators' do (E1111).
      */
-    private static void requireValidScanSettings(DataTemplateVersionInterface processed) {
-        final var result = SCAN_SETTINGS.validate(processed);
+    private void requireValidScanSettings(DataTemplateVersionInterface processed) {
+        final var result = scanSettings.validate(processed);
         if (!result.isValid()) {
             throw new TemplateValidationException(result);
         }

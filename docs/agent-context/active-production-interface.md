@@ -251,7 +251,8 @@ A `ScannedCode` field may carry `scan`, its settings (`accepts`, `levelLabels`,
 `gtins`, `fills`; their meaning is the [scanned-code glossary](../features/scanned-code/CONTEXT.md#settings-on-the-field)).
 Publishing checks them on the processed fields, whose types and names are their
 data elements' (`ScanSettingsValidator`, run by
-`FormTemplateProcessor.processMetadata`), and refuses the version with `E1111`,
+`FormTemplateProcessor.processMetadata`; an entry method's SelectOne has its
+option set's codes read by the uid the field names), and refuses the version with `E1111`,
 400, naming each field and problem; nothing is stored. Phones receive `scan`
 with the field from `formTemplateVersions`; apps before the scanned-code release
 ignore it. Uploads check each code against it (E4130, under Submission). The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are

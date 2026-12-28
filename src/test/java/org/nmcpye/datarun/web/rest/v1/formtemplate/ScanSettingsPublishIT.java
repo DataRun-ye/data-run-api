@@ -51,6 +51,21 @@ class ScanSettingsPublishIT {
         dataElement("scDeQty0001", "sc_publish_quantity", "Integer");
         dataElement("scDeEntry01", "sc_publish_entry", "Text");
         dataElement("scDeDay0001", "sc_publish_day", "Date");
+        dataElement("scDeEntSel1", "sc_publish_entry_choice", "SelectOne");
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update("""
+                INSERT INTO option_set (id, uid, code, name, created_by)
+                VALUES ('sc-os-entry', 'scOsEntry01', 'scOsEntry01', 'sc entry methods', 'sc-test'),
+                       ('sc-os-half', 'scOsHalf001', 'scOsHalf001', 'sc scanned only', 'sc-test')
+                ON CONFLICT DO NOTHING""", Map.of());
+            jdbc.update("""
+                INSERT INTO option_value (id, uid, code, name, option_set_id, sort_order, deleted_at, created_by)
+                VALUES ('sc-ov-scanned', 'scOvScan001', 'SCANNED', 'Scanned', 'sc-os-entry', 1, NULL, 'sc-test'),
+                       ('sc-ov-typed', 'scOvType001', 'TYPED', 'Typed', 'sc-os-entry', 2, NULL, 'sc-test'),
+                       ('sc-ov-h-scanned', 'scOvScan002', 'SCANNED', 'Scanned', 'sc-os-half', 1, NULL, 'sc-test'),
+                       ('sc-ov-h-typed', 'scOvType002', 'TYPED', 'Typed', 'sc-os-half', 2, now(), 'sc-test')
+                ON CONFLICT DO NOTHING""", Map.of());
+        });
     }
 
     @Test
@@ -110,6 +125,23 @@ class ScanSettingsPublishIT {
             Map.of(), Integer.class)).isZero();
     }
 
+    /**
+     * An entry method may go to a SelectOne whose option set holds options coded SCANNED and TYPED, as the field names
+     * it; a deleted option counts for none.
+     */
+    @Test
+    void anEntryMethodSelectOneNeedsAnOptionInUseForEachEntryMethod() throws Exception {
+        MvcResult published = publishWithEntryChoice("scFormGood3", "scOsEntry01");
+        MvcResult refused = publishWithEntryChoice("scFormBad03", "scOsHalf001");
+
+        assertThat(published.getResponse().getStatus()).as(published.getResponse().getContentAsString())
+            .isEqualTo(200);
+        assertThat(refused.getResponse().getStatus()).isEqualTo(400);
+        assertThat(JSON.readTree(refused.getResponse().getContentAsString()).at("/error/message").asText())
+            .contains("fills.entryMethod names `sc_publish_entry_choice`, whose option set `scOsHalf001` has no option "
+                + "coded TYPED: entryMethod writes SCANNED or TYPED, so its options need those codes");
+    }
+
     @Test
     void settingsOnAFieldThatIsNotScannedAreRefused() throws Exception {
         MvcResult refused = mvc.perform(post("/api/v1/dataFormTemplates")
@@ -144,6 +176,22 @@ class ScanSettingsPublishIT {
                      "sections": [{"name": "main"},
                                   {"name": "%s", "parent": "main", "repeatable": %s}]}"""
                     .formatted(formUid, formUid, section, scan, section, section, section, repeatable)))
+            .andReturn();
+    }
+
+    /** Publishes a form whose rows hold the scanned field and an entry method chosen from {@code optionSet}. */
+    private MvcResult publishWithEntryChoice(String formUid, String optionSet) throws Exception {
+        return mvc.perform(post("/api/v1/dataFormTemplates")
+                .header("Authorization", "Bearer " + JwtAuthenticationTestUtils.createValidTokenForUser(jwtKey, "admin"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"uid": "%s", "name": "sc receipt %s", "deleted": false,
+                     "fields": [
+                       {"id": "scDeCode001", "parent": "rows", "type": "ScannedCode",
+                        "scan": {"fills": {"entryMethod": "sc_publish_entry_choice"}}},
+                       {"id": "scDeEntSel1", "parent": "rows", "type": "SelectOne", "optionSet": "%s"}],
+                     "sections": [{"name": "main"}, {"name": "rows", "parent": "main", "repeatable": true}]}"""
+                    .formatted(formUid, formUid, optionSet)))
             .andReturn();
     }
 

@@ -44,7 +44,8 @@ import java.util.stream.Collectors;
  *   <li>a {@code fills} target that is no field of the form, is not in the scanned field's repeat scope (a fill
  *       writes beside the scanned field: in the row a scan adds when the field repeats, a plain group inside the row
  *       included, in the record when it does not), or has the wrong type: {@code count} a number field that can
- *       hold a count (not {@code IntegerNegative}), {@code entryMethod} a Text field.</li>
+ *       hold a count (not {@code IntegerNegative}), {@code entryMethod} a Text field, or a SelectOne field whose
+ *       option set holds options coded {@code SCANNED} and {@code TYPED} ({@link ScanFills#ENTRY_METHODS}).</li>
  * </ul>
  */
 public final class ScanSettingsValidator implements TemplateValidator {
@@ -56,6 +57,17 @@ public final class ScanSettingsValidator implements TemplateValidator {
         ValueType.Number, ValueType.Integer, ValueType.IntegerPositive, ValueType.IntegerZeroOrPositive));
     private static final String LEVELS =
         Arrays.stream(CodeLevel.values()).map(Enum::name).collect(Collectors.joining(" and "));
+    private static final String ENTRY_METHOD_CODES = String.join(" and ", ScanFills.ENTRY_METHODS);
+
+    private final Function<String, Set<String>> optionCodes;
+
+    /**
+     * @param optionCodes the codes of an option set's options in use (not deleted), by the option set's uid as a
+     *                    field names it; empty for an option set that is none
+     */
+    public ScanSettingsValidator(Function<String, Set<String>> optionCodes) {
+        this.optionCodes = optionCodes;
+    }
 
     @Override
     public <T extends DataTemplateVersionInterface> TemplateValidationResult validate(T template) {
@@ -83,7 +95,7 @@ public final class ScanSettingsValidator implements TemplateValidator {
         return errors.isEmpty() ? TemplateValidationResult.valid() : TemplateValidationResult.invalid(errors);
     }
 
-    private static List<String> problems(FormDataElementConf field, Map<String, FormDataElementConf> fieldsByName,
+    private List<String> problems(FormDataElementConf field, Map<String, FormDataElementConf> fieldsByName,
                                          RepeatScopes scopes) {
         ScanSettings scan = field.getScan();
         List<String> problems = new ArrayList<>();
@@ -116,8 +128,12 @@ public final class ScanSettingsValidator implements TemplateValidator {
             fillProblem("count", fills.getCount(), COUNT_TYPES::contains, "a number field that can hold a count ("
                 + COUNT_TYPES.stream().map(Enum::name).collect(Collectors.joining(", ")) + ")",
                 scope, scopes, fieldsByName).ifPresent(problems::add);
-            fillProblem("entryMethod", fills.getEntryMethod(), type -> type == ValueType.Text, "a Text field",
-                scope, scopes, fieldsByName).ifPresent(problems::add);
+            fillProblem("entryMethod", fills.getEntryMethod(),
+                type -> type == ValueType.Text || type == ValueType.SelectOne,
+                "a Text field, or a SelectOne field whose options are coded " + ENTRY_METHOD_CODES,
+                scope, scopes, fieldsByName)
+                .or(() -> entryMethodOptionsProblem(fieldsByName.get(fills.getEntryMethod())))
+                .ifPresent(problems::add);
         }
         return problems;
     }
@@ -156,6 +172,30 @@ public final class ScanSettingsValidator implements TemplateValidator {
             });
         });
         return problems;
+    }
+
+    /**
+     * For an {@code entryMethod} that names a SelectOne field: its option set must hold an option for each entry
+     * method, as the code the phone writes. Other options may stay.
+     */
+    private Optional<String> entryMethodOptionsProblem(FormDataElementConf target) {
+        if (target == null || target.getType() != ValueType.SelectOne) {
+            return Optional.empty();
+        }
+        String needs = "entryMethod writes %s, so its options need those codes".formatted(
+            String.join(" or ", ScanFills.ENTRY_METHODS));
+        String optionSet = target.getOptionSet();
+        if (optionSet == null || optionSet.isBlank()) {
+            return Optional.of("fills.entryMethod names `%s`, a SelectOne field without an option set: %s"
+                .formatted(target.getName(), needs));
+        }
+        Set<String> codes = optionCodes.apply(optionSet);
+        List<String> missing = ScanFills.ENTRY_METHODS.stream().filter(code -> !codes.contains(code)).toList();
+        if (missing.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("fills.entryMethod names `%s`, whose option set `%s` has no option coded %s: %s"
+            .formatted(target.getName(), optionSet, String.join(" or ", missing), needs));
     }
 
     private static Optional<String> gtinProblem(String gtin) {

@@ -13,17 +13,25 @@ import org.nmcpye.datarun.jpa.datatemplate.dto.DataTemplateInstanceDto;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The publish check of scan settings, on a processed version shaped as the ITN receipt form: a header, and a repeated
- * section {@code transactions} holding the scanned field, a quantity and the entry method. Names are invented.
+ * section {@code transactions} holding the scanned field, a quantity and the entry method. Names are invented; so are
+ * the option sets an entry method's SelectOne may name: one with options coded {@code SCANNED} and {@code TYPED}
+ * (and another), one with {@code SCANNED} alone.
  */
 class ScanSettingsValidatorTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    private final ScanSettingsValidator validator = new ScanSettingsValidator();
+    private static final Map<String, Set<String>> OPTION_SETS = Map.of(
+        "scOsEntry01", Set.of("SCANNED", "TYPED", "OTHER"),
+        "scOsHalf001", Set.of("SCANNED", "typed"));
+    private final ScanSettingsValidator validator =
+        new ScanSettingsValidator(optionSet -> OPTION_SETS.getOrDefault(optionSet, Set.of()));
 
     @Test
     void settingsThatNameTheRowsFieldsAndRealGtinsPass() throws Exception {
@@ -189,7 +197,51 @@ class ScanSettingsValidatorTest {
             .containsExactly(
                 "barcode: fills.count names `entry_method`, whose type is Text: count needs a number field that can "
                     + "hold a count (Number, Integer, IntegerPositive, IntegerZeroOrPositive)",
-                "barcode: fills.entryMethod names `quantity`, whose type is Integer: entryMethod needs a Text field");
+                "barcode: fills.entryMethod names `quantity`, whose type is Integer: entryMethod needs a Text field, "
+                    + "or a SelectOne field whose options are coded SCANNED and TYPED");
+    }
+
+    /** A two-value choice: as a SelectOne, its options coded as the entry methods, other options left alone. */
+    @Test
+    void theEntryMethodMayGoToASelectOneWhoseOptionsAreCodedScannedAndTyped() throws Exception {
+        DataTemplateInstanceDto form = form(scan("{\"fills\": {\"entryMethod\": \"entry_method\"}}"));
+        field(form, "entry_method").setType(ValueType.SelectOne);
+        field(form, "entry_method").setOptionSet("scOsEntry01");
+
+        assertThat(problems(form)).isEmpty();
+    }
+
+    @Test
+    void aSelectOneWithoutAnOptionForEachEntryMethodIsRefused() throws Exception {
+        DataTemplateInstanceDto half = form(scan("{\"fills\": {\"entryMethod\": \"entry_method\"}}"));
+        field(half, "entry_method").setType(ValueType.SelectOne);
+        field(half, "entry_method").setOptionSet("scOsHalf001");
+        DataTemplateInstanceDto none = form(scan("{\"fills\": {\"entryMethod\": \"entry_method\"}}"));
+        field(none, "entry_method").setType(ValueType.SelectOne);
+        field(none, "entry_method").setOptionSet("scOsNone001");
+        DataTemplateInstanceDto bare = form(scan("{\"fills\": {\"entryMethod\": \"entry_method\"}}"));
+        field(bare, "entry_method").setType(ValueType.SelectOne);
+
+        assertThat(problems(half)).containsExactly("barcode: fills.entryMethod names `entry_method`, whose option set "
+            + "`scOsHalf001` has no option coded TYPED: entryMethod writes SCANNED or TYPED, so its options need those "
+            + "codes");
+        assertThat(problems(none)).containsExactly("barcode: fills.entryMethod names `entry_method`, whose option set "
+            + "`scOsNone001` has no option coded SCANNED or TYPED: entryMethod writes SCANNED or TYPED, so its options "
+            + "need those codes");
+        assertThat(problems(bare)).containsExactly("barcode: fills.entryMethod names `entry_method`, a SelectOne field "
+            + "without an option set: entryMethod writes SCANNED or TYPED, so its options need those codes");
+    }
+
+    /** A SelectMulti holds a list, not one code: refused for its type. */
+    @Test
+    void aSelectMultiIsRefusedForTheEntryMethod() throws Exception {
+        DataTemplateInstanceDto form = form(scan("{\"fills\": {\"entryMethod\": \"entry_method\"}}"));
+        field(form, "entry_method").setType(ValueType.SelectMulti);
+        field(form, "entry_method").setOptionSet("scOsEntry01");
+
+        assertThat(problems(form)).containsExactly("barcode: fills.entryMethod names `entry_method`, whose type is "
+            + "SelectMulti: entryMethod needs a Text field, or a SelectOne field whose options are coded SCANNED and "
+            + "TYPED");
     }
 
     /** A count is positive: every number type that holds one may take it, and a negative-only type may not. */
