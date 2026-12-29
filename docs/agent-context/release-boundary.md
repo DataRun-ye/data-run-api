@@ -117,7 +117,10 @@ scripts/staging/rehearse.sh`. Switches not set stay off.
 A release that adds or changes code behind a switch rehearses it both ways:
 first with the switch on, checking what it turns on (for the scanned-code
 check: the start log line "GS1's Syntax Engine 1.4.1 loaded", and one upload
-refused with E4130), then deployed again with it off, as production starts.
+refused with E4130 by the engine, using a bracketed code with a wrong check
+digit such as `(00)069733250000000015`; a raw code is refused before the engine
+opens, so it does not test the engine), then deployed again with it off, as
+production starts.
 Otherwise the first run of that code would be production's.
 
 Turning a switch on in production, on the owner's go: keep the host `.env` as

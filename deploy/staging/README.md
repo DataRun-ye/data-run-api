@@ -187,7 +187,10 @@ DATARUN_STAGING_FIELD_TEMPLATE_LOGIN=<source-login> \
 ```
 
 Later refreshes and deployments reuse the host-only selection and generated
-credentials. Automated smoke reads them directly over SSH without printing
+credentials. A refresh copies production's memberships again, so team links
+added to the field account by hand on staging, for example to test a campaign's
+teams, are gone after it: add them again before testing that path as the field
+account. Automated smoke reads them directly over SSH without printing
 them:
 
 ```bash
