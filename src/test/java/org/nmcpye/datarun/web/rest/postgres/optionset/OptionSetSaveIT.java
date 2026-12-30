@@ -6,7 +6,9 @@ import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.nmcpye.datarun.IntegrationTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,8 +20,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.JSON;
 import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.codes;
 import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.options;
@@ -149,6 +154,60 @@ class OptionSetSaveIT {
 
         assertThat(routes().optionColumn("osDescNm1o1", "description")).isEqualTo("new words");
         assertThat(routes().optionColumn("osDescNm1o1", "properties_map")).isNull();
+    }
+
+    // ---------------------------------------------------------------------------------------------- refusals
+
+    static Stream<Arguments> refusedLists() {
+        return Stream.of(
+            arguments("the same code twice", "osDupCod1", (UnaryOperator<ObjectNode>) copy -> {
+                options(copy).addObject().put("code", "TWO").put("name", "Second two");
+                return copy;
+            }, "options 2 and 4 both hold code `TWO`"),
+            arguments("the same option twice", "osDupOpt1", (UnaryOperator<ObjectNode>) copy -> {
+                options(copy).add(options(copy).get(0).deepCopy());
+                return copy;
+            }, "options 1 and 4 are the same option `osDupOpt1o1`"),
+            arguments("a stored option's code changed", "osCodeCh1", (UnaryOperator<ObjectNode>) copy -> {
+                ((ObjectNode) options(copy).get(0)).put("code", "UNO");
+                return copy;
+            }, "option 1 is option `osCodeCh1o1`, whose code is `ONE`: a code never changes, so list a new option "
+                + "for `UNO`"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("refusedLists")
+    void aListTheStoreCannotHoldAsSentIsRefusedWith400AndNothingChanges(String what, String set,
+                                                                       UnaryOperator<ObjectNode> edit,
+                                                                       String problem) throws Exception {
+        create(set);
+
+        MvcResult refused = routes().post(edit.apply(routes().served(set)).toString());
+
+        assertThat(refused.getResponse().getStatus()).as(refused.getResponse().getContentAsString()).isEqualTo(400);
+        JsonNode error = JSON.readTree(refused.getResponse().getContentAsString()).get("error");
+        assertThat(error.get("error_code").asText()).isEqualTo("E1126");
+        assertThat(error.get("message").asText()).isEqualTo("Option set `" + set + "` was not saved: " + problem);
+        assertThat(routes().optionRows(set)).containsExactly("ONE:live", "THREE:live", "TWO:live");
+        assertThat(routes().servedCodes(set)).containsExactly("ONE", "TWO", "THREE");
+    }
+
+    /** Through 6.6.0 the save wrote the request onto the other set's option and answered 200. */
+    @Test
+    void aSaveNamingAnOptionOfAnotherSetIsRefusedAndThatOptionStaysAsItWas() throws Exception {
+        create("osForeig1");
+        create("osForeig2");
+
+        ObjectNode copy = routes().served("osForeig1");
+        options(copy).addObject().put("id", routes().optionId("osForeig2o1")).put("uid", "osForeig2o1")
+            .put("code", "FAR").put("name", "Taken");
+        MvcResult refused = routes().post(copy.toString());
+
+        assertThat(refused.getResponse().getStatus()).as(refused.getResponse().getContentAsString()).isEqualTo(400);
+        assertThat(JSON.readTree(refused.getResponse().getContentAsString()).at("/error/message").asText())
+            .isEqualTo("Option set `osForeig1` was not saved: option 4 names option `osForeig2o1` of another option set");
+        assertThat(routes().optionColumn("osForeig2o1", "name")).isEqualTo("One");
+        assertThat(routes().servedCodes("osForeig1")).containsExactly("ONE", "TWO", "THREE");
     }
 
     // --------------------------------------------------------------------------------------------- PUT route

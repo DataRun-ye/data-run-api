@@ -20,12 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Option sets. A save holds exactly the options its body lists, by {@link OptionListRule}; a delete is refused while
@@ -51,8 +54,9 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
 
     /**
      * Every save of a set, new or existing, comes here ({@link #update} after it finds the stored set). The body's
-     * options are judged against the stored ones: the options the save leaves out are removed first, then the set and
-     * its listed options are written, so a new option may take the code a removed one held.
+     * options are judged against the stored ones: a list the rule refuses is refused ({@link ListRefused}) and
+     * changes nothing; otherwise the options the save leaves out are removed first, then the set and its listed
+     * options are written, so a new option may take the code a removed one held.
      */
     @Override
     public OptionSet save(OptionSet set) {
@@ -64,7 +68,11 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
 
         OptionListRule.Result result = OptionListRule.apply(
             storedOptions.values().stream().map(DefaultOptionSetService::stored).toList(),
-            listed.stream().map(DefaultOptionSetService::requested).toList());
+            listed.stream().map(DefaultOptionSetService::requested).toList(),
+            heldElsewhere(set.getId(), listed));
+        if (result.refused()) {
+            throw new ListRefused(set.getUid(), result.refusals());
+        }
 
         stored.ifPresent(storedSet -> remove(storedSet, result.removes(), storedOptions));
 
@@ -125,13 +133,32 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
         return option;
     }
 
+    /** The ids and uids the body gives its options that options of other sets hold. */
+    private Set<String> heldElsewhere(String setId, List<Option> listed) {
+        Set<String> identities = listed.stream()
+            .flatMap(option -> Stream.of(option.getId(), option.getUid()))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+        if (identities.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> held = new HashSet<>();
+        for (OptionRepository.Identity other : optionRepository.findOfOtherSets(
+            Objects.requireNonNullElse(setId, ""), identities)) {
+            held.add(other.getId());
+            held.add(other.getUid());
+        }
+        held.retainAll(identities);
+        return held;
+    }
+
     private static Stored stored(Option option) {
         return new Stored(option.getId(), option.getUid(), option.getCode(), option.getDescription(),
             option.getProperties(), option.isDeleted());
     }
 
     private static Requested requested(Option option) {
-        return new Requested(option.getId(), option.getUid(), option.getCode(), option.namesDescription(),
-            option.getDescription(), option.namesProperties(), option.getProperties());
+        return new Requested(option.getId(), option.getUid(), option.getCode(), option.getName(),
+            option.namesDescription(), option.getDescription(), option.namesProperties(), option.getProperties());
     }
 }
