@@ -253,10 +253,12 @@ Publishing checks them on the processed fields, whose types and names are their
 data elements' (`ScanSettingsValidator`, run by
 `FormTemplateProcessor.processMetadata`; an entry method's SelectOne has its
 option set's codes read by the uid the field names), and refuses the version with `E1111`,
-400, naming each field and problem; nothing is stored. An option set holding an
-option whose sort order is null or 0 cannot be read today (its options' order
-column counts from 1), so such a publish answers an unexpected error, not
-`E1111` (tracker issue 61). An option set edited after publishing is not
+400, naming each field and problem; nothing is stored. An option set's options
+are read in their stored order, by position and then by id, whatever positions
+the rows hold (none, 0, or one taken twice): `OptionSet.options` orders by
+value, never by list index. An admin's save gives each option its place in the
+list as its position; an option left out is deleted and keeps its row and its
+position. An option set edited after publishing is not
 checked again until the form's next publish. Phones receive `scan`
 with the field from `formTemplateVersions`; apps before the scanned-code release
 ignore it. While the scanned-code check is on, uploads check each code against

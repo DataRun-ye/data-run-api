@@ -93,10 +93,8 @@ included, or outside the scanned field's rows, is refused at publish.
 - **`entryMethod`**: a field that gets how the code was entered, the code `SCANNED` or `TYPED`: a `Text` field, or a
   `SelectOne` field whose option set holds an option, not deleted, coded with each (other options may stay), so that
   summaries can filter typed codes and the app shows the option's name. The value stored is the same code either way.
-  A `SelectOne` without both codes is refused at publish. An option set holding an option whose sort order is null or
-  0 cannot be read today (its options' order column counts from 1), so that publish answers an unexpected error, not
-  E1111 (tracker issue 61). The option set is read when the version is published only: a later edit of it, one of the
-  two codes deleted or changed, is not checked again until the form's next publish.
+  A `SelectOne` without both codes is refused at publish. The option set is read when the version is published only:
+  a later edit of it, one of the two codes deleted or changed, is not checked again until the form's next publish.
 
 **`expectedCount`**: the field that holds the record's **expected count**, by its `name`: a number field that can hold
 a count (as `count`'s) outside every repeated section of the form, wherever the scanned field sits. The app's counter

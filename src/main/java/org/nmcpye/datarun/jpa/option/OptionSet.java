@@ -9,6 +9,7 @@ import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Table;
+import jakarta.persistence.OrderBy;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -51,10 +52,14 @@ public class OptionSet extends TranslatableIdentifiable {
     @Column(name = "name", nullable = false, unique = true)
     protected String name;
 
+    /**
+     * The options in their stored order: by position, then by id where two share one. Positions are read as values,
+     * never as list indexes: a row written outside this entity, or an option left out of a save (deleted, so it keeps
+     * its row and its position), can hold any position, none, or one another option holds.
+     */
     @OneToMany(mappedBy = "optionSet", cascade = CascadeType.ALL,
         orphanRemoval = true, fetch = FetchType.EAGER)
-    @OrderColumn(name = "sort_order")
-    @ListIndexBase(1)
+    @OrderBy("sortOrder ASC, id ASC")
     @Size(min = 1)
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     private List<Option> options = new ArrayList<>();
@@ -89,18 +94,25 @@ public class OptionSet extends TranslatableIdentifiable {
         return options;
     }
 
+    /** The options, in this order: each takes its place in the list as its position, counted from 1. */
     @JsonSetter(contentNulls = Nulls.SKIP)
     public void setOptions(List<Option> options) {
         getOptions().clear();
         getOptions().addAll(options);
-        for (Option option : options) {
-            option.setOptionSet(this);
-        }
+        placeOptions();
     }
 
     public void addOption(Option option) {
         this.options.add(option);
-        option.setOptionSet(this);
+        placeOptions();
+    }
+
+    private void placeOptions() {
+        for (int i = 0; i < options.size(); i++) {
+            Option option = options.get(i);
+            option.setOptionSet(this);
+            option.setSortOrder(i + 1);
+        }
     }
 
     @JsonIgnore

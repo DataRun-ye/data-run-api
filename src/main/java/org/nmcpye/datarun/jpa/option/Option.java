@@ -49,8 +49,8 @@ public class Option extends TranslatableIdentifiable {
     @Column(name = "description")
     private String description;
 
-    // only getter, setting is done by jpa
-    @Setter(value = AccessLevel.PRIVATE)
+    /** Its position in its set, which the set gives it ({@link OptionSet#setOptions}). */
+    @Setter(value = AccessLevel.PACKAGE)
     @Column(name = "sort_order")
     private Integer sortOrder;
 
