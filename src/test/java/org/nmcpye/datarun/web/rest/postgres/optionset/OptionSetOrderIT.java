@@ -5,7 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.AfterEach;
+import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.nmcpye.datarun.IntegrationTest;
 import org.nmcpye.datarun.security.jwt.JwtAuthenticationTestUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,8 +25,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -45,16 +51,17 @@ class OptionSetOrderIT {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
     @Value("${jhipster.security.authentication.jwt.base64-secret}")
     private String jwtKey;
 
-    /** The sets written here by SQL go, so that no other test reads their rows. */
+    /** Every set written here, by SQL or through the API, goes, so that no other test reads its rows. */
     @AfterEach
-    void removeSetsWrittenBySql() {
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            jdbc.update("DELETE FROM option_value WHERE option_set_id IN ('os-order-odd', 'os-order-twice')", Map.of());
-            jdbc.update("DELETE FROM option_set WHERE id IN ('os-order-odd', 'os-order-twice')", Map.of());
-        });
+    void removeSets() {
+        routes().remove(List.of("osOrderOdd1", "osOrderTwc1", "osOrderSav1", "osOrderDel1", "osPosNone0",
+            "osPosZero0", "osPosTwic0", "osPosGap00"), List.of());
     }
 
     /** Rows written outside the API (a script, a hand-made fix) can hold any position: 0, none, or one taken twice. */
@@ -117,10 +124,63 @@ class OptionSetOrderIT {
         ((ArrayNode) withoutOne.get("options")).remove(0);
         save(withoutOne.toString());
 
-        List<String> read = codes(set(optionSets(), "osOrderDel1"));
+        assertThat(codes(set(optionSets(), "osOrderDel1"))).containsExactly("TWO", "THREE");
+    }
 
-        assertThat(read.stream().filter(List.of("TWO", "THREE")::contains).toList()).as(read.toString())
-            .containsExactly("TWO", "THREE");
+    /**
+     * Rows of each kind a set can hold, beside a removed option: a position of none, 0, one taken twice, or a gap.
+     * The phones' route answers with exactly the live options, by position then by id, and never an element that is
+     * not an option. The removed option holds a position a live one holds too.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("positions")
+    void aSetIsServedWithExactlyItsLiveOptionsWhateverPositionsItsRowsHold(String rows, String setUid,
+                                                                          List<Row> stored, List<String> served)
+        throws Exception {
+        routes().sql("""
+            INSERT INTO option_set (id, uid, code, name, created_by)
+            VALUES ('%1$s', '%1$s', '%1$s', 'os positions %1$s', 'os-test')""".formatted(setUid));
+        routes().sql("""
+            INSERT INTO option_value (id, uid, code, name, option_set_id, sort_order, deleted_at, created_by)
+            VALUES """ + String.join(", ", stored.stream().map(row -> row.sql(setUid)).toList()));
+
+        assertThat(routes().servedCodes(setUid)).containsExactlyElementsOf(served);
+    }
+
+    static Stream<Arguments> positions() {
+        return Stream.of(
+            arguments("a position of none", "osPosNone0",
+                List.of(live("a", "A", 1), live("b", "NONE", null), live("c", "C", 2), removed("d", "GONE", 2)),
+                List.of("A", "C", "NONE")),
+            arguments("a position of 0", "osPosZero0",
+                List.of(live("a", "A", 1), live("b", "ZERO", 0), live("c", "C", 2), removed("d", "GONE", 0)),
+                List.of("ZERO", "A", "C")),
+            arguments("a position taken twice", "osPosTwic0",
+                List.of(live("a", "A", 1), live("b", "B", 2), live("c", "C", 2), removed("d", "GONE", 1)),
+                List.of("A", "B", "C")),
+            arguments("a gap", "osPosGap00",
+                List.of(live("a", "A", 1), live("b", "B", 5), live("c", "C", 9), removed("d", "GONE", 3)),
+                List.of("A", "B", "C")));
+    }
+
+    /** A stored option row of the set: its id and uid are the set's uid and {@code suffix}, so ids sort by it. */
+    record Row(String suffix, String code, Integer position, boolean removed) {
+        String sql(String setUid) {
+            return "('%1$s-%2$s', '%1$s%2$s', '%3$s', '%3$s name', '%1$s', %4$s, %5$s, 'os-test')"
+                .formatted(setUid, suffix, code, position == null ? "NULL" : position, removed ? "now()" : "NULL");
+        }
+    }
+
+    private static Row live(String suffix, String code, Integer position) {
+        return new Row(suffix, code, position, false);
+    }
+
+    private static Row removed(String suffix, String code, Integer position) {
+        return new Row(suffix, code, position, true);
+    }
+
+    private OptionSetRoutes routes() {
+        return new OptionSetRoutes(mvc, jdbc, transactionManager, entityManagerFactory, jwtKey);
     }
 
     private void save(String body) throws Exception {

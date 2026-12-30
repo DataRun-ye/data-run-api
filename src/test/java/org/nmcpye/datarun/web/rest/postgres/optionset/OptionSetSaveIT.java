@@ -1,0 +1,178 @@
+package org.nmcpye.datarun.web.rest.postgres.optionset;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.persistence.EntityManagerFactory;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.nmcpye.datarun.IntegrationTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.JSON;
+import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.codes;
+import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.options;
+import static org.nmcpye.datarun.web.rest.postgres.optionset.OptionSetRoutes.without;
+
+/**
+ * An admin's saves of an option set, through {@code POST optionSets} and {@code PUT optionSets/{uid}}, as the phones
+ * then read the set ({@code GET optionSets?paged=false}) and as its rows are stored. Each test saves sets of its own,
+ * removed after it. Ids, codes and names are invented.
+ */
+@IntegrationTest
+@AutoConfigureMockMvc
+class OptionSetSaveIT {
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private NamedParameterJdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
+
+    @Value("${jhipster.security.authentication.jwt.base64-secret}")
+    private String jwtKey;
+
+    private final List<String> sets = new ArrayList<>();
+
+    @AfterEach
+    void removeSets() {
+        routes().remove(sets, List.of());
+    }
+
+    // ------------------------------------------------------------------------------------------------ removal
+
+    @ParameterizedTest(name = "removing {0}")
+    @CsvSource({"ONE, osRemONE1, TWO THREE", "TWO, osRemTWO1, ONE THREE", "THREE, osRemTHR1, ONE TWO"})
+    void anOptionLeftOutIsNoLongerServedAndTheOnesKeptAreServedInOrder(String removed, String set, String kept)
+        throws Exception {
+        create(set);
+
+        routes().save(without(routes().served(set), removed).toString());
+
+        assertThat(routes().servedCodes(set)).containsExactly(kept.split(" "));
+    }
+
+    @Test
+    void theAdminsNextSaveOfTheSetFromItsServedCopyKeepsTheRemoval() throws Exception {
+        create("osRoundT1");
+        routes().save(without(routes().served("osRoundT1"), "ONE").toString());
+
+        ObjectNode copy = routes().served("osRoundT1");
+        copy.put("name", "os save osRoundT1 renamed");
+        routes().save(copy.toString());
+
+        assertThat(routes().servedCodes("osRoundT1")).containsExactly("TWO", "THREE");
+        assertThat(routes().optionRows("osRoundT1")).containsExactly("ONE:removed", "THREE:live", "TWO:live");
+    }
+
+    @Test
+    void aRemovedOptionsCodeCanBeListedAgainAsANewOption() throws Exception {
+        create("osReAdd01");
+        routes().save(without(routes().served("osReAdd01"), "ONE").toString());
+
+        ObjectNode copy = routes().served("osReAdd01");
+        options(copy).addObject().put("code", "ONE").put("name", "One again");
+        MvcResult saved = routes().post(copy.toString());
+
+        assertThat(saved.getResponse().getStatus()).as(saved.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(routes().servedCodes("osReAdd01")).containsExactly("TWO", "THREE", "ONE");
+    }
+
+    @Test
+    void listingARemovedOptionByItsIdRestoresIt() throws Exception {
+        create("osRelist1");
+        routes().save(without(routes().served("osRelist1"), "THREE").toString());
+        assertThat(routes().servedCodes("osRelist1")).as("removed first").containsExactly("ONE", "TWO");
+
+        ObjectNode copy = routes().served("osRelist1");
+        options(copy).addObject().put("id", routes().optionId("osRelist1o3")).put("uid", "osRelist1o3")
+            .put("code", "THREE").put("name", "Three");
+        routes().save(copy.toString());
+
+        assertThat(routes().servedCodes("osRelist1")).containsExactly("ONE", "TWO", "THREE");
+        assertThat(routes().optionRows("osRelist1")).containsExactly("ONE:live", "THREE:live", "TWO:live");
+    }
+
+    // ------------------------------------------------------------------------------------------- the contract
+
+    /**
+     * A set whose options are all live, at positions 1 to n, is served member for member as before this change (the
+     * answer of 6.6.0, read on its code): the set's members, and each option's, with no description, properties,
+     * position or deletion state of an option.
+     */
+    @Test
+    void aSetOfLiveOptionsAtPositionsOneToNIsServedAsBefore() throws Exception {
+        sets.add("osContrc1");
+        routes().sql("""
+            INSERT INTO option_set (id, uid, code, name, created_by, created_date, last_modified_by,
+                                    last_modified_date, properties_map)
+            VALUES ('os-contract', 'osContrc1', 'osContrc1', 'os contract', 'os-test', '2026-12-01T08:00:00Z',
+                    'os-test', '2026-12-02T08:00:00Z', '{"group": "g"}')""");
+        routes().sql("""
+            INSERT INTO option_value (id, uid, code, name, description, option_set_id, sort_order, properties_map,
+                                      translations, created_by, created_date, last_modified_by, last_modified_date)
+            VALUES ('os-contract-1', 'osContrco1', 'YES', 'Yes', 'said yes', 'os-contract', 1, '{"k": "v"}',
+                    '[{"locale": "ar", "property": "name", "value": "نعم"}]', 'os-test', '2026-12-01T08:00:00Z',
+                    'os-test', '2026-12-02T08:00:00Z'),
+                   ('os-contract-2', 'osContrco2', 'NO', 'No', NULL, 'os-contract', 2, NULL, NULL, 'os-test',
+                    '2026-12-01T08:00:00Z', 'os-test', '2026-12-02T08:00:00Z')""");
+
+        JsonNode served = routes().served("osContrc1");
+
+        assertThat(served).isEqualTo(JSON.readTree(SERVED_CONTRACT_SET));
+    }
+
+    /** Measured on 6.6.0's code (develop at ae810e8f) with the rows above. */
+    private static final String SERVED_CONTRACT_SET = """
+        {"id": "os-contract", "uid": "osContrc1", "code": "osContrc1", "name": "os contract",
+         "displayName": "os contract", "translations": [], "properties": {"group": "g"}, "deleted": false,
+         "createdBy": "os-test", "createdDate": "2026-12-01T08:00:00Z",
+         "lastModifiedBy": "os-test", "lastModifiedDate": "2026-12-02T08:00:00Z",
+         "options": [
+           {"id": "os-contract-1", "uid": "osContrco1", "code": "YES", "name": "Yes", "displayName": "Yes",
+            "translations": [{"locale": "ar", "property": "name", "value": "نعم"}],
+            "label": {"en": "Yes", "ar": "نعم"},
+            "createdBy": "os-test", "createdDate": "2026-12-01T08:00:00Z",
+            "lastModifiedBy": "os-test", "lastModifiedDate": "2026-12-02T08:00:00Z"},
+           {"id": "os-contract-2", "uid": "osContrco2", "code": "NO", "name": "No", "displayName": "No",
+            "translations": [],
+            "createdBy": "os-test", "createdDate": "2026-12-01T08:00:00Z",
+            "lastModifiedBy": "os-test", "lastModifiedDate": "2026-12-02T08:00:00Z"}]}""";
+
+    // ----------------------------------------------------------------------------------------------- fixture
+
+    /**
+     * Saves, through the API, the set {@code uid} with options ONE, TWO and THREE, whose uids are the set's uid and
+     * o1, o2, o3. ONE has a description and properties, TWO a description.
+     */
+    private void create(String uid) throws Exception {
+        sets.add(uid);
+        routes().save("""
+            {"id": "os-%1$s", "uid": "%1$s", "code": "%1$s", "name": "os save %1$s",
+             "options": [{"uid": "%1$so1", "code": "ONE", "name": "One", "description": "the first",
+                          "properties": {"colour": "red"}},
+                         {"uid": "%1$so2", "code": "TWO", "name": "Two", "description": "the second"},
+                         {"uid": "%1$so3", "code": "THREE", "name": "Three"}]}""".formatted(uid));
+    }
+
+    private OptionSetRoutes routes() {
+        return new OptionSetRoutes(mvc, jdbc, transactionManager, entityManagerFactory, jwtKey);
+    }
+}

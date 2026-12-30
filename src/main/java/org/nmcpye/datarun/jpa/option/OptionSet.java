@@ -53,12 +53,14 @@ public class OptionSet extends TranslatableIdentifiable {
     protected String name;
 
     /**
-     * The options in their stored order: by position, then by id where two share one. Positions are read as values,
-     * never as list indexes: a row written outside this entity, or an option left out of a save (deleted, so it keeps
-     * its row and its position), can hold any position, none, or one another option holds.
+     * The live options, in their stored order: by position, then by id where two share one. An option removed from
+     * the set keeps its row, marked by its {@code deleted_at}, and is never read here. Positions are read as values,
+     * never as list indexes: a row written outside this entity can hold any position, none, or one another option
+     * holds.
      */
     @OneToMany(mappedBy = "optionSet", cascade = CascadeType.ALL,
         orphanRemoval = true, fetch = FetchType.EAGER)
+    @SQLRestriction("deleted_at IS NULL")
     @OrderBy("sortOrder ASC, id ASC")
     @Size(min = 1)
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
