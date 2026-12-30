@@ -33,7 +33,9 @@ import java.util.stream.Collectors;
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 @Getter
 @Setter
-@SQLDelete(sql = "UPDATE option_value SET deleted_at = now() WHERE id = ?")
+// A set is deleted by marking it (DefaultOptionSetService#delete), never removed; this keeps a removal from deleting
+// its row.
+@SQLDelete(sql = "UPDATE option_set SET deleted_at = coalesce(deleted_at, now()) WHERE id = ?")
 @SuppressWarnings("common-java:DuplicatedBlocks")
 public class OptionSet extends TranslatableIdentifiable {
     @Size(max = 11)
