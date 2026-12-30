@@ -24,6 +24,9 @@ public interface OptionRepository
     List<Option> findByOptionSetIdIncludingDeleted(@Param("setId") String setId,
         @Param("includeDeleted") boolean includeDeleted);
 
+    /** Every option of the set, live and removed. */
+    List<Option> findAllByOptionSetId(String setId);
+
     //------------------OLD API----------------------
     // no-op
     @Override

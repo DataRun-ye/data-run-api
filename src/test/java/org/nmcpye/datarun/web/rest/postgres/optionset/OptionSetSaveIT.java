@@ -96,6 +96,19 @@ class OptionSetSaveIT {
     }
 
     @Test
+    void aNewOptionCanTakeTheCodeOfALiveOneTheSameSaveLeavesOut() throws Exception {
+        create("osReplac1");
+
+        ObjectNode copy = without(routes().served("osReplac1"), "ONE");
+        options(copy).insertObject(0).put("code", "ONE").put("name", "One");
+        routes().save(copy.toString());
+
+        assertThat(routes().servedCodes("osReplac1")).containsExactly("ONE", "TWO", "THREE");
+        assertThat(routes().optionRows("osReplac1"))
+            .containsExactlyInAnyOrder("ONE:removed", "ONE:live", "THREE:live", "TWO:live");
+    }
+
+    @Test
     void listingARemovedOptionByItsIdRestoresIt() throws Exception {
         create("osRelist1");
         routes().save(without(routes().served("osRelist1"), "THREE").toString());
@@ -108,6 +121,32 @@ class OptionSetSaveIT {
 
         assertThat(routes().servedCodes("osRelist1")).containsExactly("ONE", "TWO", "THREE");
         assertThat(routes().optionRows("osRelist1")).containsExactly("ONE:live", "THREE:live", "TWO:live");
+    }
+
+    // ------------------------------------------------------------------------------------------------ creation
+
+    /**
+     * A body's creation fields are ignored, so a save writes none: the set and each option it keeps answer, after
+     * it, who created them and when, as before it.
+     */
+    @Test
+    void aSaveKeepsWhoCreatedTheSetAndItsOptionsAndWhen() throws Exception {
+        create("osCreatd1");
+        routes().sql("UPDATE option_set SET created_by = 'os-maker', created_date = '2026-12-01T08:00:00Z' "
+            + "WHERE uid = 'osCreatd1'");
+        routes().sql("UPDATE option_value SET created_by = 'os-maker', created_date = '2026-12-01T08:00:00Z' "
+            + "WHERE uid LIKE 'osCreatd1o_'");
+
+        routes().save(without(routes().served("osCreatd1"), "TWO").toString());
+
+        ObjectNode served = routes().served("osCreatd1");
+        assertThat(created(served)).isEqualTo("os-maker 2026-12-01T08:00:00Z");
+        assertThat(options(served)).extracting(OptionSetSaveIT::created)
+            .containsExactly("os-maker 2026-12-01T08:00:00Z", "os-maker 2026-12-01T08:00:00Z");
+    }
+
+    private static String created(JsonNode member) {
+        return member.path("createdBy").asText() + " " + member.path("createdDate").asText();
     }
 
     // ------------------------------------------------------------------------------------------- the contract

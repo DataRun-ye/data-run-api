@@ -59,9 +59,13 @@ public class OptionSet extends TranslatableIdentifiable {
      * the set keeps its row, marked by its {@code deleted_at}, and is never read here. Positions are read as values,
      * never as list indexes: a row written outside this entity can hold any position, none, or one another option
      * holds.
+     *
+     * <p>A save writes the listed options and nothing else ({@code PERSIST}, {@code MERGE}); the set's service removes
+     * the ones the save leaves out, and deletes a set by marking it alone ({@code DefaultOptionSetService}), so its
+     * options are as they were if it is saved again.
      */
-    @OneToMany(mappedBy = "optionSet", cascade = CascadeType.ALL,
-        orphanRemoval = true, fetch = FetchType.EAGER)
+    @OneToMany(mappedBy = "optionSet", cascade = {CascadeType.PERSIST, CascadeType.MERGE},
+        fetch = FetchType.EAGER)
     @SQLRestriction("deleted_at IS NULL")
     @OrderBy("sortOrder ASC, id ASC")
     @Size(min = 1)
