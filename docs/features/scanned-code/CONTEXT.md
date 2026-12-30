@@ -94,7 +94,8 @@ included, or outside the scanned field's rows, is refused at publish.
   `SelectOne` field whose option set holds an option, not deleted, coded with each (other options may stay), so that
   summaries can filter typed codes and the app shows the option's name. The value stored is the same code either way.
   A `SelectOne` without both codes is refused at publish. The option set is read when the version is published only:
-  a later edit of it, one of the two codes deleted or changed, is not checked again until the form's next publish.
+  a later edit of it, one of the two options removed, is not checked again until the form's next publish. An
+  option's code never changes, and the set is not deleted while a live form names it.
 
 **`expectedCount`**: the field that holds the record's **expected count**, by its `name`: a number field that can hold
 a count (as `count`'s) outside every repeated section of the form, wherever the scanned field sits. The app's counter

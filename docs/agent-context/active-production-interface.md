@@ -253,19 +253,66 @@ Publishing checks them on the processed fields, whose types and names are their
 data elements' (`ScanSettingsValidator`, run by
 `FormTemplateProcessor.processMetadata`; an entry method's SelectOne has its
 option set's codes read by the uid the field names), and refuses the version with `E1111`,
-400, naming each field and problem; nothing is stored. An option set's options
-are read in their stored order, by position and then by id, whatever positions
-the rows hold (none, 0, or one taken twice): `OptionSet.options` orders by
-value, never by list index. An admin's save gives each option its place in the
-list as its position; an option left out is deleted and keeps its row and its
-position. An option set edited after publishing is not
-checked again until the form's next publish. Phones receive `scan`
+400, naming each field and problem; nothing is stored. An option set edited
+after publishing is not checked again until the form's next publish
+([option sets](#option-sets)). Phones receive `scan`
 with the field from `formTemplateVersions`; apps before the scanned-code release
 ignore it. While the scanned-code check is on, uploads check each code against
 it (E4130, under Submission); publishing checks the settings either way, with
 no engine. The field's old settings (`gs1Enabled`, `scannedCodeProperties`) are
 no longer read or served, and publishing sets no rendering: three stored
 versions keep `valueTypeRendering: BAR_CODE`, which stays readable.
+
+### Option sets
+
+Phones read option sets from `GET /api/v1/optionSets?paged=false`, each with its
+options in an `options` list. A set and an option are soft-deleted: each keeps
+its row, marked by its `deleted_at`. The list leaves out a deleted set unless
+the request asks for deleted ones (`includeDeleted=true`, which an admin uses to
+see them; each is answered with `deleted: true`), and a set holds only its live
+options (`OptionSet.options`, `@SQLRestriction("deleted_at IS NULL")`), in their
+stored order, by position and then by id, whatever positions the rows hold
+(none, 0, or one taken twice): the list orders by value, never by list index.
+An answer never holds a removed option or an empty place. An option is answered
+as before: no description, properties, position or deletion state.
+
+Every admin save of a set (`POST`, `POST /bulk`, `POST /return`, `PUT /{uid}`,
+under `/api/v1` and `/api/custom`) goes through `DefaultOptionSetService.save`,
+which applies `OptionListRule` to the stored options and the body's list: the
+set holds exactly the options listed, in that order, each at its place counted
+from 1. A listed option is the stored one whose id, else uid, it gives; any
+other is new. Leaving a live option out removes it (it keeps its row); listing
+a removed one's id or uid restores it; a new option may take a code a removed
+one holds, or one the same save leaves out (the left-out ones are marked
+before the new ones are written). A stored option keeps its id, uid and code,
+and its description and properties unless the body names them: the phones' and
+the admin's copy of a set carries neither, so a save of that copy keeps them. A
+body's deletion state (`deleted`, `deletedAt`, on the set or an option) is
+never read: listing an option means live, and a save of a deleted set's copy
+makes it live again. A list the store cannot hold as sent is refused with
+`E1126` (400), naming every problem, and nothing is stored: the same option
+twice, two options with one code or one name (`ux_option_set_code_active` and
+`ux_option_set_name_active` keep both unique among a set's live options), a
+stored option's code changed, a new option without a code, an option without a
+name, or an option of another set. The service refuses such a save with
+`OptionSetService.ListRefused`, and `OptionSetResource` answers it through the
+base resource's `saveFailure` hook, as `AssignmentResource` answers `E1125`, so
+the error code stays at the edge.
+
+`DELETE /api/v1/optionSets/{uid}` (and under `/api/custom`; administrators)
+marks the set alone, as an update of its `deleted_at`; its options stay as they
+are. It is refused with 409 while a form not deleted names the set in any of
+its versions, by a field's `optionSet` or by the data element a field is, since
+phones read every version of their forms; the answer's `detail` names each such
+form by uid and name (`OptionSetRepository.findLiveFormsUsing`).
+
+At its next sync a phone replaces each set's options with the served ones:
+6.0.3 deletes every stored option and inserts the answer's (when the answer
+holds any), 6.1.3 replaces the
+options of each set answered and removes those of sets no longer answered; both
+offer only options whose `deletedAt` is null. So a removed option leaves the
+phone's choices at its next sync, and a deleted set's options leave it too;
+both keep the set's own row.
 
 `canonical_element` is the projection metadata consumed by the active ETL and
 pivot/export path, including nested-repeat ancestry and option-set identity.
