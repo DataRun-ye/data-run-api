@@ -24,6 +24,22 @@ public interface OptionRepository
     List<Option> findByOptionSetIdIncludingDeleted(@Param("setId") String setId,
         @Param("includeDeleted") boolean includeDeleted);
 
+    /** Every option of the set, live and removed. */
+    List<Option> findAllByOptionSetId(String setId);
+
+    /** The id and uid of an option. */
+    interface Identity {
+        String getId();
+
+        String getUid();
+    }
+
+    /** The options of sets other than {@code setId} whose id or uid is one of {@code identities}. */
+    @Query("SELECT o.id AS id, o.uid AS uid FROM Option o " +
+        "WHERE o.optionSet.id <> :setId AND (o.id IN :identities OR o.uid IN :identities)")
+    List<Identity> findOfOtherSets(@Param("setId") String setId,
+                                   @Param("identities") Collection<String> identities);
+
     //------------------OLD API----------------------
     // no-op
     @Override

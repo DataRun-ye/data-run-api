@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -19,6 +20,33 @@ import java.util.Optional;
 public interface OptionSetRepository
     extends JpaIdentifiableRepository<OptionSet> {
     Optional<OptionSet> findByNameIgnoreCase(String name);
+
+    /** A form, by its uid and name. */
+    interface FormNamed {
+        String getUid();
+
+        String getName();
+    }
+
+    /**
+     * The forms not deleted that name the set in any of their versions, by uid: a field names it, or the data element
+     * a field is. Phones read every version of their forms, the older ones included, so each one counts.
+     */
+    @Query(value = """
+        SELECT t.uid AS uid, t.name AS name
+        FROM data_template t
+        WHERE t.deleted IS NOT TRUE
+          AND EXISTS (
+            SELECT 1
+            FROM data_template_version v
+            CROSS JOIN LATERAL jsonb_array_elements(
+                CASE WHEN jsonb_typeof(v.fields) = 'array' THEN v.fields ELSE CAST('[]' AS jsonb) END) AS f(field)
+            LEFT JOIN data_element de ON de.uid = f.field ->> 'id'
+            WHERE v.data_template_id = t.id
+              AND (f.field ->> 'optionSet' = :setUid OR de.option_set_id = :setId))
+        ORDER BY t.uid
+        """, nativeQuery = true)
+    List<FormNamed> findLiveFormsUsing(@Param("setId") String setId, @Param("setUid") String setUid);
 
     @Query("SELECT os FROM OptionSet os " +
         "WHERE (:includeDeleted = true OR os.deletedAt IS NULL) " +

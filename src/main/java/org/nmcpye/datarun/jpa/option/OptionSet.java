@@ -9,6 +9,7 @@ import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Table;
+import jakarta.persistence.OrderBy;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -32,7 +33,9 @@ import java.util.stream.Collectors;
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 @Getter
 @Setter
-@SQLDelete(sql = "UPDATE option_value SET deleted_at = now() WHERE id = ?")
+// A set is deleted by marking it (DefaultOptionSetService#delete), never removed; this keeps a removal from deleting
+// its row.
+@SQLDelete(sql = "UPDATE option_set SET deleted_at = coalesce(deleted_at, now()) WHERE id = ?")
 @SuppressWarnings("common-java:DuplicatedBlocks")
 public class OptionSet extends TranslatableIdentifiable {
     @Size(max = 11)
@@ -51,10 +54,20 @@ public class OptionSet extends TranslatableIdentifiable {
     @Column(name = "name", nullable = false, unique = true)
     protected String name;
 
-    @OneToMany(mappedBy = "optionSet", cascade = CascadeType.ALL,
-        orphanRemoval = true, fetch = FetchType.EAGER)
-    @OrderColumn(name = "sort_order")
-    @ListIndexBase(1)
+    /**
+     * The live options, in their stored order: by position, then by id where two share one. An option removed from
+     * the set keeps its row, marked by its {@code deleted_at}, and is never read here. Positions are read as values,
+     * never as list indexes: a row written outside this entity can hold any position, none, or one another option
+     * holds.
+     *
+     * <p>A save writes the listed options and nothing else ({@code PERSIST}, {@code MERGE}); the set's service removes
+     * the ones the save leaves out, and deletes a set by marking it alone ({@code DefaultOptionSetService}), so its
+     * options are as they were if it is saved again.
+     */
+    @OneToMany(mappedBy = "optionSet", cascade = {CascadeType.PERSIST, CascadeType.MERGE},
+        fetch = FetchType.EAGER)
+    @SQLRestriction("deleted_at IS NULL")
+    @OrderBy("sortOrder ASC, id ASC")
     @Size(min = 1)
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     private List<Option> options = new ArrayList<>();
@@ -64,23 +77,17 @@ public class OptionSet extends TranslatableIdentifiable {
     @JsonProperty
     protected Map<String, Object> properties;
 
+    /**
+     * When the set was deleted; none while it is live. A request body never writes it: deleting the set sets it, and
+     * a save of the set clears it.
+     */
     @Column(name = "deleted_at")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant deletedAt;
 
+    @JsonProperty(value = "deleted", access = JsonProperty.Access.READ_ONLY)
     public boolean isDeleted() {
         return deletedAt != null;
-    }
-
-    public void setDeleted(boolean deleted) {
-        this.deletedAt = deleted ? Instant.now() : null;
-
-        if (this.options != null) {
-            for (Option opt : this.options) {
-                if (opt != null) {
-                    opt.setDeleted(deleted);
-                }
-            }
-        }
     }
 
     @JsonProperty(value = "options")
@@ -89,18 +96,25 @@ public class OptionSet extends TranslatableIdentifiable {
         return options;
     }
 
+    /** The options, in this order: each takes its place in the list as its position, counted from 1. */
     @JsonSetter(contentNulls = Nulls.SKIP)
     public void setOptions(List<Option> options) {
         getOptions().clear();
         getOptions().addAll(options);
-        for (Option option : options) {
-            option.setOptionSet(this);
-        }
+        placeOptions();
     }
 
     public void addOption(Option option) {
         this.options.add(option);
-        option.setOptionSet(this);
+        placeOptions();
+    }
+
+    private void placeOptions() {
+        for (int i = 0; i < options.size(); i++) {
+            Option option = options.get(i);
+            option.setOptionSet(this);
+            option.setSortOrder(i + 1);
+        }
     }
 
     @JsonIgnore

@@ -147,6 +147,37 @@ class ScanSettingsPublishIT {
                 + "coded TYPED: entryMethod writes SCANNED or TYPED, so its options need those codes");
     }
 
+    /**
+     * The entry method's option set is read whatever positions its rows hold: written outside the API, a row can hold
+     * 0 or none. The set goes afterwards, so that no other test reads its rows.
+     */
+    @Test
+    void anEntryMethodSetIsCheckedWhateverPositionsItsRowsHold() throws Exception {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update("""
+                INSERT INTO option_set (id, uid, code, name, created_by)
+                VALUES ('sc-os-odd', 'scOsOdd0001', 'scOsOdd0001', 'sc entry methods odd positions', 'sc-test')
+                ON CONFLICT DO NOTHING""", Map.of());
+            jdbc.update("""
+                INSERT INTO option_value (id, uid, code, name, option_set_id, sort_order, deleted_at, created_by)
+                VALUES ('sc-ov-o-scanned', 'scOvScan003', 'SCANNED', 'Scanned', 'sc-os-odd', 0, NULL, 'sc-test'),
+                       ('sc-ov-o-typed', 'scOvType003', 'TYPED', 'Typed', 'sc-os-odd', NULL, NULL, 'sc-test')
+                ON CONFLICT DO NOTHING""", Map.of());
+        });
+
+        try {
+            MvcResult published = publishWithEntryChoice("scFormGood4", "scOsOdd0001");
+
+            assertThat(published.getResponse().getStatus()).as(published.getResponse().getContentAsString())
+                .isEqualTo(200);
+        } finally {
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM option_value WHERE option_set_id = 'sc-os-odd'", Map.of());
+                jdbc.update("DELETE FROM option_set WHERE id = 'sc-os-odd'", Map.of());
+            });
+        }
+    }
+
     @Test
     void settingsOnAFieldThatIsNotScannedAreRefused() throws Exception {
         MvcResult refused = mvc.perform(post("/api/v1/dataFormTemplates")

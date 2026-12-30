@@ -28,18 +28,27 @@ public class OptionSetFilter extends DefaultJpaFilter<OptionSet> {
         this.templateRepository = templateRepository;
     }
 
+    /**
+     * The sets the user's forms name, an administrator's every set; a deleted set only when the request asks for
+     * deleted ones ({@code includeDeleted}).
+     */
     @Override
     public Specification<OptionSet> getAccessSpecification(CurrentUserDetails user,
                                                            QueryRequest queryRequest) {
         Set<String> userOptionSets = getUserOptionSets();
 
-        return (root, query, cb) -> {
+        Specification<OptionSet> spec = (root, query, cb) -> {
             if (user.isSuper()) {
                 return cb.conjunction();
             } else {
                 return root.get("uid").in(userOptionSets);
             }
         };
+
+        if (queryRequest == null || !queryRequest.isIncludeDeleted()) {
+            spec = spec.and((root, query, cb) -> cb.isNull(root.get("deletedAt")));
+        }
+        return spec;
     }
 
     private Set<String> getUserOptionSets() {

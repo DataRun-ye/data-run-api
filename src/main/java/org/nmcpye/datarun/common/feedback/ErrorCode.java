@@ -48,6 +48,7 @@ public enum ErrorCode {
         + "activity, so a new one for the same three is refused"),
     E1125("Assignment `{0}` was not saved: another assignment, live or soft-deleted, already has this {2}, and the "
         + "unique rule `{1}` allows only one. To use a soft-deleted one again, restore it instead"),
+    E1126("Option set `{0}` was not saved: {1}"),
     E1199("System configuration Error: `{0}`"),
 
     /* Query */
