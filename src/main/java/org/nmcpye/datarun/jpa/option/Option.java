@@ -81,15 +81,17 @@ public class Option extends TranslatableIdentifiable {
     @Setter(AccessLevel.NONE)
     protected Map<String, Object> properties;
 
+    /**
+     * When the option was removed from its set; none while it is live. A request body never writes it: a save of the
+     * set that leaves the option out sets it, and one that lists it clears it.
+     */
     @Column(name = "deleted_at")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant deletedAt;
 
+    @JsonProperty(value = "deleted", access = JsonProperty.Access.READ_ONLY)
     public boolean isDeleted() {
         return deletedAt != null;
-    }
-
-    public void setDeleted(boolean deleted) {
-        deletedAt = deleted ? Instant.now() : null;
     }
 
     public void setDescription(String description) {

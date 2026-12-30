@@ -86,9 +86,9 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
 
     /**
      * A set is deleted only while no live form uses it; else 409, naming the forms. Deleting marks the set alone, as
-     * an update of its {@code deleted_at}: its options stay as they are. It is not a removal of the entity, which
-     * would mark its options too (a cascade) or leave them referring to a removed set, which Hibernate refuses at
-     * flush.
+     * an update of its {@code deleted_at}: its options stay as they are, so a save of the set makes it live again with
+     * them. It is not a removal of the entity, which would mark its options too (a cascade) or leave them referring
+     * to a removed set, which Hibernate refuses at flush.
      */
     @Override
     public void delete(OptionSet set) {
@@ -120,7 +120,7 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
 
     /**
      * The body's option as the set holds it after the save: a stored option keeps its id, uid and code, and each takes
-     * the description and properties the rule gives it.
+     * the description and properties the rule gives it; any option listed is live.
      */
     private static Option place(Option option, Placed placed) {
         if (placed.keeps() != null) {
@@ -130,6 +130,7 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
         option.setCode(placed.code());
         option.setDescription(placed.description());
         option.setProperties(placed.properties());
+        option.setDeletedAt(null);
         return option;
     }
 

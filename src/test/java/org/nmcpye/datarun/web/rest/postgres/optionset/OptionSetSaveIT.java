@@ -128,6 +128,33 @@ class OptionSetSaveIT {
         assertThat(routes().optionRows("osRelist1")).containsExactly("ONE:live", "THREE:live", "TWO:live");
     }
 
+    // ---------------------------------------------------------------------------------------- deletion state
+
+    static Stream<Arguments> deletionMembers() {
+        return Stream.of(
+            arguments("the set", "deleted", "true"),
+            arguments("the set", "deletedAt", "\"2026-12-01T00:00:00Z\""),
+            arguments("an option", "deleted", "true"),
+            arguments("an option", "deletedAt", "\"2026-12-01T00:00:00Z\""));
+    }
+
+    /** Deletion is the routes' to change, never a member's: listing an option means live. */
+    @ParameterizedTest(name = "{1} on {0}")
+    @MethodSource("deletionMembers")
+    void aDeletionStateSentInTheBodyIsIgnored(String on, String member, String value) throws Exception {
+        String set = "osFlag" + ("the set".equals(on) ? "S" : "O") + ("deleted".equals(member) ? "D" : "A") + "1";
+        create(set);
+
+        ObjectNode copy = routes().served(set);
+        ObjectNode target = "the set".equals(on) ? copy : (ObjectNode) options(copy).get(0);
+        target.set(member, JSON.readTree(value));
+        routes().save(copy.toString());
+
+        assertThat(routes().setRowDeleted(set)).isFalse();
+        assertThat(routes().optionRows(set)).containsExactly("ONE:live", "THREE:live", "TWO:live");
+        assertThat(routes().servedCodes(set)).containsExactly("ONE", "TWO", "THREE");
+    }
+
     // --------------------------------------------------------------------------- description and properties
 
     @Test

@@ -97,6 +97,24 @@ class OptionSetDeleteIT {
     }
 
     /**
+     * A body's deletion state is ignored, so a save of a deleted set's copy, as the admin lists it (deleted, with its
+     * time), makes it live again with the options it served: sending the set means live, as listing an option does.
+     */
+    @Test
+    void aSaveOfADeletedSetsCopyMakesItLiveAgainWithItsOptions() throws Exception {
+        create("osDelSav1");
+        routes().save(without(routes().served("osDelSav1"), "TWO").toString());
+        routes().delete("osDelSav1");
+        JsonNode copy = find(routes().servedWithDeleted(), "osDelSav1");
+        assertThat(copy.get("deleted").asBoolean()).as("listed deleted").isTrue();
+
+        routes().save(copy.toString());
+
+        assertThat(routes().setRowDeleted("osDelSav1")).isFalse();
+        assertThat(routes().servedCodes("osDelSav1")).containsExactly("ONE", "THREE");
+    }
+
+    /**
      * A form whose field names the set. The form is published after an option of the set was removed: publishing a
      * form that names a set still passes.
      */

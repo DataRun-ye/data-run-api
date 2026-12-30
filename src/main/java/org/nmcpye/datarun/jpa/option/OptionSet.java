@@ -77,23 +77,17 @@ public class OptionSet extends TranslatableIdentifiable {
     @JsonProperty
     protected Map<String, Object> properties;
 
+    /**
+     * When the set was deleted; none while it is live. A request body never writes it: deleting the set sets it, and
+     * a save of the set clears it.
+     */
     @Column(name = "deleted_at")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Instant deletedAt;
 
+    @JsonProperty(value = "deleted", access = JsonProperty.Access.READ_ONLY)
     public boolean isDeleted() {
         return deletedAt != null;
-    }
-
-    public void setDeleted(boolean deleted) {
-        this.deletedAt = deleted ? Instant.now() : null;
-
-        if (this.options != null) {
-            for (Option opt : this.options) {
-                if (opt != null) {
-                    opt.setDeleted(deleted);
-                }
-            }
-        }
     }
 
     @JsonProperty(value = "options")
