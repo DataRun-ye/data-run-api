@@ -123,6 +123,54 @@ class OptionSetSaveIT {
         assertThat(routes().optionRows("osRelist1")).containsExactly("ONE:live", "THREE:live", "TWO:live");
     }
 
+    // --------------------------------------------------------------------------- description and properties
+
+    @Test
+    void anOptionsDescriptionAndPropertiesAreKeptByASaveThatDoesNotNameThem() throws Exception {
+        create("osDescKp1");
+
+        ObjectNode copy = routes().served("osDescKp1");
+        ((ObjectNode) options(copy).get(0)).put("name", "One renamed");
+        routes().save(copy.toString());
+
+        assertThat(routes().optionColumn("osDescKp1o1", "name")).isEqualTo("One renamed");
+        assertThat(routes().optionColumn("osDescKp1o1", "description")).isEqualTo("the first");
+        assertThat(routes().optionColumn("osDescKp1o1", "properties_map")).isEqualTo("{\"colour\": \"red\"}");
+        assertThat(routes().optionColumn("osDescKp1o2", "description")).isEqualTo("the second");
+    }
+
+    @Test
+    void aDescriptionAndPropertiesTheSaveNamesAreWrittenAsSent() throws Exception {
+        create("osDescNm1");
+
+        ObjectNode copy = routes().served("osDescNm1");
+        ((ObjectNode) options(copy).get(0)).put("description", "new words").putNull("properties");
+        routes().save(copy.toString());
+
+        assertThat(routes().optionColumn("osDescNm1o1", "description")).isEqualTo("new words");
+        assertThat(routes().optionColumn("osDescNm1o1", "properties_map")).isNull();
+    }
+
+    // --------------------------------------------------------------------------------------------- PUT route
+
+    /** {@code PUT optionSets/{uid}} saves as {@code POST} does, and answers the set as stored. */
+    @Test
+    void thePutRouteRemovesTheOptionLeftOutKeepsDescriptionsAndAnswersTheSetAsServed() throws Exception {
+        create("osPutRte1");
+
+        MvcResult put = routes().put("osPutRte1", without(routes().served("osPutRte1"), "TWO").toString());
+
+        assertThat(put.getResponse().getStatus()).as(put.getResponse().getContentAsString()).isEqualTo(200);
+        JsonNode answered = JSON.readTree(put.getResponse().getContentAsString());
+        ObjectNode served = routes().served("osPutRte1");
+        assertThat(codes(answered)).containsExactly("ONE", "THREE");
+        assertThat(codes(served)).containsExactly("ONE", "THREE");
+        assertThat(created(answered)).isEqualTo(created(served));
+        assertThat(answered.get("options")).extracting(OptionSetSaveIT::created)
+            .containsExactly("%s".formatted(created(options(served).get(0))), created(options(served).get(1)));
+        assertThat(routes().optionColumn("osPutRte1o1", "description")).isEqualTo("the first");
+    }
+
     // ------------------------------------------------------------------------------------------------ creation
 
     /**

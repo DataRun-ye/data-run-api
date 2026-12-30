@@ -111,7 +111,8 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
     }
 
     /**
-     * The body's option as the set holds it after the save: a stored option keeps its id, uid and code.
+     * The body's option as the set holds it after the save: a stored option keeps its id, uid and code, and each takes
+     * the description and properties the rule gives it.
      */
     private static Option place(Option option, Placed placed) {
         if (placed.keeps() != null) {
@@ -119,14 +120,18 @@ public class DefaultOptionSetService extends DefaultJpaIdentifiableService<Optio
             option.setUid(placed.keeps().uid());
         }
         option.setCode(placed.code());
+        option.setDescription(placed.description());
+        option.setProperties(placed.properties());
         return option;
     }
 
     private static Stored stored(Option option) {
-        return new Stored(option.getId(), option.getUid(), option.getCode(), option.isDeleted());
+        return new Stored(option.getId(), option.getUid(), option.getCode(), option.getDescription(),
+            option.getProperties(), option.isDeleted());
     }
 
     private static Requested requested(Option option) {
-        return new Requested(option.getId(), option.getUid(), option.getCode());
+        return new Requested(option.getId(), option.getUid(), option.getCode(), option.namesDescription(),
+            option.getDescription(), option.namesProperties(), option.getProperties());
     }
 }

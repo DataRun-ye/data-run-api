@@ -1,5 +1,6 @@
 package org.nmcpye.datarun.jpa.option;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
@@ -47,7 +48,22 @@ public class Option extends TranslatableIdentifiable {
     private String name;
 
     @Column(name = "description")
+    @Setter(AccessLevel.NONE)
     private String description;
+
+    /** Whether the request body named the description; see {@link #namesDescription()}. */
+    @Transient
+    @JsonIgnore
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private boolean descriptionNamed;
+
+    /** Whether the request body named the properties; see {@link #namesProperties()}. */
+    @Transient
+    @JsonIgnore
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private boolean propertiesNamed;
 
     /** Its position in its set, which the set gives it ({@link OptionSet#setOptions}). */
     @Setter(value = AccessLevel.PACKAGE)
@@ -62,6 +78,7 @@ public class Option extends TranslatableIdentifiable {
     @Type(JsonType.class)
     @Column(name = "properties_map", columnDefinition = "jsonb")
     @JsonProperty
+    @Setter(AccessLevel.NONE)
     protected Map<String, Object> properties;
 
     @Column(name = "deleted_at")
@@ -73,6 +90,29 @@ public class Option extends TranslatableIdentifiable {
 
     public void setDeleted(boolean deleted) {
         deletedAt = deleted ? Instant.now() : null;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
+        this.descriptionNamed = true;
+    }
+
+    public void setProperties(Map<String, Object> properties) {
+        this.properties = properties;
+        this.propertiesNamed = true;
+    }
+
+    /**
+     * Whether the request body named this option's description, null included. The phones' and the admin's copy of
+     * a set carries no description, so a save of that copy must keep the stored one ({@link OptionListRule}).
+     */
+    public boolean namesDescription() {
+        return descriptionNamed;
+    }
+
+    /** Whether the request body named this option's properties, null included; as {@link #namesDescription()}. */
+    public boolean namesProperties() {
+        return propertiesNamed;
     }
 
     @JsonProperty
