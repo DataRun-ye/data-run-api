@@ -2,8 +2,9 @@
 
 Status: designed 2026-12-28; the server part is built: the field's settings, checked at publish, and the check of
 codes on upload (E4130), with GS1's Syntax Engine through its JNI binding ([spec, the server's
-engine](spec.md#the-servers-engine)), behind the activation switch `scanned-code-check`, off until the new app is out
-([D10](spec.md#decisions)). The app part and the duplicate list are not. The owner accepted the design's direction the
+engine](spec.md#the-servers-engine)), behind the activation switch `scanned-code-check`, on in production since
+2027-01-02, once the app that stores normalized codes was out ([D10](spec.md#decisions)). The app part shipped in
+[app 6.2.0](https://github.com/DataRun-ye/data-run-mobile/releases/tag/v6.2.0). The duplicate list is not built. The owner accepted the design's direction the
 same day ([spec.md](spec.md), status line). Built in V1 for the ITN 2026 campaign: the app's scan field, its settings
 on the server, and the receipt form that uses it.
 
